@@ -1,3 +1,11 @@
+// Settings from older versions are kept. Unreadable ones fall back to defaults.
+function stored() {
+  try {
+    return JSON.parse(localStorage.getItem("fogSettings") || "{}");
+  } catch {
+    return {};
+  }
+}
 export const prefs = {
   music: 16,
   effects: 50,
@@ -6,7 +14,7 @@ export const prefs = {
   quiet: false,
   numbers: false,
   speed: 100,
-  ...JSON.parse(localStorage.getItem("fogSettings") || "{}"),
+  ...stored(),
 } as Record<string, number | boolean>;
 export function apply() {
   localStorage.fogSettings = JSON.stringify(prefs);

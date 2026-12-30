@@ -11,8 +11,11 @@ export const asset = (name: string) => import.meta.env.BASE_URL + name;
 const names = ["sprites", "monsters", "effects", "icons", "items", "town"];
 export const cards = ["sweep", "mirror", "carrier"];
 export const sheets: Record<string, Sheet> = {};
+// Kept in memory so the browser does not decode them again.
+const held: HTMLImageElement[] = [];
 async function picture(name: string) {
   const image = new Image();
+  held.push(image);
   image.src = asset(name + ".png");
   await image.decode();
   return image;
@@ -29,7 +32,13 @@ export async function load() {
       ]);
       sheets[name] = { ...meta, image };
     }),
-    ...cards.map(picture),
+    // Ready before the first screen, so choosing a trade never flickers.
+    ...cards.flatMap((name) => [
+      picture(name),
+      ...["calm", "hurt", "calm-face"].map((mood) =>
+        picture(`portrait-${name}-${mood}`),
+      ),
+    ]),
   ]);
 }
 // Frame of a clip after some seconds. One-shot clips hold their last frame.

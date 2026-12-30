@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round6/";
+const shots = "round7/";
 mkdirSync(shots, { recursive: true });
 const server = await createServer({
   server: {
@@ -24,12 +24,14 @@ const server = await createServer({
 await server.listen();
 const dev = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: "chrome" });
-async function open(width, url = dev) {
+async function open(width, url = dev, brisk = false) {
   const mobile = width === 390;
   const context = await browser.newContext({
     viewport: { width, height: mobile ? 844 : 900 },
     hasTouch: mobile,
     isMobile: mobile,
+    // Skips the pause before each card in the long runs.
+    reducedMotion: brisk ? "reduce" : "no-preference",
   });
   const page = await context.newPage(),
     errors = [];
@@ -54,43 +56,62 @@ const steerWell = async () => {
   window.qa.steer = (r) => dodge(r);
 };
 const fits = () =>
-  [...document.querySelectorAll("article,button.card,.trade > div")]
+  [...document.querySelectorAll("article,button,.who,.about")]
     .filter(
       (e) =>
-        e.scrollWidth > e.clientWidth + 1 ||
-        e.scrollHeight > e.clientHeight + 1,
+        !e.closest(".scroll,#hud") &&
+        (e.scrollWidth > e.clientWidth + 1 ||
+          e.scrollHeight > e.clientHeight + 1),
     )
     .map((e) => [
       e.className,
-      e.scrollWidth,
-      e.clientWidth,
+      e.textContent.slice(0, 30),
       e.scrollHeight,
       e.clientHeight,
     ]);
-// A whole game with one main trade. Losing presses restart, as a player would.
-async function run(width, path) {
-  const { page, errors, click, snap } = await open(width);
+// The figures stay at their own size and on screen.
+const sharp = () => {
+  const i = document.querySelector("img.art"),
+    b = i.getBoundingClientRect();
+  return (
+    b.width === i.naturalWidth &&
+    b.height === i.naturalHeight &&
+    b.top >= 0 &&
+    b.bottom <= innerHeight &&
+    getComputedStyle(i).imageRendering === "pixelated" &&
+    i.src.split("portrait-")[1]
+  );
+};
+// A whole game with one trade and branch, through the real screens.
+// Losing goes back to the trade screen and tries again, as a player would.
+async function run(width, path, branch) {
+  const { page, errors, click, snap } = await open(width, dev, true);
+  const name = ["sweep", "mirror", "carrier"][path] + (branch ? "B" : "A");
   let tries = 0,
-    won = false,
-    first;
-  const names = ["sweep", "mirror", "carrier"];
-  while (!won && tries < 5) {
-    tries++;
-    if (tries === 1) await click("footer button");
-    else await click(".end button");
-    assert.ok(
-      await page.evaluate(
-        () => window.qa.run.t < 1 && window.qa.run.path === -1,
-      ),
+    won = false;
+  const seen = new Set();
+  await click("footer button");
+  while (!won && tries < 6) {
+    if (tries++) await click(".end .main");
+    await page.locator(".pickTrade").nth(path).click();
+    assert.equal(await page.evaluate(sharp), names[path] + "-calm.png");
+    assert.deepEqual(await page.evaluate(fits), []);
+    await click(".go .main");
+    assert.deepEqual(
+      await page.evaluate(() => [
+        window.qa.run.path,
+        window.qa.run.skills.map((s) => s.id),
+        window.qa.run.tonight >= 0,
+      ]),
+      [path, [3 + path * 3], true],
     );
     await page.evaluate(steerWell);
-    await page.evaluate(() => (window.qa.speed = 26));
+    await page.evaluate(() => (window.qa.speed = 40));
     let shot = tries > 1;
     for (;;) {
       await page.waitForFunction(
         (want) =>
-          document.querySelector("article") ||
-          (want && window.qa.run.path >= 0 && window.qa.run.t > 128),
+          document.querySelector("article") || (want && window.qa.run.t > 262),
         !shot,
         { timeout: 60000 },
       );
@@ -98,52 +119,122 @@ async function run(width, path) {
         await page.evaluate(() => (window.qa.speed = 1));
         await page.waitForTimeout(200);
         if (!(await page.locator("article").count())) {
-          await snap(names[path] + "-play", 0);
+          await snap(name + "-late", 0);
           shot = true;
         }
-        await page.evaluate(() => (window.qa.speed = 26));
+        await page.evaluate(() => (window.qa.speed = 40));
         continue;
       }
       if (await page.locator(".end").count()) break;
       const kind = await page.evaluate(() => window.qa.run.decision);
-      if (kind === "trade") {
-        first ??= await page.evaluate(() => window.qa.run.t);
-        await page.locator(".trade").nth(path).click();
-      } else await page.locator(".card").first().click();
+      if (!seen.has(kind)) {
+        seen.add(kind);
+        assert.deepEqual(await page.evaluate(fits), []);
+      }
+      if (kind === "branch") await page.locator(".pick").nth(branch).click();
+      else if (kind === "risk") await page.locator(".pick").last().click();
+      else {
+        // Build first: skip stat cards while a skill is on offer.
+        const at = await page.locator(".pick").evaluateAll((a) =>
+          Math.max(
+            0,
+            a.findIndex((b) => /สกิลใหม่|อัปเกรด/.test(b.textContent)),
+          ),
+        );
+        await page.locator(".pick").nth(at).click();
+      }
     }
     won = await page.evaluate(
       () => window.qa.run.won && !window.qa.run.cause && window.qa.run.t >= 300,
     );
+    assert.equal(
+      await page.evaluate(sharp),
+      names[path] + (won ? "-calm.png" : "-hurt.png"),
+    );
+    assert.deepEqual(await page.evaluate(fits), []);
+    if (won || tries === 1) await snap(name + (won ? "-win" : "-loss"));
   }
-  await snap(names[path] + "-end");
   const result = await page.evaluate(() => {
-    const r = window.qa.run;
+    const r = window.qa.run,
+      s = JSON.parse(localStorage.fogSave);
     return {
       level: r.level,
-      kills: r.kills,
-      relic: Math.round(r.relicDamage),
-      slots: r.skills.length,
+      runes: r.runed,
+      awake: !!r.awakened,
+      cap: Math.round(r.spikes.cap),
+      coins: s.coins,
+      records: Object.keys(s.records),
     };
   });
-  console.log("run", width, names[path], {
-    won,
-    tries,
-    trade: +first.toFixed(2),
-    ...result,
-    errors,
-  });
+  console.log("run", width, name, { won, tries, ...result, errors });
   assert.ok(won);
+  assert.ok(result.awake && result.coins > 0);
+  assert.deepEqual(result.records.sort(), [path + "", path + "." + branch]);
   assert.deepEqual(errors, []);
   await page.context().close();
 }
+const names = ["sweep", "mirror", "carrier"];
 async function ui(width) {
   const { page, errors, click, snap, mobile } = await open(width);
   const set = (f, a) => page.evaluate(f, a);
+  const tidy = async () => assert.deepEqual(await set(fits), []);
+  // A save from the first versions, and an unreadable one, both load.
+  await set(() => {
+    localStorage.best = "321";
+    localStorage.fogSave = "{broken";
+    localStorage.fogSettings = "nope";
+  });
+  await page.reload();
+  await page.waitForSelector("footer button");
+  assert.ok((await page.textContent("footer")).includes("321"));
+  assert.equal(await set(() => localStorage.fogSaveBroken), "{broken");
   await snap("title");
   await click("#credits");
   await click(".credits button");
   await click("footer button");
+  assert.equal(await page.locator(".pickTrade").count(), 3);
+  assert.ok(await page.locator(".night .bad").count());
+  await snap("trade");
+  // Tonight's event is settled before the run and survives a reload.
+  const night = await page.textContent(".night strong");
+  await page.reload();
+  await click("footer button");
+  assert.equal(await page.textContent(".night strong"), night);
+  // Coins buy another starting skill and new nights.
+  await page.locator(".starts button").nth(1).click();
+  assert.ok((await page.textContent(".note")).includes("ยังขาด"));
+  await tidy();
+  await set(() => {
+    const s = JSON.parse(localStorage.fogSave);
+    localStorage.fogSave = JSON.stringify({
+      ...s,
+      coins: 130,
+      records: {
+        0: { runs: 9, wins: 4, time: 300, kills: 1012 },
+        "0.0": { runs: 5, wins: 3, time: 300, kills: 1012 },
+        0.1: { runs: 4, wins: 1, time: 300, kills: 951 },
+      },
+    });
+  });
+  await page.reload();
+  await click("footer button");
+  await page.locator(".starts button").nth(1).click();
+  await tidy();
+  await snap("trade-records");
+  await page.locator(".go button").nth(1).click();
+  await page.locator(".shop .card").first().click();
+  await snap("shop");
+  await tidy();
+  assert.equal(await page.locator(".shop .card:disabled").count(), 3);
+  await page.locator(".shop button").last().click();
+  await page.locator(".starts button").nth(1).click();
+  await click(".go .main");
+  assert.deepEqual(await set(() => window.qa.run.skills.map((s) => s.id)), [4]);
   assert.equal(await page.locator("#guide button").count(), 1);
+  const walked = () =>
+    page.waitForFunction(() => window.qa.run.p.y < -20, null, {
+      timeout: 5000,
+    });
   if (mobile) {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, y) =>
@@ -153,77 +244,69 @@ async function ui(width) {
       });
     await touch("touchStart", 600);
     await touch("touchMove", 550);
-    await page.waitForTimeout(400);
+    await walked();
     await touch("touchEnd");
   } else {
     await page.keyboard.down("ArrowUp");
-    await page.waitForTimeout(400);
+    await walked();
     await page.keyboard.up("ArrowUp");
   }
-  assert.ok(await set(() => window.qa.run.p.y < -20));
-  // Pause stops the clock. Settings persist.
+  // Pause stops the clock. Glossary, map and settings come back to it.
   await click("#pause");
   const t = await set(() => window.qa.run.t);
   await page.waitForTimeout(250);
   assert.equal(await set(() => window.qa.run.t), t);
-  await snap("pause");
-  await click(".pause button:nth-of-type(2)");
+  assert.equal(await set(sharp), "sweep-calm.png");
+  await tidy();
+  await click(".go button:nth-of-type(2)");
+  for (const word of ["ติดไฟ", "เขม่า", "ตรา", "ร้าว", "ระเบิดเขม่า", "ดูดเข้า"])
+    assert.ok((await page.textContent(".words")).includes(word));
+  await snap("words");
+  await page.locator(".words button").last().click();
+  await click(".go button:nth-of-type(4)");
   await page.locator('input[data-key="speed"]').press("ArrowLeft");
   await page.locator('input[data-key="large"]').check();
-  await snap("settings");
   await click(".settings button");
-  await click(".pause article>button:first-of-type");
+  await snap("pause-large");
+  await tidy();
   await page.reload();
   await page.waitForSelector("footer button");
   assert.equal(await set(() => JSON.parse(localStorage.fogSettings).speed), 90);
+  await click("footer button");
+  await snap("trade-large");
+  // Large text may scroll on a phone, but nothing is cut off sideways.
+  if (mobile)
+    assert.ok(
+      await set(() => {
+        const a = document.querySelector("article");
+        return a.scrollWidth <= a.clientWidth + 1;
+      }),
+    );
+  else await tidy();
   await set(() => localStorage.removeItem("fogSettings"));
   await page.reload();
   // Tutorial can be replayed and skipped, and does not come back by itself.
   await click("footer button");
+  await click(".go .main");
   assert.equal(await page.locator("#guide button").count(), 0);
   await page.reload();
   await click("#replay");
+  await click(".go .main");
   await click("#guide button");
   await page.waitForTimeout(120);
   assert.equal(await page.locator("#guide button").count(), 0);
-  await snap("street");
-  // Each trade screen shows all of every card and its text.
-  await set(() => {
-    window.qa.steer = () => ({ x: 0, y: 0 });
-    window.qa.run.t = 89.9;
-    window.qa.run.next = 999;
-    window.qa.run.nextSteam = 999;
-    window.qa.run.mobs = [];
-  });
-  await page.waitForSelector(".trade");
-  await snap("trade");
-  assert.deepEqual(await set(fits), []);
-  const art = await page.locator(".trade img").evaluateAll((a) =>
-    a.map((i) => {
-      const b = i.getBoundingClientRect();
-      return [
-        i.naturalWidth,
-        Math.round(b.width),
-        Math.round(b.height),
-        b.top >= 0 && b.bottom <= innerHeight,
-      ];
-    }),
-  );
-  console.log("cards", width, art);
-  assert.ok(
-    art.length === 3 &&
-      art.every(
-        ([n, w, h, seen]) => n === 260 && Math.abs(h / w - 1.5) < 0.02 && seen,
-      ),
-  );
-  await page.locator(".trade").nth(0).click();
-  // Staged moments for each object, frozen by a tiny game speed.
+  // Staged moments, each caught as it happens.
   const stage = async (name, path, prepare, ready) => {
     await set(
       ([path, code]) => {
         const r = window.qa.run;
+        window.qa.steer = () => ({ x: 0, y: 0 });
+        window.qa.speed = 1;
         Object.assign(r, {
           path,
+          branch: -1,
+          open: false,
+          awakened: undefined,
           t: 120,
           hp: 100,
           mobs: [],
@@ -231,31 +314,70 @@ async function ui(width) {
           hits: [],
           pending: [],
           pools: [],
+          zones: [],
+          ghosts: [],
+          labels: [],
+          cloud: undefined,
+          steam: undefined,
           echo: undefined,
           swingAt: 9999,
+          stampAt: 9999,
+          moveAt: 9999,
+          readyAt: 9999,
           level: 1,
-          readyAt: 0,
+          charge: 0,
           callout: undefined,
           marked: undefined,
           bursts: [],
           mini: true,
+          carriers: 9,
+          settled: true,
+          next: 999,
           nextSteam: 999,
           warning: undefined,
           tipUntil: 0,
+          flare: undefined,
+          immune: 0,
+          ward: 0,
+          skills: [],
+          spikes: { wake: 75 },
         });
-        ["relic", "dash", "pool"].forEach((k) => r.seen.delete(k));
-        r.immune = 0;
-        r.skills.forEach((s) => (s.next = 999));
-        const place = (id, x, y, hp = 400) =>
+        r.seen.clear();
+        const place = (id, x, y, more = {}) =>
           r.mobs.push({
             id,
             x: r.p.x + x,
             y: r.p.y + y,
-            hp,
+            hp: 900,
             flash: 0,
             rest: 999,
+            ...more,
           });
-        new Function("r", "place", code)(r, place);
+        const give = (id, rune, more = {}) => {
+          const s = {
+            id,
+            l: 3,
+            r: rune < 0 ? [] : [rune],
+            damage: 0,
+            next: 0,
+            casts: 0,
+            walked: 190,
+            awake: false,
+            ...more,
+          };
+          r.skills.push(s);
+          return s;
+        };
+        const ring = (n, d, more) => {
+          for (let i = 0; i < n; i++)
+            place(
+              i % 3,
+              Math.cos(i * 1.9) * (d + (i % 4) * 14),
+              Math.sin(i * 1.9) * (d + (i % 4) * 14),
+              more,
+            );
+        };
+        new Function("r", "place", "give", "ring", code)(r, place, give, ring);
       },
       [path, prepare],
     );
@@ -265,29 +387,93 @@ async function ui(width) {
     });
     await page.screenshot({ path: shots + width + "-" + name + ".png" });
   };
+  const after = (n) => `qa.run.t-120>${n}`;
   await stage(
-    "furnace",
+    "states",
     0,
-    "r.charge=12;for(let i=0;i<9;i++)place(i%3,Math.cos(i*.7)*(105+i*7),Math.sin(i*.7)*(105+i*7))",
-    "qa.run.bursts.length>0 && qa.run.t-qa.run.bursts[0].at>.12",
+    "place(0,-90,-90,{burn:999,burnHit:0});place(0,90,-90,{soot:999});place(2,-90,70,{mark:999});place(1,95,70,{crack:999});['ติดไฟ','เขม่า','ตรา','ร้าว'].forEach((n,i)=>r.mobs[i]&&(r.seen.add(n),r.labels.push({x:r.mobs[i].x,y:r.mobs[i].y,text:n,until:999})))",
+    after(0.2),
   );
   await stage(
-    "echo",
+    "soot-fire",
+    0,
+    "ring(9,110,{soot:999});give(3,3);r.branch=0;r.open=true",
+    "qa.run.bursts.length>1&&qa.run.t-qa.run.bursts[0].at>.12",
+  );
+  await stage(
+    "cloud",
+    0,
+    "ring(9,120,{soot:999});give(4,5);r.branch=1;r.open=true",
+    "qa.run.cloud&&qa.run.t>120.25",
+  );
+  await stage(
+    "wake",
+    0,
+    "r.t=74.9;r.spikes={};ring(6,140,{})",
+    "qa.run.flare&&qa.run.t-qa.run.flare.at>.3",
+  );
+  await stage(
+    "mirror-guard",
     1,
-    "place(0,28,0);place(1,120,70)",
-    "qa.run.echo && qa.run.echo.at-qa.run.t<.45",
+    "r.branch=0;r.open=true;r.readyAt=0;place(0,20,0);ring(7,130,{})",
+    "qa.run.bursts.length>0&&qa.run.t-qa.run.bursts[0].at>.12",
   );
   await stage(
-    "reflection",
+    "mirror-shards",
     1,
-    "r.level=8;r.readyAt=999;r.swingAt=0;r.echo=undefined;r.callout=undefined;place(0,95,20);place(2,130,-70);place(1,120,95);place(0,170,30)",
-    "qa.run.callout && qa.run.t-qa.run.callout.at>.12",
+    "r.branch=1;r.open=true;r.swingAt=0;ring(9,150,{})",
+    "qa.run.bursts.length>0&&qa.run.t-qa.run.bursts[0].at>.12",
   );
   await stage(
-    "stamp",
+    "carrier-hunt",
     2,
-    "r.rank=3;place(2,120,-60);place(0,-100,60);place(1,70,110)",
-    "qa.run.marked && qa.run.bursts.length>0",
+    "r.branch=0;r.open=true;r.rank=9;r.moveAt=r.stampAt=0;place(2,120,-60,{hp:9000});ring(6,150,{})",
+    "qa.run.marked&&qa.run.bursts.length>0",
+  );
+  await stage(
+    "carrier-chain",
+    2,
+    "r.branch=1;r.open=true;r.moveAt=r.stampAt=0;place(2,60,-90,{hp:9000});ring(8,120,{})",
+    "qa.run.marked&&qa.run.bursts.length>0&&qa.run.t>120.05",
+  );
+  // The same rune on different skills, and different runes, must look different.
+  for (const [id, rune] of [
+    [0, 0],
+    [5, 0],
+    [9, 1],
+    [6, 1],
+    [1, 2],
+    [8, 2],
+    [2, 3],
+    [10, 3],
+    [3, 4],
+    [11, 4],
+    [6, 5],
+    [4, 5],
+  ])
+    await stage(
+      "rune-" + rune + "-skill-" + id,
+      Math.max(0, Math.floor(id / 3) - 1),
+      `ring(8,120,{});give(${id},${rune})`,
+      rune === 3 ? after(0.45) : after(0.12),
+    );
+  await stage(
+    "awaken",
+    2,
+    "r.t=230;r.branch=1;r.open=true;r.mini=true;ring(12,130,{});const s=give(9,1,{awake:true});r.awakened=s;r.flare={key:'awaken',at:r.t}",
+    "qa.run.t>230.2",
+  );
+  await stage(
+    "elite",
+    0,
+    "place(0,110,-60,{elite:true,hp:300});ring(4,140,{})",
+    after(0.2),
+  );
+  await stage(
+    "doors",
+    0,
+    "r.t=272;r.final=true;r.branch=0;r.open=true;place(4,110,-90,{doors:3,born:271});r.mobs[0].hp=800;ring(5,150,{})",
+    "qa.run.t>272.2",
   );
   await stage(
     "dash",
@@ -296,46 +482,69 @@ async function ui(width) {
     "qa.run.mobs.some(m=>m.dash) && qa.run.mobs.find(m=>m.dash).dash.at-qa.run.t<.3",
   );
   await stage(
-    "pool",
+    "risk",
     0,
-    "r.t=150;r.nextPool=0;place(2,150,-90);r.mobs[0].rest=0",
-    "qa.run.pools.length && qa.run.pools[0].at-qa.run.t<.5",
+    "r.t=70;r.settled=false;r.p={x:350,y:-440}",
+    "qa.run.hold>.5",
   );
+  await page.waitForSelector(".pick");
+  await snap("risk-offer");
+  await tidy();
+  await page.locator(".pick").last().click();
   await click("#relic");
   await snap("relic");
+  await tidy();
   await click(".info button");
   await click("#mini");
   await snap("map");
+  await tidy();
   await click(".map button");
-  await set(() => {
-    window.qa.run.t = 160;
-    window.qa.run.open = true;
-    window.qa.run.mobs = [];
-  });
-  await page.waitForSelector(".trade");
-  await snap("secondary");
-  assert.deepEqual(await set(fits), []);
-  await page.locator(".trade").first().click();
-  await set(() => window.qa.run.gain(81));
-  await page.waitForSelector(".pick");
-  await snap("cards");
-  await page.locator(".pick").first().click();
-  while (await page.locator(".pick").count())
+  // Every choice screen fits.
+  const screen = async (name, code) => {
+    await set((code) => {
+      const r = window.qa.run;
+      r.mobs = [];
+      r.next = r.nextSteam = r.swingAt = 9999;
+      new Function("r", code)(r);
+    }, code);
+    await page.waitForSelector(".pick");
+    await snap(name, 450);
+    await tidy();
     await page.locator(".pick").first().click();
-  await set(() => (window.qa.run.free = true));
-  await page.waitForSelector(".demo");
-  await snap("runes", 500);
-  assert.deepEqual(await set(fits), []);
-  await page.locator(".pick").first().click();
+    await page.waitForTimeout(60);
+  };
+  await screen(
+    "branch",
+    "r.t=160;r.path=1;r.branch=-1;r.open=true;r.carriers=9;r.settled=true",
+  );
+  await screen(
+    "rune",
+    "r.skills=[];[6,7,1,2].forEach(i=>r.learn(i));r.runes=1",
+  );
+  await screen("level", "r.gain(r.needed)");
+  await screen(
+    "awaken-offer",
+    "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=[[1,0,2,3][i]]})",
+  );
+  await screen("capped", "r.learn(8);r.skills.at(-1).l=3;r.gain(r.needed)");
+  await click("nav button");
+  await snap("skill");
+  await tidy();
+  await click(".info button");
   await set(() => {
     const r = window.qa.run;
-    Object.assign(r, { hp: 1, readyAt: 999, immune: 0 });
-    r.spawn(4);
+    Object.assign(r, { hp: 1, readyAt: 9999, immune: 0, ward: 0 });
+    r.skills.forEach((s) => (s.next = 9999));
+    r.pending = [];
+    r.spawn(0);
     Object.assign(r.mobs.at(-1), r.p);
   });
   await page.waitForSelector(".end");
+  assert.equal(await set(sharp), "mirror-hurt.png");
   await snap("death");
-  await click(".end button");
+  await tidy();
+  await click(".end .main");
+  await click(".go .main");
   assert.ok(await set(() => window.qa.run.t < 1 && window.qa.run.hp === 120));
   console.log("ui", width, { errors });
   assert.deepEqual(errors, []);
@@ -344,21 +553,39 @@ async function ui(width) {
 async function fps(width) {
   const { page, errors, click, snap } = await open(width);
   await click("footer button");
+  await click(".go .main");
   // Let a cold Chrome finish compiling its own shaders first.
   await page.waitForTimeout(1500);
   const result = await page.evaluate(async () => {
     const r = window.qa.run;
     window.qa.steer = (r) => ({ x: Math.sin(r.t), y: Math.cos(r.t) });
+    // A finished build: every rune, a branch and an awakened skill at once.
     Object.assign(r, {
-      t: 173,
+      t: 240,
       level: 14,
-      path: 0,
+      branch: 0,
+      open: true,
       mini: true,
+      carriers: 9,
+      settled: true,
       nextSteam: 999,
+      spikes: { cap: 239 },
     });
-    [1, 2, 3].forEach((i) => r.learn(i));
-    r.open = true;
-    r.chooseSecondary(1);
+    r.skills = [
+      [3, 4],
+      [4, 5],
+      [5, 0],
+      [0, 1],
+      [2, 3],
+    ].map(([id, rune]) => ({
+      ...r.skills[0],
+      id,
+      l: 3,
+      r: [rune],
+      next: 0,
+    }));
+    r.skills[0].awake = true;
+    r.awakened = r.skills[0];
     let count = 0,
       least = 99,
       worst = 0,
@@ -441,12 +668,17 @@ async function built() {
         );
         assert.equal(await page.evaluate(() => "qa" in window), false);
         await page.locator("footer button").click();
-        // Walk a wandering square until the trade cards appear at 1:30.
+        await page.locator(".pickTrade").nth(2).click();
+        await page.locator(".go .main").click();
+        // Walk a wandering square until the object wakes at 1:15.
         const keys = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
         const until = Date.now() + 150000;
         let i = 0,
           restarts = 0;
-        while (Date.now() < until && !(await page.locator(".trade").count())) {
+        while (
+          Date.now() < until &&
+          !(await page.locator("#relic.woke").count())
+        ) {
           const key = keys[i++ % 4];
           await page.keyboard.down(key);
           await page.waitForTimeout(650 + (i % 3) * 260);
@@ -455,13 +687,12 @@ async function built() {
             await page.locator(".pick").first().click();
           if (await page.locator(".end").count()) {
             restarts++;
-            await page.locator(".end button").click();
+            await page.locator(".end .main").click();
+            await page.locator(".go .main").click();
           }
         }
-        assert.equal(await page.locator(".trade").count(), 3);
-        await page.locator(".trade").nth(2).click();
-        await page.waitForTimeout(1500);
-        await snap("built");
+        assert.equal(await page.locator("#relic.woke").count(), 1);
+        await snap("built", 0);
         console.log("built", width, { restarts, errors });
         assert.deepEqual(errors, []);
         await page.context().close();
@@ -481,12 +712,13 @@ try {
     );
   if (has("runs"))
     for (const w of [390, 1440])
-      for (const p of [0, 1, 2]) jobs.push(() => run(w, p));
+      for (const p of [0, 1, 2])
+        for (const b of [0, 1]) jobs.push(() => run(w, p, b));
   if (has("built")) jobs.push(built);
   // Half the cores at most, so the machine stays usable.
   const results = [];
   await Promise.all(
-    Array.from({ length: 5 }, async () => {
+    Array.from({ length: 6 }, async () => {
       while (jobs.length) {
         const job = jobs.shift();
         results.push(await job().catch((e) => e));

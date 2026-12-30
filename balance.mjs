@@ -1,30 +1,36 @@
-// node balance.mjs [seeds per trade order, default 6 = 36 runs per style] [style]
+// node balance.mjs [seeds per branch, default 12] [idle|circle|dodge] [minutes]
+// Every trade and branch, each seed with one of tonight's events in turn.
 import {
   Worker,
   isMainThread,
   workerData,
   parentPort,
 } from "node:worker_threads";
-import { Run, compatible, socket } from "./rules.ts";
-import { C } from "./config.ts";
-import { circle, dodge } from "./pilot.mjs";
+import { Run } from "./rules.ts";
+import { C, setMinutes } from "./config.ts";
+import { circle, dodge, answer } from "./pilot.mjs";
 // Try values without editing config: TUNE='{"dash":{"rest":6}}' node balance.mjs
 for (const [k, v] of Object.entries(JSON.parse(process.env.TUNE || "{}")))
   C[k] = typeof v === "object" && !Array.isArray(v) ? { ...C[k], ...v } : v;
 // SKILL='{"3":[56,1.05]}' replaces damage and interval for skill 3.
 for (const [i, v] of Object.entries(JSON.parse(process.env.SKILL || "{}")))
   C.skills[i].splice(3, 2, ...v);
-// HARM='[6,6,9]' replaces the contact damage of cup, scissors and pot.
-for (const [i, v] of JSON.parse(process.env.HARM || "[]").entries())
-  C.enemies[i][3] = v;
-const seeds = Number(process.argv[2] || 6);
+const seeds = Number(process.argv[2] || 12),
+  minutes = Number(process.argv[4] || 5);
+if (minutes !== 5) setMinutes(minutes);
 const styles = { idle: () => ({ x: 0, y: 0 }), circle, dodge: (r) => dodge(r) };
-function play(steer, seed, a, b) {
-  let n = seed * 7919;
+const names = ["sweep", "mirror", "carrier"];
+const total = (r) =>
+  r.skills.reduce((s, v) => s + v.damage, 0) + r.relicDamage + r.reactDamage;
+function play(steer, seed, path, branch) {
+  let n = (seed * 7919 + path * 131 + branch * 17) % 2147483647;
   Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
-  const r = new Run(),
-    cards = [],
-    hurt = {};
+  const start = 3 + path * 3 + (process.env.STARTS ? seed % 3 : 0),
+    r = new Run(path, start, seed % C.nights.length),
+    hurt = {},
+    power = [];
+  let before = 0,
+    first = 0;
   while (!r.cause && r.t < C.duration) {
     const hp = r.hp,
       { x, y } = steer(r, ((seed - 1) % 6) + 1);
@@ -33,47 +39,39 @@ function play(steer, seed, a, b) {
       const k = r.source + " " + r.attack;
       hurt[k] = (hurt[k] || 0) + hp - r.hp;
     }
-    if (r.decision === "trade") {
-      r.path = a;
-      r.learn(3 + a * 3);
-      r.hp = Math.min(C.hp, r.hp + C.heal);
-    }
-    if (r.decision === "secondary") r.chooseSecondary(b);
-    r.free = false;
-    while (r.queued) {
-      cards.push(r.t);
-      const i = r.choice;
-      r.claim();
-      const up = r.skills
-        .filter((s) => s.l < C.maxLevel)
-        .sort(() => Math.random() - 0.5)[0];
-      if (i < 2) r.learn(i + 1);
-      else if (i === 5 || i === 9) {
-        const s = r.skills[Math.floor(Math.random() * r.skills.length)];
-        socket(
-          s,
-          C.runes.findIndex((_, j) => compatible(s, j)),
-        );
-      } else if (up) up.l++;
-      else r.stats[0]++;
+    if (r.queued) first ||= r.t;
+    answer(r, branch);
+    // Damage dealt in each stretch of 30 seconds.
+    if (r.t >= (power.length + 1) * 30) {
+      power.push(Math.round((total(r) - before) / 30));
+      before = total(r);
     }
   }
-  const skills = r.skills.reduce((s, v) => s + v.damage, 0);
+  const all = total(r);
   return {
-    order: a + ">" + b,
+    key: names[path] + " " + C.branches[path][branch].name,
+    night: C.nights[r.tonight].name,
     won: r.won && !r.cause,
     t: r.t,
-    first: cards[0] || 0,
-    cards: cards.length,
+    first,
+    level: r.level,
+    spikes: { ...r.spikes, boss: r.won },
+    runed: r.runed,
+    coins: r.purse,
+    reactions: r.reactions,
+    kills: r.kills,
     hurt,
-    relic: r.relicDamage / (skills + r.relicDamage),
-    shares: r.skills.map((v) => [
-      C.skills[v.id][0],
-      v.damage / (skills + r.relicDamage),
-    ]),
+    power,
+    shares: [
+      ...r.skills.map((v) => [C.skills[v.id][0], v.damage / all]),
+      ["object", r.relicDamage / all],
+      ["reactions", r.reactDamage / all],
+    ],
   };
 }
-const mean = (a) => +(a.reduce((s, v) => s + v, 0) / a.length).toFixed(2);
+const pct = (rows) =>
+  Math.round((100 * rows.filter((r) => r.won).length) / rows.length) + "%";
+const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
 const jobs = Object.keys(styles)
   .filter((style) => !process.argv[3] || process.argv[3] === style)
   .flatMap((style) =>
@@ -84,13 +82,13 @@ if (!isMainThread) {
   for (const [i, { style, seed }] of jobs.entries()) {
     if (i % workerData.of !== workerData.part) continue;
     for (let a = 0; a < 3; a++)
-      for (let b = 0; b < 3; b++)
-        if (a !== b) rows.push({ style, ...play(styles[style], seed, a, b) });
+      for (let b = 0; b < 2; b++)
+        rows.push({ style, ...play(styles[style], seed, a, b) });
   }
   parentPort.postMessage(rows);
 } else {
   // Each seed is independent, so spread them over a few threads.
-  const of = Math.min(jobs.length, Number(process.env.THREADS || 6));
+  const of = Math.min(jobs.length, Number(process.env.THREADS || 9));
   const all = (
     await Promise.all(
       Array.from(
@@ -113,43 +111,82 @@ if (!isMainThread) {
       all.filter((r) => r.style === style),
     );
 }
+function group(rows, by) {
+  const out = {};
+  for (const r of rows) (out[r[by]] ??= []).push(r);
+  return Object.entries(out);
+}
+// Earliest, average and latest arrival of one jump in power.
+function when(rows, key) {
+  const t = rows.map((r) => r.spikes[key]).filter((v) => v !== undefined);
+  return t.length
+    ? `${Math.min(...t).toFixed(0)} / ${mean(t).toFixed(0)} / ${Math.max(...t).toFixed(0)} (${Math.round((100 * t.length) / rows.length)}%)`
+    : "-";
+}
 function report(style, rows) {
-  const wins = (list) => list.filter((r) => r.won).length,
-    orders = {},
+  const share = {},
     hurt = {};
   for (const r of rows) {
-    (orders[r.order] ??= []).push(r);
+    for (const [k, v] of r.shares)
+      (share[r.key] ??= {})[k] =
+        (share[r.key][k] || 0) + v / rows.filter((v) => v.key === r.key).length;
     for (const k in r.hurt) hurt[k] = (hurt[k] || 0) + r.hurt[k] / rows.length;
   }
-  console.log(style, wins(rows) + "/" + rows.length, {
-    percent: Math.round((100 * wins(rows)) / rows.length),
-    survival: mean(rows.map((r) => r.t)),
-    cards: mean(rows.map((r) => r.cards)),
-    first: mean(rows.map((r) => r.first)),
-    latest: +Math.max(...rows.map((r) => r.first)).toFixed(1),
-    orders: Object.fromEntries(
-      Object.entries(orders).map(([k, v]) => [
-        k,
-        `${wins(v)}/${v.length} relic ${Math.round(100 * mean(v.map((r) => r.relic)))}%`,
-      ]),
-    ),
-    top: top(rows),
-    hurt: Object.fromEntries(
-      Object.entries(hurt).map(([k, v]) => [k, Math.round(v)]),
-    ),
-  });
-}
-// Highest average damage share of any one skill in each trade order.
-function top(rows) {
-  const out = {};
-  for (const order of new Set(rows.map((r) => r.order))) {
-    const list = rows.filter((r) => r.order === order),
-      sums = {};
-    for (const r of list)
-      for (const [name, v] of r.shares)
-        sums[name] = (sums[name] || 0) + v / list.length;
-    const [name, v] = Object.entries(sums).sort((a, b) => b[1] - a[1])[0];
-    out[order] = name + " " + Math.round(v * 100) + "%";
+  const line = (o) =>
+    Object.entries(o)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([k, v]) => k + " " + Math.round(v * 100))
+      .join(", ");
+  console.log(`\n## ${style} · ${minutes} min · ${rows.length} runs`);
+  console.log(
+    "win",
+    pct(rows),
+    "survive",
+    mean(rows.map((r) => r.t)).toFixed(0),
+  );
+  if (style !== "idle") {
+    for (const [k, v] of group(rows, "key"))
+      console.log(` ${k} ${pct(v)} · ${line(share[k])}`);
+    console.log(
+      "nights",
+      group(rows, "night")
+        .map(([k, v]) => k + " " + pct(v))
+        .join(", "),
+    );
+    console.log("early / mean / late (share of runs that got there)");
+    for (const k of ["wake", "branch", "awaken", "cap"])
+      console.log(" ", k, when(rows, k));
+    console.log(
+      "power per 30 s",
+      Array.from({ length: Math.round(C.duration / 30) }, (_, i) =>
+        Math.round(
+          mean(rows.map((r) => r.power[i]).filter((v) => v !== undefined)),
+        ),
+      ).join(" "),
+    );
+    const avg = (k) => mean(rows.map((r) => r[k])).toFixed(1);
+    console.log(
+      "level",
+      avg("level"),
+      "first",
+      avg("first"),
+      "runes",
+      avg("runed"),
+      "coins",
+      avg("coins"),
+      "reactions",
+      avg("reactions"),
+      "kills",
+      avg("kills"),
+      "boss",
+      pct(rows.map((r) => ({ won: r.spikes.boss }))),
+    );
   }
-  return out;
+  console.log(
+    "hurt",
+    Object.entries(hurt)
+      .map(([k, v]) => k + " " + v.toFixed(0))
+      .join(", "),
+  );
 }

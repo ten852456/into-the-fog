@@ -255,61 +255,7 @@ label {
   font-size: 15px;
   color: #ffda92;
 }
-.deck {
-  width: min(94%, 900px);
-  background: linear-gradient(145deg, #192d39, #0a141d);
-  border: 1px solid #a38255;
-}
-.row {
-  display: flex;
-  gap: 14px;
-  justify-content: center;
-}
-.card.trade {
-  flex: 1;
-  max-width: 270px;
-  text-align: center;
-  padding: 20px 8px;
-  background: radial-gradient(
-    ellipse at 50% 24%,
-    color-mix(in srgb, var(--c) 22%, #14222b),
-    #101c26 70%
-  );
-  border: 1px solid var(--c);
-  box-shadow:
-    inset 0 0 0 5px #121e28,
-    inset 0 0 0 6px #826542;
-  color: #efdfc0;
-}
-.trade strong {
-  font-size: 23px;
-}
-.effect {
-  font-size: 14px;
-  margin-top: 6px;
-  color: var(--c);
-}
 @media (max-width: 760px) {
-  .row {
-    flex-direction: column;
-    gap: 10px;
-  }
-  .card.trade {
-    max-width: none;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    text-align: left;
-    padding: 16px 10px;
-    gap: 10px;
-  }
-  .trade strong {
-    font-size: 20px;
-  }
-  .effect {
-    margin: 0;
-    font-size: 13px;
-  }
   .build {
     font-size: 13px;
   }
@@ -331,8 +277,6 @@ button,
 small,
 p,
 .build,
-.effect,
-.card.trade,
 article,
 #hud {
   font-size: var(--body);
@@ -528,8 +472,7 @@ section strong {
 .pref input[type="checkbox"] {
   width: 44px;
 }
-.picks:before,
-.deck:before {
+.picks:before {
   display: none;
 }
 .card.pick {
@@ -564,25 +507,7 @@ section strong {
   background: linear-gradient(90deg, #0c1a25 49.5%, #795c38 50%, #0c1a25 50.5%);
   border-radius: 5px;
 }
-.deck small,
-.trade .effect,
-.trade small {
-  font-size: var(--body);
-}
 @media (max-width: 500px) {
-  .card.trade {
-    padding: 12px;
-    line-height: 1.45;
-  }
-  .card.trade > div {
-    flex: 1;
-  }
-  .deck {
-    padding: 12px;
-  }
-  .trade strong {
-    font-size: 19px;
-  }
   footer {
     bottom: 5%;
   }
@@ -660,18 +585,6 @@ summary:focus-visible {
 }
 #hud #guide {
   left: 50%;
-}
-@media (max-width: 500px) {
-  .large .deck .card.trade {
-    padding: 8px;
-  }
-  .large .deck .row {
-    gap: 6px;
-  }
-  .large .deck small,
-  .large .deck .effect {
-    line-height: 1.25;
-  }
 }
 #goal {
   white-space: pre-line;
@@ -759,10 +672,10 @@ summary:focus-visible {
 #hud {
   top: 34px;
 }
-main:not(.play, .title, .credits, .end) {
+main:not(.play, .title, .credits, .end, .trade, .shop) {
   top: 34px;
 }
-main:not(.title, .credits, .end) article {
+main:not(.title, .credits, .end, .trade, .shop) article {
   max-height: calc(100dvh - 42px);
 }
 .quiet #gauge * {
@@ -797,72 +710,6 @@ i.item {
 }
 .wait {
   font-size: 18px;
-}
-/* The full 2:3 card is always visible, beside its text or above it. */
-.trade img {
-  display: block;
-  height: auto;
-  image-rendering: auto;
-}
-.trade .tag {
-  color: #a29a86;
-}
-.card.trade .effect {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #667784;
-}
-.trade .effect span {
-  color: #efdfc0;
-}
-.deck p {
-  margin: 0 0 10px;
-}
-.deck .row {
-  align-items: stretch;
-}
-@media (min-width: 761px) {
-  .card.trade {
-    padding: 14px;
-    margin: 0;
-  }
-  .trade img {
-    width: 230px;
-    margin: 0 auto 10px;
-  }
-}
-@media (max-width: 760px) {
-  .deck {
-    padding: 8px;
-  }
-  .deck .row {
-    gap: 7px;
-  }
-  .card.trade {
-    align-items: center;
-    padding: 6px;
-    gap: 10px;
-    line-height: 1.4;
-  }
-  .trade img {
-    width: 134px;
-    flex-shrink: 0;
-  }
-  .pair .trade img {
-    width: 170px;
-  }
-  .card.trade > div {
-    flex: 1;
-    min-width: 0;
-  }
-  .card.trade .effect {
-    margin-top: 5px;
-    padding-top: 5px;
-  }
-  .deck p {
-    margin: 0 0 6px;
-    line-height: 1.35;
-  }
 }
 /* Main trade object: a ring that fills beside its current state. */
 #hud #relic {
@@ -913,4 +760,307 @@ i.item {
 }
 #guide {
   bottom: 138px;
+}
+
+/* Trade, pause and end screens share one row: a full figure beside its facts. */
+.who {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  border-block: 1px solid #47606e;
+  background: radial-gradient(
+    ellipse at 100px 62%,
+    color-mix(in srgb, var(--c, #ffce78) 24%, transparent),
+    transparent 190px
+  );
+}
+.about {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+.about .build {
+  margin: 0;
+  line-height: 1.4;
+}
+.about b,
+.records b {
+  float: none;
+}
+img.art {
+  display: block;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+.line {
+  border-top: 1px solid #47606e;
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.bad {
+  color: #ffb3a3;
+}
+.good {
+  color: #b0edbb;
+}
+.night {
+  background: #1f2540;
+  border: 1px solid #7f79b5;
+  border-radius: 8px;
+  padding: 5px 8px;
+  line-height: 1.4;
+}
+.night span {
+  color: #c9c3f0;
+}
+.night strong {
+  color: #fff0bf;
+}
+main.trade {
+  top: 0;
+}
+.trade article {
+  width: min(98%, 480px);
+  padding: 8px 10px;
+  max-height: 100dvh;
+  line-height: 1.4;
+}
+.trade article:before,
+.shop article:before,
+.pause article:before,
+.words article:before,
+.end article:before {
+  display: none;
+}
+.trade h2,
+.pause h2,
+.end h2 {
+  font-size: 23px;
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+.trade .deck {
+  width: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: 6px;
+  margin: 7px 0;
+}
+.pickTrade {
+  flex: 1;
+  margin: 0;
+  padding: 4px;
+  text-align: center;
+  line-height: 1.25;
+  opacity: 0.75;
+}
+.pickTrade[aria-pressed="true"] {
+  opacity: 1;
+  border: 2px solid var(--c);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.pickTrade img {
+  display: block;
+  width: 72px;
+  height: auto;
+  margin: 0 auto 2px;
+}
+.pickTrade strong {
+  font-size: 16px;
+  white-space: nowrap;
+}
+.records,
+.starts {
+  margin-top: 6px;
+  text-align: left;
+  line-height: 1.4;
+}
+.records span {
+  color: var(--mint);
+}
+.starts > div {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+}
+.starts button {
+  flex: 1;
+  padding: 4px 2px;
+  line-height: 1.25;
+  font-weight: 400;
+}
+.starts button[aria-pressed="true"] {
+  background: #35495a;
+  border: 2px solid var(--c);
+  font-weight: 700;
+}
+.price {
+  display: block;
+  color: #ffda91;
+}
+.note {
+  color: #ffda91;
+}
+.note:empty {
+  display: none;
+}
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.go button {
+  flex: 1 1 auto;
+  padding: 8px 10px;
+  margin: 0;
+}
+.go .main {
+  flex-grow: 2;
+}
+.pause .go .main {
+  flex-basis: 100%;
+}
+.pause article,
+.words article {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+}
+.pause .scroll,
+.words .scroll {
+  flex: 1 1 auto;
+  min-height: 90px;
+  max-height: none;
+  text-align: left;
+}
+.words section {
+  padding: 6px 3px;
+}
+h3 {
+  margin: 12px 0 2px;
+  font-size: 18px;
+  color: var(--mint);
+}
+.words p {
+  line-height: 1.6;
+}
+.shop button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.pick strong {
+  display: inline;
+}
+.picks > img.art {
+  margin: 0 auto -4px;
+}
+.fitsList {
+  text-align: left;
+  line-height: 1.5;
+}
+.fitsList .no {
+  color: #93a5ad;
+}
+.fitsList .yes {
+  color: #b0edbb;
+}
+.end article {
+  padding: 10px 14px;
+}
+.purse {
+  color: #ffda91;
+  font-weight: 700;
+}
+.cause {
+  margin-top: 6px;
+  line-height: 1.4;
+}
+.bars > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 1px 8px;
+  margin: 3px 0;
+  line-height: 1.4;
+  background: linear-gradient(#35586a, #35586a) no-repeat 0 /
+    calc(var(--n) * 100%) 100% #142530;
+}
+.end p {
+  margin: 6px 0;
+}
+#banner {
+  position: absolute;
+  top: 286px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  text-align: center;
+  background: #0b111ced;
+  border-block: 2px solid #ffce78;
+  padding: 6px 18px;
+  line-height: 1.4;
+}
+#banner:empty {
+  display: none;
+}
+#banner strong {
+  color: #ffe499;
+  font-size: 24px;
+}
+#hud #relic.woke {
+  border: 2px solid var(--c);
+}
+#hud nav button.awake {
+  border: 2px solid #ffe499;
+  box-shadow: 0 0 12px #ffce78;
+}
+@media (min-width: 761px) {
+  .trade article {
+    width: min(96%, 1060px);
+    display: grid;
+    grid-template-columns: 1fr 460px;
+    column-gap: 20px;
+    padding: 18px 22px;
+  }
+  .trade h2,
+  .night,
+  .go,
+  .note {
+    grid-column: 1 / -1;
+  }
+  .trade .deck {
+    grid-row: 3 / 6;
+    align-items: stretch;
+    margin: 12px 0 0;
+  }
+  .trade .who {
+    margin-top: 12px;
+  }
+  .pickTrade {
+    padding: 10px;
+    display: grid;
+    align-content: center;
+  }
+  .pickTrade img {
+    width: 100%;
+    max-width: 170px;
+  }
+  .pickTrade strong {
+    font-size: 18px;
+  }
+  .end article,
+  .pause article {
+    width: min(94%, 520px);
+  }
+}
+.starts button {
+  min-height: 72px;
+}
+.kind,
+.pick strong {
+  vertical-align: middle;
 }

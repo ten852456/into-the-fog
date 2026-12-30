@@ -1,13 +1,24 @@
-import { icon, tool, portrait, chart, pointers, demo } from "./instrument.ts";
+import { icon, tool, bust, face, chart, pointers, demo } from "./instrument.ts";
 import { prefs, apply, settings } from "./settings.ts";
-import { reward, type Skill } from "./rules.ts";
-let music: GainNode | undefined;
-import { asset, cards, load } from "./atlas.ts";
+import { asset, cards as deck, load } from "./atlas.ts";
 import Phaser from "phaser";
 import "./style.css";
-import { Run, pairing, compatible, socket, profile } from "./rules.ts";
-import { C } from "./config.ts";
+import {
+  Run,
+  reward,
+  profile,
+  refusal,
+  type Card,
+  type Skill,
+} from "./rules.ts";
+import * as saves from "./save.ts";
+import { C, setMinutes } from "./config.ts";
 import { field, title, warm } from "./art.ts";
+// Add ?minutes=3 to the address to feel a shorter run.
+const wish = Number(new URLSearchParams(location.search).get("minutes"));
+if (wish >= 2 && wish <= 8 && wish !== C.duration / 60) setMinutes(wish);
+let music: GainNode | undefined;
+const save = saves.load();
 document.title = C.title.th + " • " + C.title.en;
 const main = document.querySelector("main")!,
   hud = document.querySelector<HTMLElement>("#hud")!;
@@ -55,9 +66,35 @@ function tone(f: number) {
   o.start();
   o.stop(ac.currentTime + 0.16);
 }
+// Rising notes for a jump in power. Each kind has its own tune.
+function fanfare(key: string) {
+  const tune = {
+    wake: [330, 494, 659],
+    branch: [262, 392, 523, 784],
+    awaken: [294, 440, 587, 880, 1175],
+    cap: [523, 659, 784],
+  }[key];
+  if (!ac || !tune || !prefs.effects) return;
+  tune.forEach((f, i) => {
+    const o = ac!.createOscillator(),
+      a = ac!.createGain(),
+      at = ac!.currentTime + i * 0.085;
+    o.type = "triangle";
+    o.frequency.value = f;
+    a.gain.setValueAtTime(0, at);
+    a.gain.linearRampToValueAtTime(
+      (0.09 * Number(prefs.effects)) / 100,
+      at + 0.02,
+    );
+    a.gain.exponentialRampToValueAtTime(0.0001, at + 0.7);
+    o.connect(a).connect(ac!.destination);
+    o.start(at);
+    o.stop(at + 0.75);
+  });
+}
 function show(m: string, html = "", actions: (() => void)[] = []) {
   mode = m;
-  gauge.hidden = ["title", "credits", "end"].includes(m);
+  gauge.hidden = ["title", "credits", "end", "trade", "shop"].includes(m);
   drag = undefined;
   hud.hidden = m !== "play";
   main.className = m;
@@ -75,20 +112,14 @@ function show(m: string, html = "", actions: (() => void)[] = []) {
   );
 }
 function offer() {
-  switch (r.decision) {
-    case "trade":
-      trade(false);
-      break;
-    case "secondary":
-      trade(true);
-      break;
-    case "free":
-      choose(true);
-      break;
-    case "level":
-      choose();
-      break;
-  }
+  const screens: Record<string, () => void> = {
+    branch,
+    risk,
+    rune,
+    awaken,
+    level,
+  };
+  screens[r.decision]?.();
 }
 function play() {
   if (r.decision) {
@@ -98,8 +129,9 @@ function play() {
   show("play");
   status();
 }
-function start(replay = false) {
+function start(path: number, skill: number) {
   tutorial = replay || !localStorage.guided;
+  replay = false;
   localStorage.guided = "1";
   step = 0;
   stamp = 0;
@@ -129,15 +161,18 @@ function start(replay = false) {
     }
   }
   whisper();
-  r = new Run();
+  r = new Run(path, skill, saves.roll(save));
+  save.last = path;
+  saves.keep(save);
   lastSeen = 0;
+  lastFlare = 0;
   lastReward = 0;
   play();
 }
 function credits() {
   show(
     "credits",
-    "<article><h2>เครดิต</h2><p>เกมนี้ทำขึ้นเพื่อเล่นกันเอง ไม่แสวงหารายได้ ไม่มีการขายหรือโฆษณา ตัวละคร โลก ภาพ และระบบเป็นงานต้นฉบับ ได้แรงบันดาลใจด้านบรรยากาศจากนิยายแนวลึกลับยุคตะเกียงแก๊ส เช่น Lord of the Mysteries และไม่มีความเกี่ยวข้องกับผู้สร้างหรือเจ้าของสิทธิ์</p><p><small>ฉากบนการ์ดอาชีพสามใบสร้างด้วย AI สร้างภาพ กรอบการ์ด ภาพอื่น และเสียงทั้งหมดสร้างด้วยโค้ด</small></p><button>กลับหน้าหลัก</button></article>",
+    "<article><h2>เครดิต</h2><p>เกมนี้ทำขึ้นเพื่อเล่นกันเอง ไม่แสวงหารายได้ ไม่มีการขายหรือโฆษณา ตัวละคร โลก ภาพ และระบบเป็นงานต้นฉบับ ได้แรงบันดาลใจด้านบรรยากาศจากนิยายแนวลึกลับยุคตะเกียงแก๊ส เช่น Lord of the Mysteries และไม่มีความเกี่ยวข้องกับผู้สร้างหรือเจ้าของสิทธิ์</p><p><small>ฉากบนการ์ดอาชีพและภาพตัวละครใหญ่สร้างด้วย AI สร้างภาพ กรอบการ์ด ภาพอื่น และเสียงทั้งหมดสร้างด้วยโค้ด</small></p><button>กลับหน้าหลัก</button></article>",
     [home],
   );
 }
@@ -145,50 +180,287 @@ function home() {
   show(
     "title",
     `<header><small>✦　 ${C.title.en.toUpperCase().split("").join(" ").replaceAll("   ", "　")}　 ✦</small><h1>${C.title.th}</h1><p>เสียงกระซิบในหมอก เรียกของที่ถูกลืมให้ตื่น</p></header>
-<footer><button>เริ่มเดินทาง　›</button><p>ลากเพื่อเดิน หรือใช้ WASD / ลูกศร · โจมตีอัตโนมัติ</p><small>สถิติสูงสุด　${localStorage.best || 0} ตัว　 •　 ${time(C.duration)} นาที</small></footer><button id="replay">สอนเล่น</button><button id="credits">เครดิต</button>`,
-    [start, () => start(true), credits],
+<footer><button>เริ่มเดินทาง　›</button><p>ลากเพื่อเดิน หรือใช้ WASD / ลูกศร · โจมตีอัตโนมัติ</p><small>สถิติสูงสุด　${save.best} ตัว　 •　 ${save.coins} เหรียญ　 •　 ${time(C.duration)} นาที</small></footer><button id="replay">สอนเล่น</button><button id="credits">เครดิต</button>`,
+    [
+      () => trade(),
+      () => {
+        replay = true;
+        trade();
+      },
+      credits,
+    ],
+  );
+}
+let replay = false;
+const tint = ["#eca557", "#88b6ab", "#ff7952"];
+function night(i: number) {
+  const n = C.nights[i];
+  return n
+    ? `<div class="night"><span>เหตุประจำคืน</span> <strong>${n.name}</strong><div class="bad">▼ ${n.bad}</div><div class="good">▲ ${n.good}</div></div>`
+    : "";
+}
+function best(key: string) {
+  const b = save.records[key];
+  return b
+    ? `ชนะ ${b.wins}/${b.runs} · ${time(b.time)} · ${b.kills} ตัว`
+    : "ยังไม่เคยลอง";
+}
+// Everything about a run is decided here, before the clock starts.
+function trade(path = save.last, first = saves.firstStart(path), note = "") {
+  const tonight = saves.roll(save),
+    thing = C.relics[path];
+  save.last = path;
+  saves.keep(save);
+  const action = C.skills[first][1];
+  show(
+    "trade",
+    `<article style="--c:${tint[path]}"><h2>คืนนี้คุณเป็นใคร</h2>${night(tonight)}
+ <div class="deck">${C.paths
+   .map(
+     (p, i) =>
+       `<button class="card pickTrade" aria-pressed="${i === path}" style="--c:${tint[i]}"><img src="${asset(deck[i] + ".png")}" width="260" height="390" alt=""><strong>${p}</strong></button>`,
+   )
+   .join("")}</div>
+ <div class="who">${bust(path)}<div class="about"><strong>${C.paths[path]}</strong><div>${C.playstyle[path].replace(" · ", "<br>")}</div>
+ <div class="line">${tool(path)} <b>${thing.name}</b><br>${thing.line}</div></div></div>
+ <div class="records"><span>สถิติ</span> ${best(String(path))}<br><small>${C.branches[
+   path
+ ]
+   .map((b, i) => {
+     const v = save.records[path + "." + i];
+     return b.name + (v ? ` ชนะ ${v.wins}/${v.runs}` : " ยังไม่ลอง");
+   })
+   .join(" · ")}</small></div>
+ <div class="starts"><small>สกิลเริ่มต้น · ${action}</small><div>${saves
+   .starts(path)
+   .map(
+     (id) =>
+       `<button class="sub" aria-pressed="${id === first}">${icon(id)} ${C.skills[id][0]}${saves.owned(save, id) ? "" : `<span class="price">${C.startCost} เหรียญ</span>`}</button>`,
+   )
+   .join("")}</div></div>
+ <div class="note" role="status">${note}</div>
+ <div class="go"><button class="sub">กลับ</button><button class="sub">ร้าน · ${save.coins} เหรียญ</button><button class="main">ออกเดินทาง ›</button></div></article>`,
+    [
+      ...C.paths.map((_, i) => () => trade(i)),
+      ...saves.starts(path).map((id) => () => {
+        if (saves.owned(save, id)) return trade(path, id);
+        if (saves.buy(save, "starts", id))
+          return trade(path, id, "ปลดล็อก " + C.skills[id][0] + " แล้ว");
+        trade(path, first, `ยังขาดอีก ${C.startCost - save.coins} เหรียญ`);
+      }),
+      home,
+      shop,
+      () => {
+        start(path, first);
+      },
+    ],
+  );
+  main.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true });
+}
+// Coins buy new nights here and new starting skills on the trade screen.
+function shop() {
+  const list = C.nights.flatMap((n, i) => (n.cost ? [i] : []));
+  show(
+    "shop",
+    `<article><h2>ร้านของแปลก</h2><div>คุณมี ${save.coins} เหรียญ</div><p>ซื้อเหตุประจำคืนใหม่ให้สุ่มเจอ<br>ของในร้านเพิ่มความหลากหลาย ไม่เพิ่มพลังถาวร</p>${list
+      .map((i) => {
+        const n = C.nights[i],
+          have = save.nights.includes(i),
+          short = n.cost! - save.coins;
+        return `<button class="card" ${have || short > 0 ? "disabled" : ""}><strong>${n.name}</strong><em>${have ? "มีแล้ว" : short > 0 ? "ขาดอีก " + short : n.cost + " เหรียญ"}</em><div class="bad">▼ ${n.bad}</div><div class="good">▲ ${n.good}</div></button>`;
+      })
+      .join("")}<button>กลับ</button></article>`,
+    [
+      ...list.map((i) => () => {
+        saves.buy(save, "nights", i);
+        saves.keep(save);
+        shop();
+      }),
+      () => trade(),
+    ],
   );
 }
 function build() {
-  return `<div class="build">หลัก · ${C.paths[r.path] || "ยังไม่เลือก"}　รอง · ${C.paths[r.secondary] || "ยังไม่เลือก"}<br><small>โบนัส · ${C.bonuses[r.bonus] || "เลือกอาชีพรองหลังชนะนาฬิกา"}</small></div>`;
+  const b = C.branches[r.path]?.[r.branch];
+  return `<div class="build"><strong>${C.paths[r.path] ?? ""}</strong><div>${b ? "ทาง" + b.name : "เลือกทางหลังชนะนาฬิกา"}</div></div>`;
 }
-function trade(secondary: boolean) {
-  const options = C.paths.map((_, i) => i).filter((i) => i !== r.path);
-  const deck = options
-    .map((i) => {
-      const [name, desc] = C.skills[3 + i * 3],
-        thing = C.relics[i];
-      return `<button class="card trade" style="--c:${["#eca557", "#88b6ab", "#ff7952"][i]}"><img src="${asset(cards[i] + ".png")}" width="260" height="390" alt=""><div><strong>${C.paths[i]}</strong><div class="tag">${C.deck[i]}</div><div>${icon(3 + i * 3)} ${name}</div><small>${desc}</small><div class="effect">${secondary ? `โบนัสคู่ · ${C.bonuses[pairing(r.path, i)]}` : `${tool(i)} ${thing.name}<br><span>${thing.line}</span>`}</div></div></button>`;
-    })
-    .join("");
+type Option = {
+  html: string;
+  act: () => void;
+  // Shows the skill before and after this rune.
+  preview?: [Skill, number];
+  color?: string;
+};
+// One layout for every choice made during a run.
+function choose(head: string, tip: string, list: Option[], extra = "") {
   whisper();
   tone(940);
   show(
     "choose",
-    `<article class="deck"><small>${secondary ? "นาฬิกาหยุดเดิน · เปิดช่องที่ " + C.slots : time(r.t) + "　·　ฟื้นชีวิต +" + C.heal}</small><h2>เลือกอาชีพ${secondary ? "รอง" : "หลัก"}</h2><p>${secondary ? "ได้สกิลและโบนัสคู่ · " + C.relics[r.path].name + "ยังทำงานตามเดิม" : "ตะเกียงจะกลายเป็นของประจำอาชีพหลัก"}</p><div class="row ${secondary ? "pair" : ""}">${deck}</div></article>`,
-    options.map((i) => () => {
-      if (secondary) r.chooseSecondary(i);
-      else {
-        r.path = i;
-        r.learn(3 + i * 3);
-        r.hp = Math.min(C.hp, r.hp + C.heal);
-      }
+    `<article class="picks">${extra}<h2>${head}</h2><div>${tip}</div>${list
+      .map(
+        (o) =>
+          `<button class="card pick" ${o.color ? `style="--c:${o.color}"` : ""}>${o.html}${o.preview ? '<canvas class="demo" width="640" height="144"></canvas>' : ""}</button>`,
+      )
+      .join("")}</article>`,
+    list.map((o) => () => {
+      o.act();
+      tutorial = false;
+      updateGauge();
       play();
     }),
+  );
+  const shown = list.flatMap((o) => (o.preview ? [o.preview] : []));
+  main
+    .querySelectorAll<HTMLCanvasElement>(".demo")
+    .forEach((canvas, i) => demo(canvas, r.path, ...shown[i]));
+}
+const kind = (id: number, text: string) =>
+  `<span class="kind">${icon(id)} ${text}</span>`;
+function armor(n: number) {
+  const pct = Math.abs(Math.round(100 - 100 / (1 + n)));
+  return pct
+    ? `<div class="${n > 0 ? "good" : "bad"}">${n > 0 ? "▲" : "▼"} รับความเสียหาย${n > 0 ? "น้อยลง" : "มากขึ้น"} ${pct}%</div>`
+    : "";
+}
+function branch() {
+  choose(
+    "เลือกทางของคุณ",
+    "นาฬิกาหยุดเดิน · เปิดช่องสกิลที่ " + C.slots,
+    C.branches[r.path].map((b, i) => ({
+      color: tint[r.path],
+      html: `${kind(3 + r.path * 3 + i, "ทางที่ " + (i + 1))}<strong>${b.name}</strong><div>${b.line}</div><small>${b.gain}</small>${armor(C.branchArmor[r.path][i])}`,
+      act: () => void r.choosePath(i),
+    })),
+    face(r.path),
+  );
+}
+function risk() {
+  const x = C.risk;
+  choose(x.name, "รับหรือไม่รับก็ได้ · มีครั้งเดียว", [
+    {
+      color: "#ff7952",
+      html: `${kind(21, "รับข้อเสนอ")}<strong>แลกชีวิตกับรูน</strong><div class="bad">▼ เสียชีวิต ${x.pain} ทันที และตัวถือรูนโผล่มา 1 ตัว</div><div class="good">▲ ได้ ${x.coins} เหรียญ และรูนเมื่อกำจัดตัวนั้น</div>`,
+      act: () => r.answer(true),
+    },
+    {
+      html: `${kind(22, "เดินต่อ")}<strong>ไม่รับ</strong><div>ไม่มีอะไรเปลี่ยน</div>`,
+      act: () => r.answer(false),
+    },
+  ]);
+}
+function rune() {
+  choose(
+    "ได้รูน · เลือก 1 ชิ้น",
+    "รูนเปลี่ยนวิธีใช้สกิล · สกิลละ 1 รูน",
+    r.runeCards().map(({ s, i }) => ({
+      html: `${kind(12 + i, C.runes[i])}<strong>ให้ ${C.skills[s.id][0]}</strong><div>${C.fits[s.id][i]}</div><small>${C.effects[i]}</small><span class="compare"><span>ก่อนใส่</span><span>หลังใส่</span></span>`,
+      act: () => void r.engrave(s, i),
+      preview: [s, i] as [Skill, number],
+    })),
+  );
+}
+function awaken() {
+  choose(
+    "สกิลพร้อมตื่น",
+    "ปลุกได้ 1 สกิลต่อรอบ · ต้องระดับ 3 และมีรูน",
+    r.sleepers.map((s) => ({
+      color: "#ffe499",
+      html: `${kind(s.id, C.skills[s.id][0])}<strong>${C.awakenings[s.id][0]}</strong><div>${C.awakenings[s.id][1]}</div>`,
+      act: () => void r.wakeSkill(s),
+    })),
+  );
+}
+function level() {
+  const done = !r.unfinished;
+  choose(
+    r.queued > 1
+      ? "รับการ์ด " + r.queued + " ใบ · เลือกทีละใบ"
+      : "เลเวล " + r.level,
+    done
+      ? "สกิลครบแล้ว · เลือกของแถม 1 อย่าง"
+      : r.waiting
+        ? "ระดับสุดท้ายเปิดเวลา " + time(C.awaken)
+        : tutorial
+          ? "เลเวลเพิ่มแล้ว · เลือกการ์ด 1 ใบ"
+          : "เลือก 1 ใบ · ฟื้นชีวิต " + C.heal * r.night("heal"),
+    r.cards().map((c) => ({ html: cardFace(c), act: () => void r.take(c) })),
+  );
+}
+function cardFace(c: Card) {
+  const card = (
+    id: number,
+    type: string,
+    name: string,
+    desc: string,
+    more: string,
+  ) =>
+    `${kind(id, type)}<strong>${name}</strong><div>${desc}</div><small>${more}</small>`;
+  if (c.kind === "new" || c.kind === "up") {
+    const [name, desc, change] = C.skills[c.id],
+      s = r.skills.find((s) => s.id === c.id);
+    if (!s) return card(c.id, "สกิลใหม่", name, desc, "ระดับ 3 · " + change);
+    const power = (s: Skill) =>
+      Math.round(profile(s).damage * (1 + C.powerStep * r.stats[0]));
+    return card(
+      c.id,
+      "อัปเกรด",
+      name + " ระดับ " + (s.l + 1),
+      desc + " · แรง " + power(s) + " → " + power({ ...s, l: s.l + 1 }),
+      "ระดับ 3 · " + change,
+    );
+  }
+  if (c.kind === "stat") {
+    const i = c.id,
+      factor = [C.powerStep, C.speedStep, C.armorStep][i],
+      pct = (n: number) =>
+        Math.round(100 * (i === 2 ? 1 - 1 / (1 + n * factor) : n * factor)) +
+        "%",
+      n = r.stats[i];
+    return card(
+      18 + i,
+      "ค่าพลัง",
+      C.stats[i] + " " + (n + 1) + "/" + C.statCap,
+      ["โจมตีแรงขึ้นทุกสกิล", "เดินเร็วขึ้นเพื่อหลบศัตรู", "ลดความเสียหายที่ได้รับ"][i],
+      ["พลังโจมตี", "ความเร็ว", "ป้องกัน"][i] + " " + pct(n) + " → " + pct(n + 1),
+    );
+  }
+  if (c.kind === "heal")
+    return card(
+      21,
+      "ของแถม",
+      "ยาอุ่น",
+      "ฟื้นชีวิต " + C.spare.heal * r.night("heal"),
+      "ใช้ทันที",
+    );
+  if (c.kind === "coins")
+    return card(
+      24,
+      "ของแถม",
+      "ถุงเหรียญ",
+      "ได้ " + C.spare.coins * r.night("coins") + " เหรียญ",
+      "เก็บไว้ใช้หลังจบรอบ",
+    );
+  return card(
+    20,
+    "ของแถม",
+    "โล่ชั่วคราว",
+    "ไม่เสียชีวิตเลย " + C.spare.shield + " วิ",
+    "เริ่มทันทีที่เล่นต่อ",
   );
 }
 function explain(s: Skill) {
   const [name, action, change] = C.skills[s.id];
-  return `<section>${icon(s.id)} <strong>${name} · ระดับ ${s.l}</strong><div>${action} ทุก ${r.interval(s).toFixed(1)} วิ</div><small>ระดับ 3 · ${change}</small>
- ${s.r.map((i) => "<div>" + icon(12 + i, 24) + " " + C.runes[i] + " · " + C.effects[i] + "</div>").join("")}
- ${!C.skills[s.id][5] ? "<div>แยกยิงและชิ่งไม่ได้ เพราะโจมตีรอบตัว</div>" : ""}</section>`;
+  return `<section>${icon(s.id)} <strong>${s.awake ? C.awakenings[s.id][0] : name} · ระดับ ${s.l}</strong><div>${action} ทุก ${r.interval(s).toFixed(1)} วิ</div><small>ระดับ 3 · ${change}</small>
+ ${s.awake ? "<div>ตื่นแล้ว · " + C.awakenings[s.id][1] + "</div>" : ""}
+ ${s.r.map((i) => "<div>" + icon(12 + i, 24) + " " + C.runes[i] + " · " + C.fits[s.id][i] + "</div>").join("")}</section>`;
 }
 // Current state of the main trade's object, in words short enough for the HUD.
 function relicState(): [string, number, boolean] {
   if (r.path === 0)
     return r.fullAt
       ? ["เต็ม!", 1, true]
-      : [r.charge + "/" + C.furnace.need, r.charge / C.furnace.need, false];
+      : [r.charge + "/" + r.furnaceNeed, r.charge / r.furnaceNeed, false];
   if (r.path === 1)
     return r.echo?.strong
       ? ["เงาแรงมา", 1, true]
@@ -196,34 +468,32 @@ function relicState(): [string, number, boolean] {
         ? ["พร้อมกัน", 1, true]
         : [
             Math.ceil(r.readyAt - r.t) + " วิ",
-            1 - (r.readyAt - r.t) / C.mirror.every,
+            1 - (r.readyAt - r.t) / r.blockEvery,
             false,
           ];
   return [
-    r.rank >= C.stamp.cap ? "แรงสุด" : "แรง +" + r.rank,
-    r.rank / C.stamp.cap,
+    r.rank >= r.rankCap ? "แรงสุด" : "แรง +" + r.rank,
+    r.rank / r.rankCap,
     !!r.marked,
   ];
 }
 function relicText() {
-  if (r.path < 0)
-    return `<section>${icon(0)} <strong>ตะเกียง</strong><div>ครบ ${time(C.trade)} จะกลายเป็นของประจำอาชีพหลัก ทำงานเอง</div></section>`;
-  const { name, line } = C.relics[r.path];
-  return `<section>${tool(r.path)} <strong>${name} · ${relicState()[0]}</strong><div>${line}</div></section>`;
+  const { name, line, woke } = C.relics[r.path],
+    b = C.branches[r.path][r.branch];
+  return `<section>${tool(r.path)} <strong>${name} · ${relicState()[0]}</strong><div>${line}</div><small>${r.woken ? "ตื่นแล้ว · " + woke : "ตื่นเวลา " + time(C.wake) + " · " + woke}</small>${b ? `<div>ทาง${b.name} · ${b.line}</div>` : ""}</section>`;
 }
 function relicView() {
-  const f = C.furnace,
-    m = C.mirror,
+  const m = C.mirror,
     s = C.stamp;
   show(
     "info",
-    `<article>${portrait(r.path)}${relicText()}<p>${
+    `<article>${face(r.path)}${relicText()}<p>${
       [
-        `เก็บเขม่าจากศัตรูที่ตายใกล้ตัว ${f.need} ตัว<br>เต็มแล้วระเบิดและชะลอ ${f.slow} วิ`,
-        `เงาช้ากว่าคุณ ${m.lag} วิ ฟาดเป็นวงกว้างทุก ${m.swing} วิ<br>แรงขึ้น ${Math.round(m.level * 100)}% ต่อเลเวล<br>กันได้ 1 ครั้งทุก ${m.every} วิ แล้วเงาฟาดแรง ${m.block} เท่า`,
-        `ตีทุก ${s.every} วิ · แรงขึ้น ${Math.round(s.grow * 100)}% ทุกครั้งที่ย้าย<br>สูงสุด ${s.cap} ขั้น`,
+        `เก็บเขม่าจากศัตรูที่ตายใกล้ตัว ${r.furnaceNeed} ตัว<br>เต็มแล้วระเบิดและทำให้เปื้อนเขม่า`,
+        `เงาช้ากว่าคุณ ${m.lag} วิ ฟาดเป็นวงกว้างทุก ${m.swing} วิ<br>แรงขึ้น ${Math.round(m.level * 100)}% ต่อเลเวล<br>กันได้ 1 ครั้งทุก ${r.blockEvery} วิ แล้วเงาฟาดแรง ${m.block} เท่า`,
+        `ตีทุก ${s.every} วิ · แรงขึ้น ${Math.round(s.grow * 100)}% ทุกครั้งที่ย้าย<br>สูงสุด ${r.rankCap} ขั้น`,
       ][r.path]
-    }</p><p>ทำงานเอง ไม่ต้องกด · ใช้ได้เฉพาะของอาชีพหลัก</p><button>เล่นต่อ</button></article>`,
+    }</p><p>ทำงานเอง ไม่ต้องกด</p><button>เล่นต่อ</button></article>`,
     [play],
   );
 }
@@ -232,14 +502,47 @@ function pause() {
   if (mode !== "play") return;
   show(
     "pause",
-    `<article><h2>พักเกม · ${time(r.t)}</h2>${build()}
- ${C.stats.map((n, i) => n + " +" + r.stats[i]).join("　")}
- <div class="scroll">${relicText()}<small>แตะสกิลเพื่อดูผลและรูน</small>${r.skills.map((s) => `<details><summary>${icon(s.id)} ${C.skills[s.id][0]} · ระดับ ${s.l} · รูน ${s.r.length}/2</summary>${explain(s)}</details>`).join("")}
- <p>สกิลโจมตีเองเมื่อแถบหมด · ◇ คือช่องรูน<br>รูนเปลี่ยนวิธีโจมตี · อาชีพคู่ให้โบนัส</p>
- <p>เดินใกล้ประกายเพื่อเก็บ EXP · ดวงใหญ่ให้มากกว่า<br>EXP เต็มได้เลเวลและการ์ด 1 ใบ</p>
- <p>เส้นแดงมีลูกศร · กรรไกรจะพุ่ง ก้าวออกด้านข้าง<br>วงแดง · จะระเบิดหรือมีน้ำเดือด ออกก่อนเต็มวง</p></div>
- <button>เล่นต่อ</button> <button class="sub">ตั้งค่า</button> <button class="sub">แผนที่</button></article>`,
-    [play, () => options(pauseBack), mapView],
+    `<article><h2>พักเกม · ${time(r.t)}</h2>
+ <div class="who">${bust(r.path)}<div class="about">${build()}<div class="line">${C.nights[r.tonight]?.name ?? ""}<div class="bad">▼ ${C.nights[r.tonight]?.bad ?? "-"}</div><div class="good">▲ ${C.nights[r.tonight]?.good ?? "-"}</div></div>
+ <div class="line">${C.stats.map((n, i) => n + " " + r.stats[i] + "/" + C.statCap).join("<br>")}</div></div></div>
+ <div class="scroll">${relicText()}<small>แตะสกิลเพื่อดูผลและรูน</small>${r.skills
+   .map(
+     (s) =>
+       `<details><summary>${icon(s.id)} ${C.skills[s.id][0]} · ระดับ ${s.l}${s.r.length ? " · " + C.runes[s.r[0]] : " · ยังไม่มีรูน"}${s.awake ? " · ตื่น" : ""}</summary>${explain(s)}</details>`,
+   )
+   .join("")}</div>
+ <div class="go"><button class="main">เล่นต่อ</button><button class="sub">สมุดคำ</button><button class="sub">แผนที่</button><button class="sub">ตั้งค่า</button></div></article>`,
+    [play, glossary, mapView, () => options(pauseBack)],
+  );
+}
+// Every word the game uses for states, meetings and runes.
+function glossary() {
+  const row = (id: number, name: string, line: string) =>
+    `<section>${icon(id)} <strong>${name}</strong><div>${line}</div></section>`;
+  show(
+    "words",
+    `<article><h2>สมุดคำ</h2><div class="scroll">
+ <h3>สถานะ 4 แบบ</h3>${C.states.map((s, i) => row([15, 4, 10, 25][i], s.name, s.line)).join("")}
+ <h3>เมื่อสถานะมาเจอกัน</h3>${C.reactions.map((s, i) => row([15, 6, 1, 17, 6, 10][i], s.name, s.line)).join("")}
+ <p>แต่ละตัวเกิดผลได้ทุก ${C.react.rest} วิ และไม่ต่อกันเป็นลูกโซ่</p>
+ <h3>รูน 6 แบบ</h3>${C.runes
+   .map((name, i) =>
+     row(
+       12 + i,
+       name,
+       `${C.effects[i]}<br><small>ใช้กับ · ${C.skills
+         .filter((_, k) => i in C.fits[k])
+         .map((s) => s[0])
+         .join(" ")}<br>สกิลอื่น · ${C.refuse[i]}</small>`,
+     ),
+   )
+   .join("")}
+ <h3>จังหวะของคืน</h3>
+ <p>${time(C.wake)} ของประจำอาชีพตื่น<br>${time(C.mini)} นาฬิกากินคืน · เลือกทางและเปิดช่องที่ 5<br>${time(C.awaken)} ปลุกสกิลระดับ 3 ที่มีรูน<br>${time(C.final)} ตู้กลืนเมือง · จับคู่สถานะเพื่อพังบาน</p>
+ <h3>อันตรายและของเก็บ</h3>
+ <p>เดินใกล้ประกายเพื่อเก็บ EXP · เต็มแล้วได้การ์ด 1 ใบ<br>ตัวใหญ่ถือรูน · กำจัดแล้วเลือกรูน<br>เส้นแดงมีลูกศร · กรรไกรจะพุ่ง ก้าวออกด้านข้าง<br>วงแดง · ออกก่อนเต็มวง</p></div>
+ <button>กลับ</button></article>`,
+    [pauseBack],
   );
 }
 function pauseBack() {
@@ -269,8 +572,8 @@ function mapView() {
   show(
     "map",
     `<article><h2>แผนที่ · พักเกม</h2>${chart(r, C.map.large)}
- <div>▲ คุณ　♛ บอส　▧ ฝูงศัตรู</div><div>◇ กิจกรรม · เส้นรอบนอกคือเขตเมือง</div>
- ${C.map.stops.map((s, i) => "<div>" + ["1", "2", "3"][i] + " " + s.name + " · " + reward(i) + "</div>").join("")}
+ <div>▲ คุณ　♛ บอส　▧ ฝูงศัตรู</div><div>◇ กิจกรรม　◆ แท่นต่อรอง</div>
+ ${C.map.stops.map((s, i) => "<div>" + ["1", "2", "3"][i] + " " + s.name + " · " + reward(i) + "</div>").join("")}<div>◆ ${C.risk.name} · เสี่ยงแลกรูน ${r.settled ? "(ใช้แล้ว)" : r.risky ? "(เปิดอยู่)" : "เปิด " + time(C.risk.start)}</div>
  <p>${e ? e.name + " · เหลือ " + Math.ceil(e.start + C.map.duration - r.t) + " วิ" : "กิจกรรมเป็นทางเลือก"}<br>ยืนในเขต ${C.map.hold} วิ เพื่อรับรางวัล</p><button>เล่นต่อ</button></article>`,
     [play],
   );
@@ -278,164 +581,53 @@ function mapView() {
 function skillView(s: Skill) {
   show(
     "info",
-    `<article>${explain(s)}<p>แถบหมดแล้วโจมตีเอง · ◇ คือช่องรูน<br>พลังโจมตี ${Math.round(profile(s).damage * (1 + r.stats[0] * C.powerStep))} · รูน ${s.r.length}/${C.sockets}</p><button>เล่นต่อ</button></article>`,
+    `<article>${explain(s)}<p>แถบหมดแล้วโจมตีเอง · แรง ${Math.round(profile(s).damage * (1 + r.stats[0] * C.powerStep))}</p>${s.r.length ? "" : `<div class="fitsList">${C.runes.map((n, i) => `<div class="${refusal(s, i) ? "no" : "yes"}">${icon(12 + i)} ${n} · ${refusal(s, i) || C.fits[s.id][i]}</div>`).join("")}</div>`}<button>เล่นต่อ</button></article>`,
     [play],
   );
 }
 function end() {
-  const win = r.won && !r.cause;
-  const rows = r.skills.map(
-    (s) => [C.skills[s.id][0], s.damage] as [string, number],
-  );
-  if (r.path >= 0) rows.push([C.relics[r.path].name, r.relicDamage]);
-  const total = rows.reduce((n, v) => n + v[1], 0) || 1;
-  localStorage.best = Math.max(Number(localStorage.best || 0), r.kills);
+  const win = r.won && !r.cause,
+    rows = r.skills.map(
+      (s) => [C.skills[s.id][0], s.damage] as [string, number],
+    );
+  rows.push([C.relics[r.path].name, r.relicDamage]);
+  if (r.reactDamage) rows.push(["สถานะเจอกัน", r.reactDamage]);
+  rows.sort((a, b) => b[1] - a[1]);
+  const total = rows.reduce((n, v) => n + v[1], 0) || 1,
+    purse = r.purse,
+    fresh = saves.record(save, {
+      path: r.path,
+      branch: r.branch,
+      t: Math.min(r.t, C.duration),
+      kills: r.kills,
+      won: win,
+      purse,
+    }),
+    lesson: Record<string, string> = {
+      ชน: "เดินหนีเมื่อศัตรูเข้าใกล้",
+      พุ่งตัด: "เห็นเส้นแดงแล้วก้าวออกด้านข้าง",
+      น้ำเดือด: "เปลี่ยนทิศเมื่อเห็นวงแดงดักหน้า",
+      "": "กำจัดบอสให้ทันเวลา",
+    };
+  saves.keep(save);
   show(
     "end",
-    `<article><small>${time(r.t)}　·　เลเวล ${r.level} · กำจัด ${r.kills} ตัว</small><h2>${win ? "เมืองพ้นหมอก" : "แสงดับลง"}</h2>
- ${build()}${win ? "รอดถึงรุ่งเช้า" : "สาเหตุ · " + r.cause + " " + r.attack + "<br>" + (({ ชน: "เดินหนีเมื่อศัตรูเข้าใกล้", พุ่งตัด: "เห็นเส้นแดงแล้วก้าวออกด้านข้าง", น้ำเดือด: "เปลี่ยนทิศเมื่อเห็นวงแดงดักหน้า" } as Record<string, string>)[r.attack] ?? (r.attack ? "ออกจากวงแดงก่อนระเบิด" : "กำจัดบอสให้ทันเวลา"))}
- <div class="damage">ความเสียหายแยกตามสกิล</div> ${rows.map(([name, n]) => "<section>" + name + "<b>" + Math.round(n) + " · " + Math.round((100 * n) / total) + "%</b></section>").join("")}
+    `<article><h2>${win ? "เมืองพ้นหมอก" : "แสงดับลง"}</h2>
+ <div class="who">${bust(r.path, win ? "calm" : "hurt")}<div class="about">${build()}
+ <div class="line">${time(r.t)} · เลเวล ${r.level}<br>กำจัด ${r.kills} ตัว<br>${C.nights[r.tonight]?.name ?? ""}</div>
+ <div class="line purse">+${purse} เหรียญ<br><small>รวม ${save.coins}</small></div>${fresh ? '<div class="good">สถิติใหม่!</div>' : ""}</div></div>
+ <div class="cause">${win ? "รอดถึงรุ่งเช้า" : "สาเหตุ · " + r.cause + " " + r.attack + "<br>" + (lesson[r.attack] ?? "ออกจากวงแดงก่อนระเบิด")}</div>
+ <div class="damage">ความเสียหายแยกตามสกิล</div><div class="bars">${rows
+   .map(
+     ([name, n]) =>
+       `<div style="--n:${n / rows[0][1]}"><span>${name}</span><b>${Math.round((100 * n) / total)}%</b></div>`,
+   )
+   .join("")}</div>
  <p>ครั้งหน้า · ${r.advice()}</p>
- <button>เริ่มใหม่</button></article>`,
-    [start],
+ <div class="go"><button class="sub">หน้าแรก</button><button class="main">เลือกอาชีพใหม่ ›</button></div></article>`,
+    [home, () => trade()],
   );
-}
-function choose(free = false) {
-  const cards: string[] = [],
-    actions: (() => void)[] = [],
-    previews: [Skill, number][] = [];
-  function add(
-    type: string,
-    id: number,
-    name: string,
-    desc: string,
-    change: string,
-    act: () => void,
-    fit = "",
-    extra = "",
-  ) {
-    cards.push(
-      `<button class="card pick"><span class="kind">${icon(id)} ${type}</span><strong>${name}</strong><div>${desc}</div><small>${change}</small>${extra}${fit ? '<div class="fits">เข้ากับที่มี · ' + fit + "</div>" : ""}</button>`,
-    );
-    actions.push(() => {
-      act();
-      if (!free) r.claim();
-      else r.free = false;
-      tutorial = false;
-      updateGauge();
-      play();
-    });
-  }
-  const shuffle = <T>(a: T[]) => a.sort(() => Math.random() - 0.5);
-  if (!free) {
-    const ids = [
-      ...(r.path >= 0 ? [4 + r.path * 3, 5 + r.path * 3] : []),
-      1,
-      2,
-    ].filter((i) => !r.skills.some((s) => s.id === i));
-    if (ids.length && r.skills.length < r.limit - Number(r.path < 0)) {
-      const id = ids[r.path >= 0 && ids.length > 1 ? r.choice % 2 : 0];
-      const [name, desc, change] = C.skills[id];
-      add(
-        "สกิลใหม่",
-        id,
-        name,
-        desc,
-        "ระดับ 3 · " + change,
-        () => r.learn(id),
-        id >= 3 ? "สกิลอาชีพหลัก" : "",
-      );
-    }
-    const up = shuffle(r.skills.filter((s) => s.l < C.maxLevel))[0];
-    if (up) {
-      const [name, desc, change] = C.skills[up.id];
-      const power = (s: Skill) =>
-        Math.round(profile(s).damage * (1 + C.powerStep * r.stats[0]));
-      add(
-        "อัปเกรด",
-        up.id,
-        name + " ระดับ " + (up.l + 1),
-        desc + " · แรง " + power(up) + " → " + power({ ...up, l: up.l + 1 }),
-        "ระดับ 3 · " + change,
-        () => up.l++,
-      );
-    }
-  }
-  const pairs = shuffle(
-    r.skills.flatMap((s) =>
-      C.runes.map((_, i) => ({ s, i })).filter(({ i }) => compatible(s, i)),
-    ),
-  );
-  for (const { s, i } of pairs) {
-    if (
-      cards.length === 3 ||
-      (!free && (previews.length || (cards.length === 2 && r.choice % 2 === 0)))
-    )
-      break;
-    previews.push([s, i]);
-    add(
-      "รูน",
-      12 + i,
-      C.runes[i] + " ให้ " + C.skills[s.id][0],
-      C.effects[i],
-      '<span class="compare"><span>ก่อนใส่</span><span>หลังใส่</span></span>',
-      () => socket(s, i),
-      [
-        "ช่วยยิงหลายตัว",
-        "เพิ่มเป้าถัดไป",
-        "โดนศัตรูได้มากขึ้น",
-        "เผาศัตรูที่เดินตาม",
-        "โจมตีซ้ำอัตโนมัติ",
-        "รวมฝูงไว้จุดเดียว",
-      ][i],
-      '<canvas class="demo" width="640" height="144"></canvas>',
-    );
-  }
-  if (!free)
-    for (const i of shuffle([0, 1, 2]).sort(
-      (a, b) => r.stats[a] - r.stats[b],
-    )) {
-      if (cards.length >= 3) break;
-      const factor = [C.powerStep, C.speedStep, C.armorStep][i];
-      const pct = (n: number) =>
-        Math.round(100 * (i === 2 ? 1 - 1 / (1 + n * factor) : n * factor)) +
-        "%";
-      add(
-        "ค่าพลัง",
-        18 + i,
-        C.stats[i],
-        ["โจมตีแรงขึ้นทุกสกิล", "เดินเร็วขึ้นเพื่อหลบศัตรู", "ลดความเสียหายที่ได้รับ"][i],
-        ["พลังโจมตี", "ความเร็ว", "ป้องกัน"][i] +
-          " " +
-          pct(r.stats[i]) +
-          " → " +
-          pct(r.stats[i] + 1),
-        () => r.stats[i]++,
-      );
-    }
-  if (!cards.length) {
-    r.free = false;
-    r.message = "ช่องรูนเต็มแล้ว";
-    return;
-  }
-  const tip = free
-    ? "เลือกรูนฟรี 1 ชิ้น"
-    : tutorial
-      ? "เลเวลเพิ่มแล้ว · เลือกการ์ด 1 ใบ"
-      : previews.length && !localStorage.runeTip
-        ? "รูนเปลี่ยนวิธีโจมตีของสกิลที่ระบุ"
-        : "เลือก 1 ใบ · ฟื้นชีวิต " + C.heal;
-  if (previews.length) localStorage.runeTip = "1";
-  whisper();
-  tone(940);
-  show(
-    "choose",
-    `<article class="picks"><h2>${free ? "รางวัลไปรษณีย์" : r.queued > 1 ? "รับการ์ด " + r.queued + " ใบ · เลือกทีละใบ" : "เลเวล " + r.level}</h2><div>${tip}</div>${cards.join("")}</article>`,
-    actions,
-  );
-  main
-    .querySelectorAll<HTMLCanvasElement>(".demo")
-    .forEach((canvas, i) => demo(canvas, ...previews[i]));
+  main.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true });
 }
 const gauge = document.createElement("div");
 gauge.id = "gauge";
@@ -450,7 +642,7 @@ function updateGauge(full = false) {
   gauge.classList.toggle("near", fraction >= C.xp.near);
   gauge.classList.toggle("full", full);
   gauge.querySelector("span")!.textContent = "เลเวล " + r.level;
-  const label = "EXP " + r.xp + "/" + r.needed;
+  const label = "EXP " + Math.floor(r.xp) + "/" + r.needed;
   if (
     gauge.querySelector("output")!.textContent === label &&
     !full &&
@@ -460,15 +652,30 @@ function updateGauge(full = false) {
   gauge.dataset.reset = full ? "1" : "";
   gauge.querySelector("output")!.textContent = full ? "เลเวลเพิ่ม!" : label;
   track.setAttribute("aria-valuemax", String(r.needed));
-  track.setAttribute("aria-valuenow", String(full ? r.needed : r.xp));
+  track.setAttribute(
+    "aria-valuenow",
+    String(full ? r.needed : Math.floor(r.xp)),
+  );
   fill.style.transform = "scaleX(" + fraction + ")";
 }
 hud.innerHTML =
-  '<button id="pause">พัก</button><aside></aside><div id="goal"></div><button id="mini" aria-label="เปิดแผนที่"></button><button id="relic" hidden></button><div id="alerts"></div><div id="point"></div><div id="tags"></div><div id="guide"></div><nav></nav>';
+  '<button id="pause">พัก</button><aside></aside><div id="goal"></div><button id="mini" aria-label="เปิดแผนที่"></button><button id="relic" hidden></button><div id="alerts"></div><div id="point"></div><div id="tags"></div><div id="guide"></div><div id="banner"></div><nav></nav>';
 const el = (id: string) => document.getElementById(id)!;
 el("pause").onclick = pause;
 el("mini").onclick = mapView;
 el("relic").onclick = relicView;
+// What just became stronger, in two short lines.
+function flareText(key: string) {
+  const b = C.branches[r.path][r.branch],
+    s = r.awakened,
+    [name, line] = {
+      wake: [C.relics[r.path].name + "ตื่นแล้ว", C.relics[r.path].woke],
+      branch: ["ทาง" + b?.name, b?.line],
+      awaken: s ? C.awakenings[s.id] : ["", ""],
+      cap: ["สกิลครบทุกช่อง", "เลเวลต่อไปได้ชีวิต เหรียญ หรือโล่"],
+    }[key]!;
+  return `<strong>${name}</strong><div>${line}</div>`;
+}
 let mapAt = -1,
   skillKey = "",
   was = 0,
@@ -479,14 +686,15 @@ function status() {
   updateGauge();
   const boss = r.mobs.find((m) => m.id >= 3);
   const stop = C.map.stops[r.event];
-  const [goal, deadline] =
-    r.path < 0
-      ? (["เลือกอาชีพ", C.trade] as const)
-      : !r.mini
-        ? (["พบนาฬิกากินคืน", C.mini] as const)
-        : !r.final
-          ? (["พบตู้กลืนเมือง", C.final] as const)
-          : (["อยู่รอดถึง 5:00", C.duration] as const);
+  const [goal, deadline] = !r.woken
+    ? ([C.relics[r.path].name + "ตื่น", C.wake] as const)
+    : !r.mini
+      ? (["พบนาฬิกากินคืน", C.mini] as const)
+      : !r.final
+        ? r.t < C.awaken
+          ? (["ปลุกสกิล", C.awaken] as const)
+          : (["พบตู้กลืนเมือง", C.final] as const)
+        : (["อยู่รอดถึง " + time(C.duration), C.duration] as const);
   const line = `${icon(21, 22)} ชีวิต ${Math.ceil(r.hp)}/${C.hp}　${icon(22, 22)} ${time(r.t)}<meter min="0" max="${C.hp}" value="${Math.ceil(r.hp)}"></meter>`;
   const a = hud.querySelector("aside")!;
   if (a.dataset.last !== line) {
@@ -495,7 +703,11 @@ function status() {
   }
   el("goal").textContent =
     (boss
-      ? "กำจัด" + C.enemies[boss.id][0] + " · ชีวิต " + Math.ceil(boss.hp) + "\n"
+      ? C.enemies[boss.id][0] +
+        " · ชีวิต " +
+        Math.ceil(boss.hp) +
+        (boss.doors ? " · บาน " + boss.doors : "") +
+        "\n"
       : "") +
     goal +
     " อีก " +
@@ -508,6 +720,9 @@ function status() {
   const shielded = r.echo?.strong,
     hit = r.immune > r.t && !shielded && r.source;
   el("alerts").innerHTML =
+    (r.ward > r.t
+      ? "<div>โล่ · เหลือ " + Math.ceil(r.ward - r.t) + " วิ</div>"
+      : "") +
     (shielded ? "<div>กระจกกันไว้ให้ · เงาจะฟาดกลับแรงขึ้น</div>" : "") +
     (hit
       ? '<div class="red">' +
@@ -527,26 +742,42 @@ function status() {
           ? "<div>◇ " +
             stop.name +
             " · " +
-            reward(r.event) +
-            "<br>" +
             (r.hold
               ? "ยืนต่อ " + (C.map.hold - r.hold).toFixed(1)
               : "เหลือ " + Math.ceil(stop.start + C.map.duration - r.t)) +
-            " วิ</div>"
-          : r.until > r.t
-            ? "<div>" + icon(23, 24) + r.message + "</div>"
-            : "");
+            " วิ<br>" +
+            reward(r.event) +
+            "</div>"
+          : r.risky
+            ? "<div>◆ " +
+              C.risk.name +
+              " · เสี่ยงแลกรูน<br>" +
+              (r.hold
+                ? "ยืนต่อ " + (C.map.hold - r.hold).toFixed(1)
+                : "เหลือ " + Math.ceil(C.risk.start + C.map.duration - r.t)) +
+              " วิ</div>"
+            : r.until > r.t
+              ? "<div>" + icon(23, 24) + r.message + "</div>"
+              : "");
   const thing = el("relic");
-  thing.hidden = r.path < 0;
-  if (r.path >= 0) {
+  thing.hidden = false;
+  {
     const [text, share, lit] = relicState(),
-      key = r.path + text + share.toFixed(2) + lit;
+      key = r.path + text + share.toFixed(2) + lit + r.woken;
     if (thing.dataset.key !== key) {
       thing.dataset.key = key;
-      thing.className = ["sooty", "glass", "wax"][r.path] + (lit ? " lit" : "");
+      thing.className =
+        ["sooty", "glass", "wax"][r.path] +
+        (lit ? " lit" : "") +
+        (r.woken ? " woke" : "");
       thing.setAttribute("aria-label", C.relics[r.path].name + " " + text);
       thing.innerHTML = `<span class="dial" style="--share:${share}">${tool(r.path)}</span><span>${text}</span>`;
     }
+  }
+  const f = r.flare && r.t - r.flare.at < 2.8 ? r.flare.key : "";
+  if (el("banner").dataset.key !== f) {
+    el("banner").dataset.key = f;
+    el("banner").innerHTML = f ? flareText(f) : "";
   }
   if (tutorial && r.t >= r.tipUntil) {
     if (
@@ -578,14 +809,14 @@ function status() {
       el("guide").textContent = tip;
     }
   }
-  const key = JSON.stringify(r.skills.map((s) => [s.id, s.l, s.r]));
+  const key = JSON.stringify(r.skills.map((s) => [s.id, s.l, s.r, s.awake]));
   const nav = hud.querySelector("nav")!;
   if (skillKey !== key) {
     skillKey = key;
     nav.innerHTML = r.skills
       .map(
         (s) =>
-          `<button aria-label="ดูสกิล ${C.skills[s.id][0]}">${icon(s.id, 48)}<span class="sockets">${Array.from({ length: 2 }, (_, i) => (s.r[i] != null ? icon(12 + s.r[i]) : "◇")).join("")}</span><span class="cool"></span></button>`,
+          `<button class="${s.awake ? "awake" : ""}" aria-label="ดูสกิล ${C.skills[s.id][0]}">${icon(s.id, 48)}<span class="sockets">${Array.from({ length: C.sockets }, (_, i) => (s.r[i] != null ? icon(12 + s.r[i]) : "◇")).join("")}</span><span class="cool"></span></button>`,
       )
       .join("");
     nav
@@ -601,11 +832,23 @@ function status() {
             Math.max(0, (r.skills[i].next - r.t) / r.interval(r.skills[i])) +
           "%"),
     );
-  el("tags").innerHTML = r.labels
-    .map(
-      (m, i) =>
-        `<span style="left:${Math.max(145, Math.min(innerWidth - 145, innerWidth / 2 + (m.x - r.p.x)))}px;top:${Math.max(230, Math.min(innerHeight - 240, innerHeight / 2 + (r.labels[0].y - r.p.y) - 55)) + i * 39}px">${m.text}</span>`,
-    )
+  const tags = r.labels.filter((m) => m.until - C.firstUse <= r.t),
+    spot = (m: { x: number; y: number }) => [
+      Math.max(70, Math.min(innerWidth - 70, innerWidth / 2 + m.x - r.p.x)),
+      Math.max(
+        290,
+        Math.min(innerHeight - 240, innerHeight / 2 + m.y - r.p.y - 44),
+      ),
+    ];
+  el("tags").innerHTML = tags
+    .map((m, i) => {
+      let [x, y] = spot(m);
+      if (i) {
+        const [a, b] = spot(tags[0]);
+        if (Math.abs(x - a) < 130 && Math.abs(y - b) < 38) y = b + 38;
+      }
+      return `<span style="left:${x}px;top:${y}px">${m.text}</span>`;
+    })
     .join("");
   if (was !== r.collected) {
     was = r.collected;
@@ -616,6 +859,9 @@ onkeydown = (e) => {
   keys.add(e.code);
   if (e.code === "Escape" && !e.repeat) {
     if (["info", "map"].includes(mode)) play();
+    else if (mode === "words") pauseBack();
+    else if (["trade", "shop"].includes(mode))
+      mode === "shop" ? trade() : home();
     else if (mode === "settings") pauseBack();
     else pause();
   }
@@ -638,7 +884,8 @@ onpointermove = (e) => {
 onpointerup = onpointercancel = () => (drag = undefined);
 const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
 let lastSeen = 0,
-  lastReward = 0;
+  lastReward = 0,
+  lastFlare = 0;
 function tick(dt: number) {
   dt *= Number(prefs.speed) / 100;
   const hits = r.hits.length,
@@ -661,7 +908,12 @@ function tick(dt: number) {
     tone(1060);
     lastReward = r.until;
   }
+  if (r.flare && r.flare.at !== lastFlare) {
+    lastFlare = r.flare.at;
+    fanfare(r.flare.key);
+  }
   if (r.bursts.some((b) => b.at === r.t && b.kind < 2)) tone(210);
+  else if (r.bursts.some((b) => b.at === r.t && b.kind > 2)) tone(480);
   if (old > r.hp) tone(120);
   else if (r.hits.length > hits) tone(365);
   if (r.cause) {

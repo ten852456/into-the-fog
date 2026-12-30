@@ -1,6 +1,6 @@
-import { actors, previewHero } from "./art.ts";
+import { actors, ground, previewHero } from "./art.ts";
 import { prefs } from "./settings.ts";
-import { asset, sheets } from "./atlas.ts";
+import { asset, cards, sheets } from "./atlas.ts";
 import { C } from "./config.ts";
 import {
   Run,
@@ -18,6 +18,8 @@ const marks = [
   "M16 28L4 15C0 4 12 2 16 10C20 2 32 4 28 15Z",
   "M16 3A13 13 0 1 0 16.1 3ZM16 7V17L23 20",
   "M4 16L12 7L23 9L28 16L17 27ZM4 16H28L12 7L17 27L23 9",
+  "M16 4A12 12 0 1 0 16.1 4ZM16 9A7 7 0 1 0 16.1 9Z",
+  "M17 2L11 12L18 15L9 30M18 15L27 21M11 12L4 10",
 ];
 const pixels = [
   "wick",
@@ -54,8 +56,12 @@ export function icon(id: number, size = 24) {
 }
 export const tool = (path: number, scale = 1) =>
   pixel("icons", tools[path], scale);
-export const portrait = (path: number) =>
-  pixel("items", tools[path], 1, "item");
+const art = (path: number, part: string, w: number, h: number) =>
+  `<img class="art" src="${asset(`portrait-${cards[path]}-${part}.png`)}" width="${w}" height="${h}" alt="" decoding="sync">`;
+// Full figure for the trade, pause and end screens, always at its own size.
+export const bust = (path: number, mood: "calm" | "hurt" = "calm") =>
+  art(path, mood, 200, 260);
+export const face = (path: number) => art(path, "calm-face", 96, 96);
 export function chart(r: Run, size: number) {
   const p = (v: Point) => mapPoint(v, size);
   const density = new Map<number, number>(),
@@ -84,8 +90,10 @@ export function chart(r: Run, size: number) {
       return `<g transform="translate(${x} ${y}) scale(${size > 150 ? 1.7 : 1})">${i === r.event ? '<path d="M0 -12L12 0L0 12L-12 0Z" fill="#61441c" stroke="#ffcf54" stroke-width="2"/>' : ""}<path fill="#e6c28c" stroke="#261f21" d="${["M-4 5V-2L0 -7L4 -2V5Z", "M-6 5V-3L-1 0V-6H4V5Z", "M-6 -4H6V5H-6ZM-6 -4L0 1L6 -4"][i]}"/>${size > 150 ? `<text x="0" y="16" font-size="10" font-weight="bold" fill="#fff3bf" text-anchor="middle">${i + 1}</text>` : ""}</g>`;
     })
     .join("");
+  const d = p(C.risk);
+  const bargain = `<path transform="translate(${d.x} ${d.y})" d="M0 -8L8 0L0 8L-8 0Z" fill="${r.risky ? "#c298cc" : "#332b49"}" stroke="${r.risky ? "#fff0bf" : "#667784"}" stroke-width="1.5"/>`;
   const { x, y } = p(r.p);
-  return `<svg width="${size}" height="${size}" viewBox="-6 -6 ${size + 12} ${size + 12}" aria-hidden="true"><rect width="${size}" height="${size}" fill="#0a1a23" stroke="#c99654" stroke-width="2"/>${[0.31, 0.55, 0.79].map((n) => `<path d="M0 ${size * n}h${size}" stroke="#354044" stroke-width="2" stroke-dasharray="5 3"/>`).join("")}${zones}${places}${ink}<path transform="translate(${x} ${y})" fill="#89fff1" stroke="#10171b" d="M0 -7L6 5L0 3L-6 5Z"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="-6 -6 ${size + 12} ${size + 12}" aria-hidden="true"><rect width="${size}" height="${size}" fill="#0a1a23" stroke="#c99654" stroke-width="2"/>${[0.31, 0.55, 0.79].map((n) => `<path d="M0 ${size * n}h${size}" stroke="#354044" stroke-width="2" stroke-dasharray="5 3"/>`).join("")}${zones}${places}${r.settled ? "" : bargain}${ink}<path transform="translate(${x} ${y})" fill="#89fff1" stroke="#10171b" d="M0 -7L6 5L0 3L-6 5Z"/></svg>`;
 }
 export function pointers(r: Run) {
   const cols = [
@@ -94,7 +102,9 @@ export function pointers(r: Run) {
   const e = C.map.stops[r.event];
   const items: (Point & { name: string })[] = [
     ...cols,
+    ...r.mobs.filter((m) => m.elite).map((m) => ({ ...m, name: "ตัวถือรูน" })),
     ...(e ? [{ ...e, name: "กิจกรรม" }] : []),
+    ...(r.risky ? [{ ...C.risk, name: "แท่นต่อรอง" }] : []),
   ];
   return items
     .map((m, i) => {
@@ -111,18 +121,30 @@ export function pointers(r: Run) {
     .join("");
 }
 // Run the same casts and draw the same sprites as the field. Slow down each impact.
-export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
+export function demo(
+  canvas: HTMLCanvasElement,
+  path: number,
+  s: Skill,
+  rune: number,
+) {
   const ctx = canvas.getContext("2d")!;
   // Twice the shown size, so the pixel art survives being scaled down.
   ctx.scale(2, 2);
   const f = profile(s),
     reach = f.range ? Math.min(134, f.range * 0.78) : f.radius * 0.7;
-  const points = [
-    [reach, 0],
-    [reach + 14, -30],
-    [reach + 30, 31],
-    [reach + 60, 0],
-  ];
+  const points = !rune
+    ? [
+        [reach, 0],
+        [reach * 0.36, -47],
+        [reach * 0.36, 47],
+        [reach + 40, 12],
+      ]
+    : [
+        [reach, 0],
+        [reach + 14, -30],
+        [reach + 30, 31],
+        [reach + 60, 0],
+      ];
   const quiet =
     prefs.quiet || matchMedia("(prefers-reduced-motion:reduce)").matches;
   const start = performance.now();
@@ -131,7 +153,7 @@ export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
     const phase = quiet ? 0.72 : ((performance.now() - start) % 1750) / 1750;
     ctx.clearRect(0, 0, 320, 72);
     for (let side = 0; side < 2; side++) {
-      const run = new Run();
+      const run = new Run(path);
       run.mobs = points.map(([x, y], i) => ({
         x,
         y,
@@ -139,9 +161,17 @@ export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
         hp: 900,
         flash: 0,
       }));
-      run.cast({ ...s, r: side ? [...s.r, rune] : s.r });
-      const time = phase * 1.2;
-      for (const h of run.pending) if (h.at < time) h.fn();
+      run.nextSteam = 999;
+      run.cast({ ...s, r: side ? [rune] : [], walked: C.rune.walk });
+      const time = phase * 1.4;
+      // Repeats happen at their own moments, in order.
+      for (;;) {
+        const i = run.pending.findIndex((h) => h.at < time);
+        if (i < 0) break;
+        const [h] = run.pending.splice(i, 1);
+        run.t = h.at;
+        h.fn();
+      }
       const progress = quiet ? 1 : Math.min(1, phase * 3);
       run.mobs.forEach((m, i) => {
         m.x = points[i][0] + (m.x - points[i][0]) * progress;
@@ -158,7 +188,8 @@ export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
       ctx.clip();
       const scale = Math.min(0.62, 131 / (reach + 73));
       ctx.scale(scale, scale);
-      previewHero(ctx);
+      ground(ctx, run);
+      previewHero(ctx, path);
       actors(ctx, run);
       ctx.restore();
       // Static cues preserve the distinction during a pause or with motion disabled.
@@ -187,7 +218,8 @@ export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
         };
         if (rune === 0) {
           ray(19, 36, x - 6, 36);
-          ray(19, 36, x + 4, 15);
+          ray(19, 36, 15 + reach * 0.36 * scale, 14);
+          ray(19, 36, 15 + reach * 0.36 * scale, 58);
         }
         if (rune === 1) {
           ray(19, 36, x - 6, 36);
@@ -198,7 +230,7 @@ export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
           ctx.ellipse(
             f.range ? x : 21,
             y,
-            Math.min(57, f.radius * C.wide * scale),
+            Math.min(57, f.radius * (1 + C.rune.wide) * scale),
             31,
             0,
             0,
