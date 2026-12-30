@@ -217,6 +217,11 @@ export function danger(r: Run) {
   for (const q of r.vents) ring(q, C.rules.vents.radius);
   for (const q of [r.steam, r.warning]) if (q && q.at > t) ring(q, C.blast);
   for (const m of r.mobs) if (m.dash) lane(m.dash.from, m.dash.to, 26);
+  if (r.safe)
+    best = Math.min(
+      best,
+      Math.max(0, r.safe.r - Math.hypot(p.x - r.safe.x, p.y - r.safe.y)),
+    );
   if (r.tram)
     lane(
       { x: -C.arena, y: r.tram.y },
@@ -227,6 +232,7 @@ export function danger(r: Run) {
 }
 // Which music layers play: calm town, pressure, or a boss in the street.
 export function mood(r: Run) {
+  if (r.glowing) return "glow";
   return r.mobs.some((m) => boss(m.id))
     ? "boss"
     : r.hp < r.full * 0.35 || r.t > C.duration * 0.72

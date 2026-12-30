@@ -24,6 +24,7 @@ function errand(r, speed) {
     for (const l of r.lamps)
       if (r.t >= l.rest && dist(l, r.p) < 420)
         list.push({ x: l.x, y: l.y, end: r.t + 99 });
+  if (r.oil) list.push({ x: r.oil.x, y: r.oil.y, end: r.t + 99 });
   if (r.risky && r.hp > r.full * 0.6)
     list.push({ ...C.risk, end: C.risk.start + C.map.duration });
   return list.find(
@@ -130,6 +131,12 @@ export function dodge(
       const p = { x: r.p.x + x * speed * s, y: r.p.y + y * speed * s };
       const edge = C.arena - Math.max(Math.abs(p.x), Math.abs(p.y));
       if (edge < 80) score -= (80 - edge) / 25;
+      // Stay in the ring, and head for the next one as soon as it is shown.
+      const now = r.safe,
+        ring = r.closing?.to;
+      if (now && dist(p, now) > now.r - 25) score -= 6;
+      if (ring && dist(p, ring) > ring.r - 25)
+        score -= t > r.closing.at - 4 ? 3 : 1;
       for (const v of mobs) {
         if (v.dash) continue;
         const d = dist(v, p),

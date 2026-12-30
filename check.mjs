@@ -15,7 +15,7 @@ const { en } = languages;
 // LOOK="390 en" keeps one phone and one language of the lean part.
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round11/";
+const shots = "round12/";
 mkdirSync(shots, { recursive: true });
 const port = Number(process.env.PORT || 5227);
 const server = await createServer({
@@ -287,6 +287,8 @@ async function ui(width) {
   const t = await set(() => window.qa.run.t);
   await page.waitForTimeout(250);
   assert.equal(await set(() => window.qa.run.t), t);
+  // Under load the picture may still be on its way.
+  await page.waitForFunction(() => document.querySelector("img.art").complete);
   assert.equal(await set(sharp), "sweep-calm-face.png");
   await tidy();
   await click(".menu .tile:nth-of-type(1)");
@@ -698,17 +700,42 @@ async function story(width, level, trade, rank = 1) {
   await page.evaluate(steerWell);
   await page.evaluate(() => (window.qa.speed = 40));
   const until = Date.now() + 100000;
-  let shot = trade !== level % 3 && !strong;
+  let shot = trade !== level % 3 && !strong,
+    streets = 0;
   for (;;) {
     assert.ok(Date.now() < until, key + " did not finish");
     const at = await page.evaluate(() => ({
       t: window.qa.run.t,
       key: window.qa.run.stage?.key,
       end: !!document.querySelector("main.end"),
+      fork: !!document.querySelector(".fork"),
+      bank: !!document.querySelector("main.bank"),
       party: !!document.querySelector("main.party"),
     }));
     assert.equal(at.key, key);
     if (at.end) break;
+    if (at.bank) {
+      await page.click(".bank .main");
+      continue;
+    }
+    if (at.fork) {
+      // Walk on once, then take the bonus home, so both answers are played.
+      assert.deepEqual(await page.evaluate(fits), []);
+      const n = await page.evaluate(() => window.qa.run.street);
+      if (!streets && trade !== 1) await snap("street-" + key, 520);
+      await page.waitForTimeout(520);
+      const before = await page.evaluate(() =>
+        JSON.parse(localStorage.fogSave),
+      );
+      assert.equal(before.live, null);
+      assert.ok(before.stages[key].wins >= 1);
+      await page
+        .locator(".way")
+        .nth(n ? 0 : 1)
+        .click();
+      streets++;
+      continue;
+    }
     if (at.party) {
       await page.waitForTimeout(400);
       await page.evaluate(() =>
@@ -732,18 +759,24 @@ async function story(width, level, trade, rank = 1) {
     const s = JSON.parse(localStorage.fogSave),
       r = window.qa.run;
     return {
-      won: r.won && !r.cause,
+      won: r.won,
       found: r.found.length,
       tries: s.stages[r.stage.key].tries,
       live: s.live,
       coins: s.coins,
     };
   });
-  if (out.won && !trade && level % 5 === 0) await snap("end-" + key, 0);
+  if (out.won && !trade && (level % 5 === 0 || streets))
+    await snap("end-" + key, 0);
   // One tap from here starts again or goes on.
   await page.click(".end .main");
   assert.equal(await page.locator("main.end").count(), 0);
-  console.log("stage", tag, key, { won: out.won, found: out.found, errors });
+  console.log("stage", tag, key, {
+    won: out.won,
+    streets,
+    found: out.found,
+    errors,
+  });
   assert.ok(out.live === null && out.tries >= 1 && out.coins > 0);
   assert.deepEqual(errors, []);
   await page.context().close();
@@ -1287,8 +1320,74 @@ async function lean(width, code, large = false) {
     r.t = 179.9;
   });
   for (;;) {
-    await page.waitForSelector(".end,.party,.pick,.versus");
+    await page
+      .waitForSelector(".end,.party,.pick,.versus,.fork,.bank")
+      .catch(async () => {
+        await page.screenshot({ path: shots + "stuck.png" });
+        throw new Error(
+          "stuck " +
+            (await set(() =>
+              JSON.stringify([
+                document.querySelector("main").className,
+                window.qa.run.t,
+                window.qa.run.street,
+                window.qa.run.streetEnd,
+                window.qa.run.cause,
+                window.qa.run.decision,
+              ]),
+            )),
+        );
+      });
     if (await page.locator(".end").count()) break;
+    if (await page.locator(".fork").count()) {
+      // One More Street: every choice, every street and the way home.
+      const n = await set(() => window.qa.run.street);
+      await page.waitForTimeout(480);
+      await look("fork-" + n);
+      if (!n) {
+        await tap("[data-info]");
+        await look("fork-info", true);
+        await back();
+      }
+      await tap(".walk");
+      // The test jumped ahead in time, so the crowd it owes is let off.
+      await set(() => {
+        const r = window.qa.run;
+        r.wave = 99;
+        r.mobs = [];
+        r.pools = [];
+        r.vents = [];
+        for (let i = 0; i < 16; i++) {
+          r.spawn(r.newcomer(), i === 15);
+          const m = r.mobs.at(-1);
+          m.x = r.p.x + Math.cos(i * 2.4) * (90 + i * 11);
+          m.y = r.p.y + Math.sin(i * 2.4) * (90 + i * 15);
+          m.rest = r.t + 9;
+        }
+        r.xp = r.queued = 0;
+      });
+      await set(
+        () =>
+          (window.qa.run.hp =
+            window.qa.run.full * [0.6, 0.3, 1][window.qa.run.street - 1]),
+      );
+      await page.waitForTimeout(1500);
+      await look("street-" + (n + 1));
+      await set(() => {
+        const r = window.qa.run;
+        r.hp = r.full * [0.6, 0.3, 1][r.street - 1];
+        r.t = r.streetEnd - 0.05;
+      });
+      continue;
+    }
+    if (await page.locator(".bank").count()) {
+      await page.waitForTimeout(700);
+      await look("bank-start");
+      await page.waitForTimeout(1500);
+      await look("bank");
+      await tap(".bank .main");
+      continue;
+    }
     await page.waitForTimeout(420);
     await tap(".pick,button.main");
   }

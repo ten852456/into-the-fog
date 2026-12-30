@@ -99,6 +99,21 @@ export function chart(r: Run, size: number) {
           return `<circle cx="${x}" cy="${y}" r="${size > 150 ? 7 : 3.5}" fill="${lit ? "#ffce78" : r.t >= l.rest ? "#1c3643" : "#0a1a23"}" stroke="${r.t >= l.rest || lit ? "#ffce78" : "#667784"}" stroke-width="1.5"/>`;
         })
         .join("") +
+      (r.oil
+        ? `<circle cx="${p(r.oil).x}" cy="${p(r.oil).y}" r="4" fill="#fff1ba" stroke="#10171b"/>`
+        : "") +
+      (r.closing
+        ? [
+            [r.safe!, "#ff5836", ""],
+            [r.closing.to, "#fff1ba", "3 3"],
+          ]
+            .map(([q, k, dash]) => {
+              const o = q as Point & { r: number },
+                { x, y } = p(o);
+              return `<circle cx="${x}" cy="${y}" r="${(o.r / C.arena / 2) * size}" fill="none" stroke="${k}" stroke-width="2" stroke-dasharray="${dash}"/>`;
+            })
+            .join("")
+        : "") +
       (r.tram
         ? `<path d="M0 ${p(r.tram).y}h${size}" stroke="#ff7952" stroke-width="5"/>`
         : "") +
@@ -140,6 +155,7 @@ export function pointers(r: Run) {
       name: l.item ? T.signs.drop : T.signs.memory,
       art: l.item ? ic("bag") : thing("memory"),
     })),
+    ...(r.oil ? [{ ...r.oil, name: T.signs.oil, art: ic("oil") }] : []),
     ...(e ? [{ ...e, name: T.signs.gift, art: ic("gift") }] : []),
     ...(r.risky ? [{ ...C.risk, name: T.risk, art: ic("spark") }] : []),
   ];

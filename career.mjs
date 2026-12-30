@@ -122,23 +122,27 @@ function once(s, st, path, how, log) {
   const start = 3 + path * 3,
     r = new Run(path, start, -1, st, saves.kit(s, path));
   r.pity = [...s.pity];
+  r.reach = saves.reached(s);
   const power = gear.power(saves.kit(s, path));
   let seen = 0;
-  while (!r.cause && !r.done) {
-    const { x, y } = dodge(r, how);
-    r.step(1 / 30, x, y);
-    for (; seen < r.found.length; seen++) saves.stow(s, r.found[seen]);
-    answer(
-      r,
-      log.branch,
-      (i) => {
-        if (!saves.piece(s, i.id) || best(s, i) <= 0) return;
-        saves.wear(s, i.id);
-        r.wear(saves.kit(s, path));
-      },
-      how.careless,
-    );
-  }
+  const drive = () => {
+    while (!r.cause && !r.done) {
+      const { x, y } = dodge(r, how);
+      r.step(1 / 30, x, y);
+      for (; seen < r.found.length; seen++) saves.stow(s, r.found[seen]);
+      answer(
+        r,
+        log.branch,
+        (i) => {
+          if (!saves.piece(s, i.id) || best(s, i) <= 0) return;
+          saves.wear(s, i.id);
+          r.wear(saves.kit(s, path));
+        },
+        how.careless,
+      );
+    }
+  };
+  drive();
   r.lootStep(0, true);
   for (; seen < r.found.length; seen++) saves.stow(s, r.found[seen]);
   s.pity = [...r.pity];
@@ -150,6 +154,8 @@ function once(s, st, path, how, log) {
   }
   const won = r.won && !r.cause,
     left = Math.max(0, (100 * r.hp) / r.full),
+    sum = { t: r.t, won, purse: r.purse, power, left },
+    pots = [0, 1, 2, 3].map((n) => saves.pot(s, st, sum, n)),
     got = saves.settle(s, st, path, {
       t: r.t,
       won,
@@ -160,6 +166,31 @@ function once(s, st, path, how, log) {
   if (got.first) saves.stow(s, gear.make(st.lv, st.luck, st.boss >= 0 ? 2 : 1));
   log.earned += got.coins;
   const tasks = won ? saves.fulfil(s, st, (t) => r.fulfilled(t)) : [];
+  // STREET=2: after a clear, walk on for up to two extra streets.
+  const streets = [],
+    // Health at each choice, to find when going home is the better answer.
+    starts = [],
+    clear = { t: r.t, kills: r.kills };
+  let pot = { coins: 0, scrap: 0 };
+  while (won && r.street < Number(process.env.STREET || 0) && r.canGoOn) {
+    starts.push(r.hp / r.full);
+    r.goOn();
+    drive();
+    streets.push(!r.cause);
+    if (r.cause) {
+      pot = { coins: 0, scrap: 0 };
+      break;
+    }
+    pot = pots[r.street];
+  }
+  if (streets.length) {
+    r.lootStep(0, true);
+    for (; seen < r.found.length; seen++) saves.stow(s, r.found[seen]);
+    s.coins += pot.coins;
+    s.scrap += pot.scrap;
+    log.minutes += (r.t - clear.t) / 60;
+    r.cause = "";
+  }
   if (r.found.some((i) => gear.owns[i.own]?.trade === path))
     log.own ??= log.minutes;
   return {
@@ -167,7 +198,7 @@ function once(s, st, path, how, log) {
     won,
     left,
     power,
-    t: r.t,
+    t: clear.t,
     cause: r.cause && r.source + " " + r.attack,
     boss: r.mobs.find((m) => m.id === st.boss)?.hp,
     lasting: r.lasting / r.total,
@@ -176,6 +207,13 @@ function once(s, st, path, how, log) {
     asked: r.asked ?? {},
     finds: r.found.length,
     tasks: tasks.length,
+    streets,
+    starts,
+    end: r.hp / r.full,
+    pots,
+    glow: r.glowEnd > 0,
+    closed: r.closing?.step ?? -1,
+    mist: r.cause && r.source === -4,
     path,
     level_: st.level,
     rank: st.rank,
@@ -363,6 +401,91 @@ function report(all) {
       `| ${n} | ${f(mean(c.map(until).filter(Boolean)), 0)} | ${to("four")} | ${to("seven")} | ${to("card")} | ${f(mean(c.map((l) => l.earned)), 0)} | ${f(mean(c.map((l) => l.forged)), 0)} | ${f(mean(c.map((l) => l.rolls)))} | ${e("coins")} | ${e("scrap")} | ${e("cards")} | ${f(mean(c.map((l) => l.repeats)))} | ${f(mean(c.flatMap((l) => l.end.plus)))} | ${e("trade")} | ${e("bag")} | ${c.filter((l) => Object.values(l.tries).includes(99)).length}/${c.length} |`,
     );
   }
+  if (process.env.STREET) {
+    console.log(
+      "\n| walking on | " +
+        names.join(" | ") +
+        " | all |\n|---|" +
+        "---|".repeat(names.length + 1),
+    );
+    for (const k of [0, 1, 2]) {
+      const rate = (rows) => {
+        const v = rows
+          .filter((r) => r.streets.length > k)
+          .map((r) => Number(r.streets[k]));
+        return v.length ? `${pct(mean(v))} (${v.length})` : "-";
+      };
+      console.log(
+        `| street ${k + 1} | ${names.map((n) => rate(all.filter((l) => l.name === n).flatMap((l) => l.runs))).join(" | ")} | ${rate(all.flatMap((l) => l.runs))} |`,
+      );
+    }
+    for (const n of [...names, "all"]) {
+      const runs = all
+          .filter((l) => n === "all" || l.name === n)
+          .flatMap((l) => l.runs)
+          .filter((r) => r.streets.length),
+        p = [0, 1, 2].map((k) =>
+          mean(
+            runs
+              .filter((r) => r.streets.length > k)
+              .map((r) => Number(r.streets[k])),
+          ),
+        ),
+        // Against playing the same stage once more, not against a first clear.
+        pay = mean(runs.map((r) => r.pots[1].coins)) / C.more.pots[0] + 40,
+        long = mean(runs.map((r) => r.t / 60)),
+        v = [0];
+      let live = 1,
+        spent = long;
+      const line = [`home ${f(pay / long)}`];
+      for (const k of [0, 1, 2]) {
+        spent += live * 0.72;
+        live *= p[k];
+        v.push(live * mean(runs.map((r) => r.pots[k + 1].coins)));
+        line.push(`up to ${k + 1}: ${f((pay + v[k + 1]) / spent)}`);
+      }
+      console.log("coins a minute,", n, line.join(", "));
+    }
+  }
+  if (process.env.STREET) stops(all, names, mean, pct, f);
+  const lit = all.flatMap((l) =>
+    l.runs.filter((r) => r.level_ >= 11 && !r.key.startsWith("e")),
+  );
+  console.log(
+    "full lamp picked up in",
+    pct(mean(lit.map((r) => Number(r.glow)))),
+    "of stages from 3-2; won with it",
+    pct(mean(lit.filter((r) => r.glow).map((r) => Number(r.won)))),
+    "without",
+    pct(mean(lit.filter((r) => !r.glow).map((r) => Number(r.won)))),
+  );
+  console.log(
+    "health left after a win",
+    ["1-3", "1-4", "2-1", "2-2"]
+      .map(
+        (k) =>
+          k +
+          " " +
+          names
+            .map(
+              (n) =>
+                f(
+                  mean(
+                    all
+                      .filter((l) => l.name === n)
+                      .flatMap((l) =>
+                        l.runs
+                          .filter((r) => r.key === k && r.won)
+                          .map((r) => r.left),
+                      ),
+                  ),
+                  0,
+                ) + "%",
+            )
+            .join("/"),
+      )
+      .join(", "),
+  );
   const typical = all.flatMap((l) =>
     l.runs.filter((r) => !r.won && r.rank === 1),
   );
@@ -590,4 +713,88 @@ function report(all) {
       .map(([k, v]) => k + " " + pct(mean(v)) + " x" + v.length)
       .join(", "),
   );
+}
+
+// Where a player who weighs it well would go home. Health at each choice falls
+// in one of three groups. The minutes a street takes are priced at what going
+// home and starting again would earn. Needs STREET=3, which always walks on.
+function stops(all, names, mean, pct, f) {
+  const group = (h) => (h < 0.4 ? 0 : h < 0.7 ? 1 : 2),
+    most = C.more.most,
+    long = C.more.seconds / 60;
+  console.log(
+    "\n| player | goes home at 0 | after 1 | after 2 | after 3 | falls when playing it well | coins a minute home / well / always all 3 |\n|---|---|---|---|---|---|---|",
+  );
+  for (const n of names) {
+    const runs = all
+        .filter((l) => l.name === n)
+        .flatMap((l) => l.runs)
+        .filter((r) => r.streets.length),
+      pots = [0, 1, 2, 3].map((k) => mean(runs.map((r) => r.pots[k].coins))),
+      base = pots[1] / C.more.pots[0] + 40,
+      minutes = mean(runs.map((r) => r.t / 60)),
+      rate = base / minutes,
+      // Survival and the health left, by street and by health at the start.
+      seen = Array.from({ length: most }, (_, k) =>
+        [0, 1, 2].map((g) => {
+          const v = runs.filter(
+              (r) => r.starts.length > k && group(r.starts[k]) === g,
+            ),
+            ok = v.filter((r) => r.streets[k]);
+          return {
+            n: v.length,
+            live: v.length ? ok.length / v.length : 0,
+            next: [0, 1, 2].map((q) =>
+              ok.length
+                ? ok.filter((r) => group(r.starts[k + 1] ?? r.end) === q)
+                    .length / ok.length
+                : 0,
+            ),
+          };
+        }),
+      ),
+      go = [];
+    let ahead = [pots[3], pots[3], pots[3]];
+    for (let k = most - 1; k >= 0; k--) {
+      const worth = seen[k].map(
+        (c) =>
+          c.live * c.next.reduce((a, p, q) => a + p * ahead[q], 0) -
+          rate * long * (0.5 + c.live / 2),
+      );
+      go[k] = worth.map((w) => w > pots[k]);
+      ahead = worth.map((w) => Math.max(w, pots[k]));
+    }
+    const ends = [0, 0, 0, 0];
+    let fell = 0,
+      coins = 0,
+      spent = 0,
+      all3 = 0,
+      all3t = 0;
+    for (const r of runs) {
+      let k = 0;
+      for (; k < most && go[k][group(r.starts[k] ?? 0)]; k++) {
+        spent += long;
+        if (!r.streets[k]) break;
+      }
+      ends[k]++;
+      if (k < r.streets.length && !r.streets[k] && go[k]?.[group(r.starts[k])])
+        fell++;
+      else coins += r.pots[k].coins;
+      all3 += r.streets.length === 3 && r.streets[2] ? r.pots[3].coins : 0;
+      all3t += r.streets.length * long;
+    }
+    const c = runs.length;
+    console.log(
+      `| ${n} | ${ends.map((v) => pct(v / c)).join(" | ")} | ${pct(fell / c)} | ${f(rate)} / ${f((base * c + coins) / (minutes * c + spent))} / ${f((base * c + all3) / (minutes * c + all3t))} |`,
+    );
+    console.log(
+      "  survives, by health low/half/high:",
+      seen
+        .map(
+          (v, k) =>
+            `street ${k + 1} ${v.map((g) => `${pct(g.live)} (${g.n})`).join(" ")}, walk on when ${["low", "half", "high"].filter((_, g) => go[k][g]).join("+") || "never"}`,
+        )
+        .join("; "),
+    );
+  }
 }

@@ -1,3 +1,90 @@
+# Into the Fog · Round 10, three thrills
+
+## What is new
+
+- **One More Street.** After a clear, go home or walk on for 45 seconds, up to three times. The stage reward and gear are stored before the question appears. The screen shows the bonus held, the next bonus, your health and what a fall costs. A fall loses only the bonus. Taught in 2-4. Anyone who has reached 2-4, or played an older version, sees it on every stage.
+- **Full Lamp.** In about two stages out of five a can of oil appears once, from 3-2 on. For 8 seconds enemies run, bosses move at 45% speed and the music brightens. The light blinks and a tone sounds 2 seconds before it ends.
+- **Fog Closes In.** On fog level 3 and up the fog takes ground in three steps from 60% of the stage. The next ring is dashed on the street and map 7 seconds ahead. The last ring is 780 steps across.
+
+Pictures: [the choice](round10/390-street.png) · [walking on](round10/390-street-walk.png) · [bonus lost](round10/390-street-lost.png) · [oil](round10/390-oil.png) · [Full Lamp](round10/390-glow.png) · [fading](round10/390-glow-end.png) · [next ring](round10/390-closing.png) · [fog edge](round10/390-closing-edge.png) · wide: [lamp](round10/1440-glow.png), [ring](round10/1440-closing.png)
+
+## Home or walk on
+
+Chance to survive each street, with the number of simulated tries:
+
+| | Weak | Average | Strong | All |
+|---|---|---|---|---|
+| street 1 | 46% (168) | 74% (168) | 86% (168) | 69% (504) |
+| street 2 | 44% (78) | 61% (125) | 82% (144) | 66% (347) |
+| street 3 | 38% (34) | 58% (76) | 82% (118) | 68% (228) |
+
+Coins a minute, against playing the same stage again (`STREET=3 node career.mjs 24 0`):
+
+| | Home | Up to 1 | Up to 2 | Up to 3 |
+|---|---:|---:|---:|---:|
+| Weak | 36.8 | 35.6 | 33.0 | 30.8 |
+| Average | 36.8 | 38.7 | 37.4 | 36.6 |
+| Strong | 36.9 | 40.0 | 42.6 | 48.0 |
+
+For an average player the choices are within 5%. Weak players do better at home, strong ones by walking on. On higher fog levels walking pays 7-18% more for average players, because their gear has grown past the stage. Gear found on the extra streets is not counted.
+
+Full Lamp does not change who wins: 89% with it and 91% without.
+
+## Difficulty
+
+`node career.mjs 60`, 60 saves for each player. Win rate / mean tries / most tries.
+
+| Stage | Weak | Average | Strong | Asks |
+|---|---|---|---|---:|
+| 1-1 | 91% / 1.1 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 100 |
+| 1-2 | 94% / 1.1 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 112 |
+| 1-3 | 95% / 1.1 / 2 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 120 |
+| 1-4 | 90% / 1.1 / 2 | 98% / 1.0 / 2 | 100% / 1.0 / 1 | 134 |
+| 1-5 | 87% / 1.1 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 148 |
+| 2-1 | 78% / 1.3 / 4 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 158 |
+| 2-2 | 86% / 1.2 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 166 |
+| 2-3 | 97% / 1.0 / 2 | 97% / 1.0 / 2 | 98% / 1.0 / 2 | 171 |
+| 2-4 | 91% / 1.1 / 3 | 97% / 1.0 / 2 | 98% / 1.0 / 2 | 176 |
+| 2-5 | 78% / 1.3 / 4 | 98% / 1.0 / 2 | 98% / 1.0 / 2 | 182 |
+| 3-1 | 79% / 1.3 / 3 | 90% / 1.1 / 4 | 98% / 1.0 / 2 | 189 |
+| 3-2 | 79% / 1.3 / 4 | 91% / 1.1 / 3 | 94% / 1.1 / 3 | 196 |
+| 3-3 | 83% / 1.2 / 3 | 94% / 1.1 / 2 | 98% / 1.0 / 2 | 204 |
+| 3-4 | 79% / 1.3 / 4 | 90% / 1.1 / 3 | 95% / 1.1 / 2 | 212 |
+| 3-5 | 82% / 1.2 / 4 | 100% / 1.0 / 1 | 94% / 1.1 / 3 | 219 |
+
+- Nobody needed more than 4 tries on any story stage.
+- 2-1 is harder than 1-4 for weak players: 78% against 90%, with 61% health left against 66%. Average and strong players won both nearly every time, so for them the gap does not show.
+- The longest losing runs all belonged to weak Letter Carriers before that trade has a path. That trade now starts story stages with 22% more damage and more armour until the path is chosen.
+- 3-5 at fog level 3 right after the story: strong 46%, average 54%, weak 21% (24 saves each).
+- Free Night: dodger 75%, circling 29%.
+
+| Fog level | Weak | Average | Strong |
+|---|---|---|---|
+| 1 | 88% / 1.1 / 0% / 0% | 100% / 1.0 / 0% / 0% | 96% / 1.0 / 0% / 0% |
+| 2 | 92% / 1.1 / 0% / 0% | 98% / 1.0 / 0% / 0% | 100% / 1.0 / 0% / 0% |
+| 3 | 50% / 1.9 / 11% / 4% | 83% / 1.2 / 0% / 0% | 90% / 1.1 / 0% / 0% |
+| 4 | 46% / 2.2 / 14% / 0% | 70% / 1.4 / 2% / 0% | 79% / 1.3 / 0% / 0% |
+| 5 | 44% / 2.2 / 16% / 5% | 73% / 1.4 / 0% / 0% | 79% / 1.3 / 0% / 0% |
+
+Win rate / mean tries / over 4 / not beaten in 8. Only 3 saves each.
+
+## Crowds on a phone
+
+[Before](round10/before/390-crowd.png) · [after](round10/390-crowd.png), the same 96-enemy test. Broken enemies had been piling up on top of living ones. They now sink and fade, enemies keep more distance, our effects fade by up to half as the screen fills, only the newest hits are drawn whole, and the hero stands on a clear dark ring.
+
+## Checks
+
+70 tests, build, 102 stage runs with every trade at both sizes, 12 fog level runs, 12 Free Nights, menus in both languages, old saves and the production build pass with no console errors. 96 enemies: 56.8 FPS at 390x844 and 56.6 at 1440x900.
+
+## Weak, or for a person to judge
+
+- Whether 45 seconds feels tense or long, and whether the question after every clear becomes tiring.
+- The new lamp music has not been heard by anyone.
+- Closing fog plus doubled steam grates puts a lot of red on a phone in Laundry Row.
+- Simulated players always walk to the oil. A person may ignore it.
+
+---
+
 # Into the Fog · Round 9, finishing
 
 ## Simulated careers
@@ -773,3 +860,31 @@ Each screenshot was asked: what is this, what do I press, what do I gain. This w
 - Short phones: Enter fell below the edge. It now stays at the bottom.
 
 Weak points left: task and event signs have to be learned, and only the details view explains them. State gauges over enemies are 12 px, so on a small phone they are a hint and the body effect says the rest.
+
+## One More Street on the new interface
+
+After a clear the walker stands before two pictures: a lit door with what is held now, and the next street with what it could be, how dangerous it looks and how far along it is. Seven words in English, five in Thai. Everything the stage paid is stored before this screen opens, so a fall can only cost the bonus.
+
+| Street | Looks | Plays |
+|---|---|---|
+| 1 Rain | Blue, puddles and rain | 30% more enemies, 7% slower, one giant |
+| 2 Blind Street | Violet, drifting ash, eyes in the dark | Strangers from other districts, 30% tougher, two giants |
+| 3 Last Light | Almost black, only the lantern | Fewer, 14% faster, 55% tougher, one giant |
+
+The darkness lies under the enemies and the warnings, so both stay as clear as before.
+
+### When to go home
+
+`STREET=3 node career.mjs 60 0`, 180 simulated saves, 420 walks for each kind of player. Coins a minute, counting the time each street takes:
+
+| Player | Go home | Up to 1 | Up to 2 | Up to 3 | Weighing it well |
+|---|---|---|---|---|---|
+| Weak | 36.8 | 35.7 | 32.2 | 29.5 | 37.5 |
+| Average | 36.9 | 39.5 | 38.6 | 36.7 | 43.2 |
+| Strong | 36.9 | 40.5 | 42.0 | 45.4 | 48.8 |
+
+How often the best stop is after 0, 1, 2 or 3 streets, for someone who looks at their health: weak 66 / 34 / 0 / 0%, average 20 / 38 / 22 / 20%, strong 11 / 25 / 20 / 43%. These shares were worked out from the same walks they are measured on, so they flatter the player a little. The danger meter follows the same numbers: an average player in good health survives Rain about 9 times in 10, a badly hurt one about 1 in 8.
+
+### Difficulty
+
+2-1 against 1-4: a weak player wins 78% of tries against 90%. For average and strong players both stages are close to 100%, so they will hardly feel the step. Nobody needed more than 4 tries on any stage in 180 saves. 3-4 and 3-5 were eased a little after one save needed 5 and one needed 6.

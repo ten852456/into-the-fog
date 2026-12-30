@@ -723,6 +723,102 @@ p {
   background: #0b1721;
 }
 
+/* One More Street: two ways, two pictures */
+.ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-block: auto;
+}
+.way {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  padding: 0 0 16px;
+  overflow: hidden;
+  position: relative;
+}
+.way canvas {
+  width: 100%;
+  aspect-ratio: 328/700;
+}
+.bank canvas {
+  width: 100%;
+  aspect-ratio: 328/440;
+}
+.way .foot {
+  min-height: 32px;
+  font-size: var(--m);
+}
+.way > .pips {
+  position: absolute;
+  top: 14px;
+}
+.peril {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--bad);
+}
+.peril .ic {
+  color: var(--bad);
+}
+.peril i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #3b5060;
+}
+.peril i.on {
+  background: var(--bad);
+}
+.bank article {
+  align-items: center;
+  justify-content: center;
+}
+.bank .go {
+  width: 100%;
+}
+.bank canvas {
+  max-width: 328px;
+  border-radius: 20px;
+}
+.bank .huge {
+  justify-content: center;
+}
+#count {
+  min-width: 3ch;
+}
+/* A name that shows for a moment, over the street */
+.city .sheet {
+  position: relative;
+}
+.whisper {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 16px;
+  display: grid;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #0d1a26e6;
+  pointer-events: none;
+  animation: whisper 4s forwards;
+}
+.whisper .chip {
+  font-weight: 400;
+}
+@keyframes whisper {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Gear */
 .frame {
   display: inline-grid;
@@ -1138,6 +1234,14 @@ textarea {
 #alerts .plate {
   animation: enter 0.15s;
 }
+#alerts .lit {
+  background: #fff1ba;
+  color: var(--ink);
+  text-shadow: none;
+}
+#alerts .lit .ic {
+  color: var(--ink);
+}
 #alerts .red {
   background: #6b2320;
 }
@@ -1203,20 +1307,19 @@ textarea {
 [data-lesson="bar"] #gauge {
   animation: glow 0.9s infinite;
 }
+/* Small, just over the walker's head, clear of the ground around it */
 #banner {
   position: absolute;
-  top: 34%;
+  top: calc(50% - 92px);
   left: 50%;
   translate: -50%;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   width: max-content;
-  max-width: 94%;
-  background: #0b111cd9;
-  border-radius: 20px;
-  padding: 12px 20px;
-  font-size: var(--m);
+  background: #0b111ca8;
+  border-radius: 12px;
+  padding: 0 10px 0 6px;
   animation: enter 0.25s;
 }
 #banner:empty {

@@ -290,6 +290,8 @@ export class Run {
     const b = C.branch,
       own = by === "relic" || by === "react",
       worn = typeof by === "string" && !own;
+    if (this.stage && this.branch < 0 && !worn)
+      amount *= C.storyDamage[this.path] ?? 1;
     let boost = own ? this.kit.object : this.kit.damage;
     if (by === "relic") {
       boost *= 1 + this.kit.lines[9] / 100;
@@ -787,7 +789,11 @@ export class Run {
   }
   // Whether this stage already taught an idea. The free mode has them all.
   can(idea: Idea) {
-    return !this.stage || this.veteran || knows(this.stage.level, idea);
+    return (
+      !this.stage ||
+      this.veteran ||
+      knows(Math.max(this.stage.level, this.reach), idea)
+    );
   }
   // Returns true while a scissors aims or dashes and must not walk normally.
   dashStep(m: Mob, d: number, c: typeof C.dash = C.dash) {
@@ -1195,8 +1201,47 @@ export class Run {
   open = false;
   won = false;
   wonAt = 0;
+  // One More Street: how many were started after the clear, and when this ends.
+  street = 0;
+  streetEnd = 0;
+  get canGoOn() {
+    return (
+      !!this.stage &&
+      this.won &&
+      !this.cause &&
+      this.street < C.more.most &&
+      this.can("street")
+    );
+  }
+  goOn() {
+    if (!this.canGoOn) return false;
+    this.street++;
+    this.streetEnd = this.t + C.more.seconds;
+    // The way there is empty: nothing stands on top of the walker at the start.
+    this.mobs = this.mobs.filter((m) => dist(m, this.p) > 240);
+    this.warning = this.steam = undefined;
+    for (let i = 0; i < this.alley!.giants; i++)
+      this.pending.push({
+        at: this.t + 8 + i * 12,
+        fn: () => void this.spawn(this.newcomer(), true),
+      });
+    return true;
+  }
+  // How dangerous the next street looks, from 1 to 5. Follows how often each
+  // was survived with much, half and little health (career.mjs, STREET=3).
+  get peril() {
+    const h = this.hp / this.full;
+    return h < 0.4 ? 5 : ((h < 0.7 ? [3, 3, 4] : [1, 2, 2])[this.street] ?? 5);
+  }
+  // What makes the street being walked different from the others.
+  get alley() {
+    return C.more.kinds[this.street - 1];
+  }
+  // Highest stage this save has reached. Old stages use what was learned later.
+  reach = 0;
   // A story stage ends when its boss falls, others when time runs out.
   get done() {
+    if (this.street) return this.t >= this.streetEnd;
     if (this.stage && this.stage.boss >= 0)
       return this.won && this.t >= this.wonAt + 2.4;
     return this.t >= C.duration;
@@ -1278,6 +1323,12 @@ export class Run {
   carriers = 0;
   // Which enemy walks in next, among those that have appeared so far.
   newcomer() {
+    // Strangers from the other districts turn up on the later streets.
+    if (this.alley && Math.random() < this.alley.guests) {
+      const known = this.stage!.foes.map(([id]) => id),
+        away = [0, 1, 2, 5, 6, 7].filter((id) => !known.includes(id));
+      if (away.length) return away[Math.floor(Math.random() * away.length)];
+    }
     const open = this.stage
       ? this.stage.foes
           .filter(([, from]) => from * C.duration <= this.t)
@@ -1300,6 +1351,7 @@ export class Run {
         C.enemies[id][0] *
         (boss(id) ? (this.stage?.bossHealth ?? 1) : this.toughness) *
         (this.stage?.health ?? 1) *
+        (1 + (this.alley?.tough ?? 0)) *
         (elite ? C.elites.health : 1),
       elite,
       doors: id === 4 ? C.doors.count : 0,
@@ -1322,12 +1374,13 @@ export class Run {
     damage: number = id < 0 ? C.steam.damage : C.enemies[id][2],
   ) {
     // Aimed attacks keep a flat cost. Bumping into things gets worse after dusk.
+    if (this.glowing && attack === "bump" && !boss(id)) return;
     const telegraphed = id < 0 || attack !== "bump";
     if (
       this.immune > this.t ||
       this.ward > this.t ||
       this.cause ||
-      (this.won && this.stage)
+      (this.won && this.stage && !this.street)
     )
       return;
     if (this.wornGuard()) return;
@@ -1664,6 +1717,8 @@ export class Run {
     this.still = this.moving ? 0 : this.still + dt;
     if (this.path >= 0 && this.can("wake")) this.wakeStep();
     if (this.stage) this.streetStep(dt);
+    if (this.stage) this.closeStep();
+    if (this.stage) this.glowStep();
     this.wornStep(dt);
     this.velocity = {
       x: (this.p.x - old.x) / dt,
@@ -1773,7 +1828,8 @@ export class Run {
           ? Math.floor(
               (C.pack + this.dusk * C.packGrowth) *
                 this.night("pack") *
-                (this.stage?.crowd ?? 1),
+                (this.stage?.crowd ?? 1) *
+                (this.alley?.crowd ?? 1),
             )
           : 1;
       if (pack > 1) this.wave++;
@@ -1782,7 +1838,8 @@ export class Run {
       this.next =
         this.t +
         Math.max(C.minimumDelay, C.spawnDelay - this.t * C.ramp) /
-          (this.stage?.crowd ?? 1);
+          (this.stage?.crowd ?? 1) /
+          (this.alley?.crowd ?? 1);
     }
     this.hits = this.hits.filter((h) => this.t - h.time < C.hitDuration);
     for (const h of this.pending.filter((h) => h.at <= this.t)) h.fn();
@@ -1855,6 +1912,17 @@ export class Run {
         return true;
       }
       if (this.has(m.still)) return true;
+      // Bright light: everyone backs away and forgets their attacks.
+      if (this.glowing && !boss(m.id)) {
+        m.dash = undefined;
+        m.shut = 0;
+        if (d < C.glow.reach) {
+          const k = (dt * info[1] * C.glow.flee) / d;
+          m.x -= (this.p.x - m.x) * k;
+          m.y -= (this.p.y - m.y) * k;
+        }
+        return true;
+      }
       if (m.id === 1 && this.dashStep(m, d)) {
         if (
           m.dash &&
@@ -1882,8 +1950,10 @@ export class Run {
           info[1] *
           (!boss(m.id) ? Math.min(C.hasteMost, 1 + this.dusk * C.haste) : 1) *
           this.night("speed") *
+          (this.alley?.pace ?? 1) *
           (this.has(m.soot) ? C.soot.speed : 1) *
           (this.has(m.shut) ? 0.35 : 1) *
+          (this.glowing ? C.glow.boss : 1) *
           this.drag(m)) /
           d,
       );
@@ -1991,6 +2061,95 @@ export class Run {
   nextVent = C.rules.vents.start;
   tram?: { y: number; way: number; at: number; end: number; hit: Set<Mob> };
   nextTram = C.rules.trams.start;
+  // Full Lamp: decided once, then waits in the street until it is picked up.
+  oil?: Point & { at: number };
+  oilAt = -1;
+  glowEnd = 0;
+  get glowing() {
+    return this.t < this.glowEnd;
+  }
+  glowStep() {
+    const c = C.glow;
+    if (this.oilAt < 0) {
+      this.oilAt =
+        this.can("glow") && Math.random() < c.chance
+          ? C.duration * (c.from + Math.random() * (c.until - c.from))
+          : Infinity;
+    }
+    if (this.t >= this.oilAt && !this.oil) {
+      this.oilAt = Infinity;
+      // Somewhere that can be reached: near, in the arena, inside the ring.
+      const ring = this.closing;
+      let q: Point = { ...this.p };
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * Math.PI * 2,
+          v = bound({
+            x: this.p.x + Math.cos(a) * c.away,
+            y: this.p.y + Math.sin(a) * c.away,
+          });
+        if (ring && dist(v, ring.to) > ring.to.r - 60) continue;
+        if (dist(v, this.p) < c.away * 0.6) continue;
+        q = v;
+        break;
+      }
+      this.oil = { ...q, at: this.t };
+      this.explain("oil", T.tips.oil);
+    }
+    if (this.oil && dist(this.oil, this.p) < 34) {
+      this.oil = undefined;
+      this.glowEnd = this.t + c.seconds;
+      this.explain("glow", T.tips.glow);
+    }
+  }
+  // The fog closes in: where it stands, and the ring it walks to next.
+  closing?: {
+    step: number;
+    from: Point & { r: number };
+    to: Point & { r: number };
+    at: number;
+  };
+  // Safe circle right now.
+  get safe() {
+    const f = this.closing;
+    if (!f) return;
+    const u = Math.max(0, Math.min(1, (this.t - f.at) / C.closing.walk));
+    return {
+      x: f.from.x + (f.to.x - f.from.x) * u,
+      y: f.from.y + (f.to.y - f.from.y) * u,
+      r: f.from.r + (f.to.r - f.from.r) * u,
+    };
+  }
+  closeStep() {
+    const c = C.closing,
+      step = this.closing ? this.closing.step + 1 : 0;
+    if (this.stage!.rank < c.rank) return;
+    if (
+      step < c.at.length &&
+      this.t >= C.duration * c.at[step] &&
+      (!this.closing || this.t > this.closing.at + c.walk)
+    ) {
+      const r = c.radii[step],
+        from = this.safe ?? { x: 0, y: 0, r: C.arena * 1.45 },
+        // Around the walker, but whole inside the arena and the last ring.
+        room = C.arena - Math.min(r, C.arena),
+        to = {
+          x: Math.max(-room, Math.min(room, this.p.x)),
+          y: Math.max(-room, Math.min(room, this.p.y)),
+          r,
+        };
+      if (this.closing) {
+        const d = dist(to, from) || 1,
+          k = Math.min(1, (from.r - r) / d);
+        to.x = from.x + (to.x - from.x) * k;
+        to.y = from.y + (to.y - from.y) * k;
+      }
+      this.closing = { step, from, to, at: this.t + c.notice };
+      this.explain("closing", T.tips.closing);
+    }
+    const now = this.safe;
+    if (now && dist(this.p, now) > now.r)
+      this.hurt(-4, now, false, "mist", c.damage);
+  }
   // How much light and spilled tea slow an enemy.
   drag(m: Mob) {
     const c = C.rules.lamps;

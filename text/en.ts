@@ -68,7 +68,7 @@ export const en = {
   ],
   // What hurt you when it was not an enemy: pipe, grate, tram.
   theStreet: "The street",
-  street: ["Steam pipe", "Steam grate", "Night tram"],
+  street: ["Steam pipe", "Steam grate", "Night tram", "The fog"],
   attacks: {
     bump: "ran into you",
     blast: "caught you in the red circle",
@@ -77,6 +77,7 @@ export const en = {
     dash: "cut across you",
     jet: "blew steam on you",
     rails: "hit you on the tracks",
+    mist: "caught you outside the ring",
   },
   directions: [
     "right",
@@ -347,6 +348,14 @@ export const en = {
       "The Driverless Tram",
       "It charges down red lanes. Step aside, then strike",
     ],
+    street: [
+      "One More Street",
+      "After a clear, go home or walk on for a bigger bonus",
+    ],
+    glow: [
+      "Full Lamp",
+      "A rare can of oil. For 8 seconds, enemies run from your light",
+    ],
   },
   districts: [
     {
@@ -375,7 +384,7 @@ export const en = {
   ranks: [
     "",
     "Giants come in pairs",
-    "The street strikes twice as often",
+    "The street strikes twice as often. Near the end, the fog closes in",
     "An enemy from another district joins in",
     "Another district's boss visits halfway",
   ],
@@ -605,6 +614,9 @@ export const en = {
   ],
   // Lines spoken in the street
   tips: {
+    oil: "Lamp oil nearby. Pick it up",
+    glow: "Enemies run from your light",
+    closing: "Get inside the pale ring",
     open: "The doors are broken",
     pool: "Boiling water ahead. Turn away",
     doors: "Cause reactions to break its doors",
@@ -658,6 +670,10 @@ export const en = {
     blast: "Leave the red circle before it fills",
     stay: (n: string) => `Stay ${n}s`,
     ends: (n: number) => `${n}s left`,
+    glow: (n: number) => `Full Lamp: ${n}s`,
+    dim: "The light is fading",
+    outside: "Get back inside the ring",
+    closing: (n: number) => `The fog moves in ${n}s`,
     skip: "Skip",
     guide: [
       "Drag to walk",
@@ -677,7 +693,31 @@ export const en = {
     drop: "Gear",
     memory: "Memory",
     gift: "Gift",
+    oil: "Lamp oil",
     metres: "m",
+  },
+  // One More Street
+  more: {
+    head: "One more street?",
+    home: "Go home",
+    walk: "Walk on",
+    names: ["Rain", "Blind Street", "Last Light"],
+    lines: [
+      "Rain falls. A bigger, slower crowd",
+      "The windows are out. Strangers come, and two giants",
+      "Almost no light. Few come, but they are quick and hard",
+    ],
+    safe: "The stage reward, gear and memories are already yours",
+    wait: (sec: number) => `Each street lasts ${sec} seconds`,
+    grows: "The bonus grows with each street. Go home to keep it",
+    lose: "Fall, and the bonus is gone. Nothing else is",
+    risk: (n: number) => `Danger ${n} of 5. It rises when you are hurt`,
+    now: (sum: string) => `Take home ${sum}`,
+    next: (sum: string) => `Bonus if you make it: ${sum}`,
+    timer: "Street ends",
+    banked: "Home safe",
+    lost: "Bonus lost",
+    leave: "The bonus you have not taken home will be lost.",
   },
   // Shared buttons and small words
   back: "Back",

@@ -54,6 +54,8 @@ export function signOf(name: string, size = 24): string {
   if (name === "coin" || name === "scrap" || name === "memory")
     return thing(name);
   if (name.startsWith("skill")) return icon(Number(name.slice(5)));
+  if (name.startsWith("street"))
+    return ic(["drop", "near", "flame"][Number(name.slice(6))], size);
   if (name.startsWith("stat"))
     return ic(["blade", "bolt", "shield"][Number(name.slice(4))], size);
   return ic(name in lines ? name : "spark", size);

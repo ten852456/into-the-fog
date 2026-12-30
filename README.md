@@ -20,6 +20,9 @@ Drag, or use the arrow keys, to walk. You attack by yourself. Esc pauses.
 - **Trades.** Chimney Sweep, Mirror Maker, Letter Carrier. Each has its own object, three skills and two paths.
 - **Gear.** Three slots, four rarities. Forging to +7 never breaks anything. Traits can be rerolled one at a time. Scrapping returns 80% of what was spent.
 - **Memories.** One card from every enemy and boss, with odds and a guaranteed count.
+- **One More Street.** After a clear, take the reward home or walk up to three more streets for a bonus. A fall loses only that bonus.
+- **Full Lamp.** A rare can of oil that makes enemies run for 8 seconds.
+- **Fog Closes In.** From fog level 3 the safe ground shrinks near the end.
 - **Free Night.** The original 5-minute run. Gear has no effect there.
 
 No real money, ads, daily login or energy. A lost run keeps what was found and gives no hidden help.
@@ -45,7 +48,7 @@ No real money, ads, daily login or energy. A lost run keeps what was found and g
 
 - `npm test` and `npm run build`
 - `node check.mjs` plays everything in installed Chrome at both sizes. Name parts to run fewer: `lean` (counts words, sizes and colours on every screen), `ui`, `hub`, `back`, `stages 0`, `stages 1`, `stages 2`, `ranks`, `runs`, `built`, `fps`. Parts can run side by side with different `PORT`s, but run `fps` alone.
-- `node career.mjs 40` simulates whole saves. `CLIMB=1` adds the fog levels, `HARD=3` one try at level 3. `node balance.mjs 60` does Free Night.
+- `node career.mjs 40` simulates whole saves. `CLIMB=1` adds the fog levels, `HARD=3` one try at level 3, `STREET=3` the extra streets and when to stop. `node balance.mjs 60` does Free Night.
 
 Results and open points are in [UX-REVIEW.md](UX-REVIEW.md).
 

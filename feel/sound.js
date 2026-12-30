@@ -23,7 +23,7 @@ function add(a, notes) {
   }
 }
 function score() {
-  const layers = [[], [], [], []];
+  const layers = [[], [], [], [], []];
   for (let i = 0; i < 4; i++) {
     const root = [82, 77, 92, 73][i];
     for (const f of [root, root * 2.017])
@@ -41,6 +41,15 @@ function score() {
       [508, 0.16, 0.6, 0.18, i / 2 + 0.25],
     );
   }
+  // Full Lamp: bright rising bells in place of the dark beat.
+  for (let i = 0; i < 64; i++)
+    layers[4].push([
+      [330, 415, 494, 659, 494, 415, 740, 659][i % 8] * (i % 16 > 7 ? 1.5 : 1),
+      0.42,
+      0.03,
+      i % 4 ? 0.09 : 0.15,
+      i / 4,
+    ]);
   return layers;
 }
 export function mix(ctx, settings = C, later = (fn) => fn()) {
@@ -96,7 +105,13 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
       [fx, settings.effects],
       ...layers.map((g, i) => [
         g,
-        i <= ["menu", "town", "danger", "boss"].indexOf(mode) ? 1 : 0,
+        (
+          mode === "glow"
+            ? i < 2 || i === 4
+            : i <= ["menu", "town", "danger", "boss"].indexOf(mode)
+        )
+          ? 1
+          : 0,
       ]),
     ])
       g.gain.setTargetAtTime(value, t, 0.035);

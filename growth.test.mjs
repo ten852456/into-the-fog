@@ -1072,3 +1072,197 @@ test("English is the default, the choice is kept and reaches every module", () =
     speak("en");
   }
 });
+
+const deep = (level, rank = 1) => {
+  const st = stage(level, rank);
+  tune(st);
+  const r = new Run(0, 3, -1, st);
+  Object.assign(r, {
+    next: 9999,
+    nextSteam: 9999,
+    mini: true,
+    carriers: 9,
+    final: true,
+  });
+  r.nextVent = r.nextTram = r.oilAt = 9999;
+  r.startled = 9;
+  r.skills = [];
+  return r;
+};
+test("One More Street can be walked three times and only ever risks its bonus", () => {
+  // Not before it is taught, except for those who know more already.
+  const early = deep(3);
+  Object.assign(early, { t: C.duration, won: true });
+  assert.ok(!early.canGoOn);
+  early.reach = 8;
+  assert.ok(early.canGoOn);
+  const r = deep(8);
+  assert.ok(!r.canGoOn && !r.goOn());
+  r.t = C.duration - 0.01;
+  r.step(0.02, 0, 0);
+  assert.ok(r.won && r.done);
+  for (let n = 1; n <= C.more.most; n++) {
+    assert.ok(r.goOn());
+    assert.ok(!r.done);
+    r.pending = [];
+    r.t = r.streetEnd - 0.01;
+    r.step(0.02, 0, 0);
+    assert.ok(r.done && !r.cause);
+  }
+  assert.ok(!r.canGoOn && !r.goOn());
+  // Enemies are tougher there, and the walker can fall again.
+  const a = deep(8),
+    plain = a.spawn(0).hp;
+  a.won = true;
+  a.goOn();
+  assert.ok(a.spawn(0).hp > plain * 1.05);
+  a.hp = 1;
+  a.hurt(0, mob(0, 5));
+  assert.equal(a.cause, "hit");
+  assert.ok(!a.canGoOn);
+  // The stage pay never depends on it, and the bonus grows each time.
+  const s = saves.read(null),
+    sum = { t: 180, won: true, purse: 10, power: 100, left: 50 },
+    pots = [0, 1, 2, 3].map((n) => saves.pot(s, stage(8), sum, n));
+  assert.deepEqual(pots[0], { coins: 0, scrap: 0 });
+  for (const n of [1, 2, 3]) assert.ok(pots[n].coins > pots[n - 1].coins * 1.3);
+  const first = saves.settle(s, stage(8), 0, sum),
+    after = saves.pot(s, stage(8), sum, 1);
+  assert.equal(s.live, null);
+  assert.ok(
+    first.first && Math.abs(after.coins - pots[1].coins) <= 1,
+    "a first clear is not doubled twice",
+  );
+});
+test("Full Lamp comes at most once, turns the crowd and slows bosses", () =>
+  seeded(43, () => {
+    let seen = 0;
+    for (let i = 0; i < 400; i++) {
+      const r = deep(11);
+      r.oilAt = -1;
+      r.t = 1;
+      r.glowStep();
+      seen += Number(Number.isFinite(r.oilAt));
+      if (Number.isFinite(r.oilAt))
+        assert.ok(r.oilAt > C.duration * 0.3 && r.oilAt < C.duration * 0.8);
+    }
+    assert.ok(Math.abs(seen / 400 - C.glow.chance) < 0.08);
+    const shy = deep(3);
+    shy.oilAt = -1;
+    shy.glowStep();
+    assert.equal(shy.oilAt, Infinity);
+    const r = deep(11);
+    r.t = 90;
+    r.oilAt = 90;
+    r.step(0.02, 0, 0);
+    assert.ok(r.oil && dist(r.oil, r.p) <= C.glow.away + 1);
+    r.mobs = [
+      { ...mob(0, 150), born: 0 },
+      { ...mob(3, -300), born: 0 },
+    ];
+    const speed = () => {
+      const [a, b] = r.mobs.map((m) => dist(m, r.p));
+      r.warning = { x: 9e3, y: 9e3, at: 9e3 };
+      wait(r, 1);
+      return [dist(r.mobs[0], r.p) - a, dist(r.mobs[1], r.p) - b];
+    };
+    const [near, bossNear] = speed();
+    r.p = { x: r.oil.x, y: r.oil.y };
+    r.step(0.02, 0, 0);
+    assert.ok(r.glowing && !r.oil && r.oilAt === Infinity);
+    r.p = { x: 0, y: 0 };
+    r.mobs = [
+      { ...mob(0, 150), born: 0 },
+      { ...mob(3, -300), born: 0 },
+    ];
+    const [away, bossAway] = speed();
+    assert.ok(near < 0 && away > 0);
+    assert.ok(bossAway < 0 && bossAway > bossNear * 0.6);
+    const hp = r.hp;
+    r.hurt(0, mob(0, 5));
+    assert.equal(r.hp, hp);
+    wait(r, C.glow.seconds);
+    assert.ok(!r.glowing);
+  }));
+test("the fog closes only on high ranks, warns first and always leaves room", () =>
+  seeded(47, () => {
+    for (const [rank, on] of [
+      [2, false],
+      [3, true],
+      [5, true],
+    ]) {
+      const r = deep(8, rank);
+      r.t = C.duration * C.closing.at[0];
+      r.closeStep();
+      assert.equal(!!r.closing, on);
+    }
+    for (let run = 0; run < 60; run++) {
+      const r = deep(5 + (run % 10), 3);
+      r.p = {
+        x: (Math.random() * 2 - 1) * C.arena,
+        y: (Math.random() * 2 - 1) * C.arena,
+      };
+      let last = Infinity;
+      for (const [i, at] of C.closing.at.entries()) {
+        r.t = C.duration * at;
+        const before = r.safe;
+        r.closeStep();
+        const { from, to, at: moves } = r.closing;
+        assert.equal(r.closing.step, i);
+        assert.ok(moves - r.t >= 5, "seen well before it moves");
+        // The next ring lies whole inside the last, and inside the arena.
+        if (before) assert.ok(dist(to, from) + to.r <= from.r + 1);
+        assert.ok(to.r < last && Math.abs(to.x) + to.r <= C.arena + 1);
+        last = to.r;
+        // Walking straight in from anywhere takes less than notice and walk.
+        const far = before
+          ? dist(from, to) + from.r - to.r
+          : dist(r.p, to) - to.r;
+        assert.ok(
+          far < C.speed * 0.9 * (C.closing.notice + C.closing.walk),
+          "far " + far,
+        );
+        r.t = moves + C.closing.walk + 0.1;
+      }
+      // Four grates, a tram and a boss blast at once still leave open ground.
+      const z = r.safe,
+        rings = [0, 1, 2, 3].map(() => {
+          const a = Math.random() * 7,
+            d = Math.random() * z.r;
+          return {
+            x: z.x + Math.cos(a) * d,
+            y: z.y + Math.sin(a) * d,
+            r: C.rules.vents.radius,
+          };
+        });
+      rings.push({ x: z.x, y: z.y, r: C.blast });
+      let open = 0,
+        all = 0;
+      for (let x = -z.r; x <= z.r; x += 20)
+        for (let y = -z.r; y <= z.r; y += 20) {
+          if (Math.hypot(x, y) > z.r) continue;
+          all++;
+          const q = { x: z.x + x, y: z.y + y };
+          open += Number(
+            Math.abs(y - 60) > C.rules.trams.wide + 12 &&
+              rings.every((v) => dist(v, q) > v.r + 12),
+          );
+        }
+      assert.ok(open / all > 0.45, "open " + open / all);
+    }
+    const r = deep(8, 3);
+    r.t = 170;
+    r.closing = {
+      step: 2,
+      from: { x: 0, y: 0, r: 390 },
+      to: { x: 0, y: 0, r: 390 },
+      at: 100,
+    };
+    r.p = { x: 380, y: 0 };
+    r.step(0.02, 0, 0);
+    assert.equal(r.hp, r.full);
+    r.p = { x: 420, y: 0 };
+    r.step(0.02, 0, 0);
+    assert.ok(r.hp < r.full);
+    assert.deepEqual([r.source, r.attack], [-4, "mist"]);
+  }));

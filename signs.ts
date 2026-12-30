@@ -133,6 +133,30 @@ export function gauge(
     w,
   );
 }
+// On a phone the marks near the walker are a step larger: the 16 px drawing in a
+// ring that runs out.
+export function dial(
+  g: CanvasRenderingContext2D,
+  state: string,
+  share: number,
+  x: number,
+  y: number,
+) {
+  const c = cells[`state.${state}@16`];
+  if (!c || !sheet.complete) return;
+  const a = Math.round(x),
+    b = Math.round(y);
+  g.beginPath();
+  g.arc(a, b, 10, 0, 7);
+  g.fillStyle = "#0b111c";
+  g.fill();
+  g.drawImage(sheet, c.x, c.y, 16, 16, a - 8, b - 8, 16, 16);
+  g.beginPath();
+  g.arc(a, b, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share);
+  g.strokeStyle = "#fff1ba";
+  g.lineWidth = 2;
+  g.stroke();
+}
 // A word stays beside its icon for the first few meetings only. Counted once
 // for each time it comes on screen, not for each redraw.
 const seen: Record<string, number> = (() => {

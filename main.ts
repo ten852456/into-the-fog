@@ -49,7 +49,7 @@ import {
 import * as saves from "./save.ts";
 import { T, nameOf as wordFor, speak } from "./words.ts";
 import { C } from "./config.ts";
-import { bodies, field, title, warm } from "./art.ts";
+import { bodies, field, scene, title, warm } from "./art.ts";
 // Add ?minutes=3 to the address to feel a shorter run.
 const wish = Number(new URLSearchParams(location.search).get("minutes"));
 const free = wish >= 2 && wish <= 8 ? wish : 5;
@@ -70,7 +70,7 @@ const time = (n: number) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 // Screens of a run. Everything found so far is stored if the page closes there.
 const inRun =
-  "play choose level info pause words map settings versus ask".split(" ");
+  "play choose level info pause words map settings versus ask bank".split(" ");
 function show(m: string, html = "", actions: (() => void)[] = []) {
   gauge.hidden = m !== "play";
   mode = m;
@@ -148,8 +148,147 @@ function bank() {
   }
   save.pity = [...r.pity];
   strongest = Math.max(strongest, gear.power(saves.kit(save, r.path)));
-  save.live = { key: r.stage.key, coins: Math.round(r.purse), t: r.t };
+  // After a clear the stage is already paid, so nothing is left to rescue.
+  save.live = paid
+    ? null
+    : { key: r.stage.key, coins: Math.round(r.purse), t: r.t };
   saves.keep(save);
+}
+// A stage's pay is stored the moment it is won or lost. One More Street only
+// ever plays for a bonus on top.
+type Paid = {
+  win: boolean;
+  got: saves.Reward;
+  tasks: ReturnType<typeof saves.fulfil>;
+  gift?: gear.Item;
+  purse: number;
+  // Whole bonus after 0 to 3 streets, and what became of it.
+  pots: { coins: number; scrap: number }[];
+};
+let paid: Paid | undefined;
+function payStage(win: boolean) {
+  const here = r.stage!;
+  r.lootStep(0, true);
+  bank();
+  const sum = {
+      t: Math.min(r.t, C.duration),
+      won: win,
+      purse: r.purse,
+      power: strongest,
+      left: Math.max(0, (100 * r.hp) / r.full),
+    },
+    pots = [0, 1, 2, 3].map((n) => saves.pot(save, here, sum, n)),
+    got = saves.settle(save, here, r.path, sum),
+    tasks = win ? saves.fulfil(save, here, (t) => r.fulfilled(t)) : [];
+  paid = { win, got, tasks, purse: r.purse, pots };
+  if (got.first) {
+    paid.gift = gear.make(here.lv, here.luck, here.boss >= 0 ? 2 : 1);
+    saves.stow(save, paid.gift);
+  }
+  r.reach = saves.reached(save);
+  saves.keep(save);
+}
+const spell = (p: { coins: number; scrap: number }) =>
+  `${T.coins(p.coins)}, ${T.scrap(p.scrap)}`;
+// The stage or a street is over and the walker still stands. Two pictures: the
+// lit door with what is held now, and the next street with what it could be.
+function cross(again = false) {
+  if (!r.stage) return end();
+  if (!paid) payStage(true);
+  if (!r.canGoOn) return goHome();
+  const w = T.more,
+    n = r.street,
+    now = paid!.pots[n],
+    next = paid!.pots[n + 1],
+    go = `${sr(w.risk(r.peril))}<span class="peril" aria-hidden="true">${ic("warn")}${Array.from({ length: 5 }, (_, i) => `<i class="${i < r.peril ? "on" : ""}"></i>`).join("")}</span>`;
+  if (!again) feel.sound.play("success");
+  show(
+    "choose",
+    `<article class="fork">${bar(w.head, false)}
+<div class="ways">
+<button class="way home"><canvas width="328" height="700"></canvas><strong>${w.home}</strong><span class="foot">${n ? chip(thing("coin"), "+" + now.coins, w.now(spell(now))) : ic("check", 32, "good") + sr(w.safe)}</span></button>
+<button class="way walk"><canvas width="328" height="700"></canvas>${pips(n + 1, C.more.most, w.names[n])}<strong>${w.walk}</strong><span class="foot">${chip(thing("coin"), "+" + next.coins, w.next(spell(next)))}</span>${go}</button>
+</div>
+<div class="chips">${chip(sign("number.health"), `${Math.ceil(r.hp)}/${Math.round(r.full)}`, T.hud.health)}</div></article>`,
+    [
+      () =>
+        info(
+          w.head,
+          row(ic("check", 32, "good"), w.home, `${w.safe}.<br>${w.grows}.`) +
+            row(
+              ic("warn", 32),
+              w.names[n],
+              `${w.lines[n]}.<br>${w.wait(C.more.seconds)}.`,
+            ) +
+            row(
+              sign("number.health"),
+              "",
+              `${w.risk(r.peril)}.<br>${w.lose}.`,
+            ) +
+            row(
+              thing("coin"),
+              "",
+              paid!.pots
+                .slice(1)
+                .map((p, i) => `${i + 1}. ${w.names[i]}: ${spell(p)}`)
+                .join("<br>"),
+            ),
+          () => cross(true),
+        ),
+      goHome,
+      () => {
+        r.goOn();
+        // Its name once, with how far along it is.
+        r.say(`${w.names[n]}. ${w.lines[n]}`, "street" + n, `${n + 1}/3`);
+        feel.sound.play("arrival");
+        play();
+      },
+    ],
+  );
+  main
+    .querySelectorAll("canvas")
+    .forEach((c, i) => scene(c, i ? "walk" : "home", r.path, n));
+  // A finger still steering must not choose.
+  if (again) return;
+  const box = main.querySelector<HTMLElement>("article")!;
+  box.inert = true;
+  setTimeout(() => (box.inert = false), 450);
+}
+let bonus: { coins: number; scrap: number } | undefined;
+function goHome() {
+  if (!r.street) return end();
+  bonus = paid!.pots[r.street];
+  save.coins += bonus.coins;
+  save.scrap += bonus.scrap;
+  saves.keep(save);
+  arrive(bonus);
+}
+// The bonus is stored already. This is the moment to enjoy it.
+function arrive(got: { coins: number; scrap: number }) {
+  feel.sound.play("bank");
+  show(
+    "bank",
+    `<article><h2>${T.more.banked}</h2><canvas width="328" height="440"></canvas><div class="huge chip">${thing("coin", 2)}<span id="count">+${got.coins}</span></div><div class="chips">${chip(thing("scrap"), "+" + got.scrap, T.scrap(""))}</div>${pips(r.street, C.more.most, T.more.names[r.street - 1])}<div class="go"><button class="main">${T.end.on}</button></div></article>`,
+    [end],
+  );
+  scene(main.querySelector("canvas")!, "bank", r.path);
+  if (prefs.quiet || matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return;
+  // Counts up with the coins that land, each a little higher than the last.
+  const start = performance.now(),
+    out = main.querySelector<HTMLElement>("#count")!;
+  let rung = 0;
+  const count = () => {
+    if (!out.isConnected) return;
+    const u = Math.min(
+      1,
+      Math.max(0, (performance.now() - start - 700) / 1300),
+    );
+    out.textContent = "+" + Math.round(got.coins * u);
+    if (u * 8 > rung) feel.sound.play("coin", rung++);
+    if (u < 1) requestAnimationFrame(count);
+  };
+  count();
 }
 let going: Stage | undefined;
 function start(path: number, skill: number) {
@@ -175,6 +314,8 @@ function start(path: number, skill: number) {
   r.veteran = save.veteran;
   r.pity = [...save.pity];
   stowed = bits = strongest = 0;
+  paid = bonus = undefined;
+  r.reach = saves.reached(save);
   learned = [];
   saves.keep(save);
   bank();
@@ -258,7 +399,7 @@ function trade(path = save.last) {
   show(
     "trade",
     `<article style="--c:${tint[path]}">${bar(T.trade.head)}
-${tonight < 0 ? "" : `<div class="chips night">${nightChips(tonight)}</div>`}
+${tonight < 0 ? "" : `<div class="chips night">${early("night." + tonight) ? `<span class="chip">${nightSign(tonight)}<span>${T.nights[tonight].name}</span></span>` : ""}${nightChips(tonight)}</div>`}
 <div class="portrait">${bust(path)}</div>
 <div class="about"><strong>${T.trades[path]}</strong><p>${T.brief.trades[path]}</p></div>
 <div class="chips">${named(reach[path], sign(reach[path]), T.range[path])}${named("relic" + path, tool(path), T.relics[path].name)}</div>
@@ -739,7 +880,7 @@ function pause() {
 function leave() {
   show(
     "ask",
-    `<article>${bar(T.pause.leaveHead, true, false)}<div class="anvil">${ic("exit", 96)}</div><p>${T.pause.leaveLine}</p><div class="go"><button class="main">${T.pause.leave}</button></div></article>`,
+    `<article>${bar(T.pause.leaveHead, true, false)}<div class="anvil">${ic("exit", 96)}</div><p>${r.street ? T.more.leave : T.pause.leaveLine}</p><div class="go"><button class="main">${T.pause.leave}</button></div></article>`,
     [
       pauseBack,
       () => {
@@ -926,11 +1067,18 @@ const whoHit = () =>
   r.source < 0 ? T.street[-r.source - 1] : T.enemies[r.source];
 const foe = () =>
   r.source < 0
-    ? sign(["danger.scald", "danger.grate", "law.tram"][-r.source - 1])
+    ? sign(
+        ["danger.scald", "danger.grate", "law.tram", "law.below"][
+          -r.source - 1
+        ],
+      )
     : figure(bodies[r.source]);
 function end() {
   r.lootStep(0, true);
-  const win = r.won && !r.cause,
+  if (r.stage && !paid) payStage(r.won && !r.cause);
+  const win = paid ? paid.win : r.won && !r.cause,
+    // Cleared first, then fell on an extra street.
+    fell = win && !!r.cause,
     { stage: here } = r,
     rows = r.skills.map(
       (s) => [T.skills[s.id][0], s.damage] as [string, number],
@@ -946,24 +1094,25 @@ function end() {
   rows.sort((a, b) => b[1] - a[1]);
   const total = rows.reduce((n, v) => n + v[1], 0) || 1,
     left = r.mobs.find((m) => isBoss(m.id));
-  const why = win
-    ? here
-      ? here.boss >= 0
-        ? T.end.beat(T.enemies[here.boss])
-        : T.end.lasted
-      : T.end.morning
-    : (r.cause === "left"
-        ? T.end.left
-        : r.cause === "fog"
-          ? T.end.fog
-          : T.end.by(whoHit(), r.attack ? T.attacks[r.attack] : "")) +
-      (left
-        ? "<br>" +
-          T.end.bossLeft(
-            T.enemies[left.id],
-            Math.max(1, Math.round((100 * left.hp) / (left.most ?? left.hp))),
-          )
-        : "");
+  const why =
+    win && !fell
+      ? here
+        ? here.boss >= 0
+          ? T.end.beat(T.enemies[here.boss])
+          : T.end.lasted
+        : T.end.morning
+      : (r.cause === "left"
+          ? T.end.left
+          : r.cause === "fog"
+            ? T.end.fog
+            : T.end.by(whoHit(), r.attack ? T.attacks[r.attack] : "")) +
+        (left
+          ? "<br>" +
+            T.end.bossLeft(
+              T.enemies[left.id],
+              Math.max(1, Math.round((100 * left.hp) / (left.most ?? left.hp))),
+            )
+          : "");
   // Rewards are stored before anything is shown.
   let kept = "",
     more = "",
@@ -972,24 +1121,16 @@ function end() {
     fresh = false;
   if (here) {
     bank();
-    const got = saves.settle(save, here, r.path, {
-      t: Math.min(r.t, C.duration),
-      won: win,
-      purse: r.purse,
-      power: strongest,
-      left: Math.max(0, (100 * r.hp) / r.full),
-    });
-    const done = win ? saves.fulfil(save, here, (t) => r.fulfilled(t)) : [];
+    const { got, tasks: done, gift } = paid!,
+      // Coins picked up on the extra streets are kept either way.
+      extra = Math.round((r.purse - paid!.purse) * got.rate);
+    save.coins += extra;
     const items = r.found.filter((i) => saves.piece(save, i.id)),
       melted = r.found.length - items.length;
-    if (got.first) {
-      const gift = gear.make(here.lv, here.luck, here.boss >= 0 ? 2 : 1);
-      saves.stow(save, gift);
-      items.push(gift);
-    }
+    if (gift) items.push(gift);
     fresh = got.record;
     const most = 6;
-    kept = `<div class="chips">${chip(thing("coin"), "+" + got.coins, T.coins(""))}${chip(thing("scrap"), "+" + (got.scrap + bits), T.scrap(""))}${got.rate < 1 ? chip(ic("down", 24, "bad"), Math.round(got.rate * 100) + "%", T.end.cut(Math.round(got.rate * 100))) : ""}</div><div class="loots">${items
+    kept = `<div class="chips">${chip(thing("coin"), "+" + (got.coins + extra), T.coins(""))}${chip(thing("scrap"), "+" + (got.scrap + bits), T.scrap(""))}${bonus ? chip(ic("house"), "+" + bonus.coins, T.more.banked) : fell && r.street > 1 ? chip(ic("close", 24, "bad") + thing("coin"), `<s>${paid!.pots[r.street - 1].coins}</s>`, T.more.lost) : ""}${got.rate < 1 ? chip(ic("down", 24, "bad"), Math.round(got.rate * 100) + "%", T.end.cut(Math.round(got.rate * 100))) : ""}</div><div class="loots">${items
       .slice(0, most)
       .map((i) => hub.frame(i) + sr(hub.itemName(i)))
       .join(
@@ -1060,25 +1201,26 @@ function end() {
   }
   saves.keep(save);
   // Who ended it, and how much of the boss was left.
-  const ending = win
-      ? here && here.boss >= 0
-        ? `${ic("check", 32, "good")}${figure(bodies[here.boss])}`
-        : sign("number.goal", 64)
-      : r.cause === "left"
-        ? ic("exit", 48)
-        : r.cause === "fog"
-          ? sign("number.time", 48)
-          : foe() + ic("arrow", 32, "bad"),
+  const ending =
+      win && !fell
+        ? here && here.boss >= 0
+          ? `${ic("check", 32, "good")}${figure(bodies[here.boss])}`
+          : sign("number.goal", 64)
+        : r.cause === "left"
+          ? ic("exit", 48)
+          : r.cause === "fog"
+            ? sign("number.time", 48)
+            : foe() + ic("arrow", 32, "bad"),
     ratio = left
       ? Math.max(1, Math.round((100 * left.hp) / (left.most ?? left.hp)))
       : 0;
-  const foeIcon = () => (win ? sign("number.goal") : foe());
+  const foeIcon = () => (win && !fell ? sign("number.goal") : foe());
   let shown = false;
   const card = () => {
     show(
       "end",
       `<article>${bar(win ? (here ? T.end.clear : T.end.dawn) : T.end.lost, false)}
-<div class="face">${win ? "" : ending}${face(r.path, win ? "calm" : "hurt")}${win ? ending : ""}${sr(why)}</div>
+<div class="face">${win && !fell ? "" : ending}${face(r.path, win && !fell ? "calm" : "hurt")}${win && !fell ? ending : ""}${sr(why)}</div>
 ${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%</strong><span class="fill" style="--n:${ratio / 100}"></span></div>` : ""}
 <div class="chips">${chip(sign("number.time"), time(r.t))}${chip(ic("crowd"), r.kills, T.end.kills(r.kills))}${fresh ? chip(ic("crown"), T.end.record) : ""}</div>
 <div class="loots kept">${kept}</div>
@@ -1194,13 +1336,13 @@ function flareText(key: string) {
     s = r.awakened,
     [art, name, line] = {
       wake: [
-        tool(r.path, 2),
+        tool(r.path),
         T.hud.awake(T.relics[r.path].name),
         T.relics[r.path].woke,
       ],
-      branch: [icon(3 + r.path * 3 + r.branch, 48), b?.name, b?.line],
-      awaken: s ? [icon(s.id, 48), ...T.awakenings[s.id]] : ["", "", ""],
-      cap: [ic("star", 48), ...T.hud.cap],
+      branch: [icon(3 + r.path * 3 + r.branch), b?.name, b?.line],
+      awaken: s ? [icon(s.id), ...T.awakenings[s.id]] : ["", "", ""],
+      cap: [ic("star"), ...T.hud.cap],
     }[key]!;
   return `${art}<span>${name}</span>${sr(line)}`;
 }
@@ -1225,23 +1367,25 @@ function status() {
   const boss = r.mobs.find((m) => isBoss(m.id));
   const stop = C.map.stops[r.event];
   const [goal, deadline, art] = (
-    r.stage
-      ? r.stage.boss >= 0 && !r.final
-        ? [T.hud.bossIn, C.final, figure(bodies[r.stage.boss])]
-        : [
-            r.stage.boss >= 0 ? T.hud.beatIn : T.hud.dawnIn,
-            C.duration,
-            sign("number.goal"),
-          ]
-      : !r.woken
-        ? [T.hud.wakesIn(T.relics[r.path].name), C.wake, tool(r.path)]
-        : !r.mini
-          ? [T.hud.clockIn, C.mini, figure(bodies[3])]
-          : !r.final
-            ? r.t < C.awaken
-              ? [T.hud.awakenIn, C.awaken, ic("star")]
-              : [T.hud.cabinetIn, C.final, figure(bodies[4])]
-            : [T.hud.dawnIn, C.duration, sign("number.goal")]
+    r.street
+      ? [T.more.timer, r.streetEnd, ic("house")]
+      : r.stage
+        ? r.stage.boss >= 0 && !r.final
+          ? [T.hud.bossIn, C.final, figure(bodies[r.stage.boss])]
+          : [
+              r.stage.boss >= 0 ? T.hud.beatIn : T.hud.dawnIn,
+              C.duration,
+              sign("number.goal"),
+            ]
+        : !r.woken
+          ? [T.hud.wakesIn(T.relics[r.path].name), C.wake, tool(r.path)]
+          : !r.mini
+            ? [T.hud.clockIn, C.mini, figure(bodies[3])]
+            : !r.final
+              ? r.t < C.awaken
+                ? [T.hud.awakenIn, C.awaken, ic("star")]
+                : [T.hud.cabinetIn, C.final, figure(bodies[4])]
+              : [T.hud.dawnIn, C.duration, sign("number.goal")]
   ) as [string, number, string];
   const life = hud.querySelector<HTMLElement>(".life")!,
     hp = Math.min(Math.ceil(r.hp), Math.round(r.full)),
@@ -1291,6 +1435,14 @@ function status() {
       (hit
         ? `<div class="plate red">${r.direction < 8 ? `<span style="rotate:${r.direction * 45}deg">${ic("arrow")}</span>` : ""}${foe()}${sr(T.hud.hit(whoHit(), r.attack ? T.attacks[r.attack] : "", T.directions[r.direction]))}</div>`
         : "") +
+      (r.glowing
+        ? `<div class="plate lit">${ic("flame")}<span>${Math.ceil(r.glowEnd - r.t)}</span>${sr(r.glowEnd - r.t <= C.glow.warning ? T.hud.dim : T.hud.glow(Math.ceil(r.glowEnd - r.t)))}</div>`
+        : "") +
+      (r.closing && Math.hypot(r.p.x - r.safe!.x, r.p.y - r.safe!.y) > r.safe!.r
+        ? warn("circle", T.hud.outside)
+        : r.closing && r.t < r.closing.at
+          ? `<div class="plate">${ic("steam", 32)}<span>${Math.ceil(r.closing.at - r.t)}</span>${sr(T.hud.closing(Math.ceil(r.closing.at - r.t)))}</div>`
+          : "") +
       (r.tram && r.t < r.tram.end
         ? warn("dash", T.hud.tram)
         : r.steam || r.vents.length
@@ -1302,7 +1454,7 @@ function status() {
               : r.risky
                 ? `<div class="plate">${ic("spark")}${left(C.risk.start + C.map.duration)}${sr(T.risk)}</div>`
                 : r.until > r.t
-                  ? `<div class="plate">${signOf(r.sign)}${r.amount ? `<span aria-hidden="true">${r.amount}</span>` : ""}${sr(r.message)}</div>`
+                  ? `<div class="plate">${signOf(r.sign)}${/^street/.test(r.sign) ? `<span>${T.more.names[Number(r.sign.slice(6))]}</span>` : ""}${r.amount ? `<span aria-hidden="true">${r.amount}</span>` : ""}${sr(r.message)}</div>`
                   : ""),
   );
   const thing = el("relic");
@@ -1456,6 +1608,7 @@ onpointermove = (e) => {
 onpointerup = onpointercancel = () => (drag = undefined);
 const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
 let bossHere = false,
+  bright = false,
   lastReward = 0,
   lastFlare = 0;
 function tick(dt: number) {
@@ -1481,6 +1634,14 @@ function tick(dt: number) {
     lastFlare = r.flare.at;
     feel.sound.play(r.flare.key === "wake" ? "wake" : "awakening");
   }
+  // Two soft calls before the bright light ends.
+  if (r.glowing) {
+    const left = r.glowEnd - r.t;
+    if (!bright) feel.sound.play("awakening");
+    if (left <= C.glow.warning && left + dt > C.glow.warning)
+      feel.sound.play("failure");
+  }
+  bright = r.glowing;
   const giant = r.mobs.some((m) => isBoss(m.id));
   if (giant && !bossHere) feel.sound.play("arrival");
   if (!giant && bossHere && !r.cause) feel.sound.play("defeat");
@@ -1491,7 +1652,7 @@ function tick(dt: number) {
     r.fallAt = r.t;
     mode = "fall";
     setTimeout(end, prefs.quiet ? 0 : 480);
-  } else if (r.done) end();
+  } else if (r.done) cross();
   else if (r.queued) {
     mode = "level";
     drag = undefined;

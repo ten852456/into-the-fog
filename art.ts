@@ -1,6 +1,6 @@
 import { prefs } from "./settings.ts";
 import { C } from "./config.ts";
-import { gauge } from "./signs.ts";
+import { dial, gauge } from "./signs.ts";
 import { T } from "./words.ts";
 import {
   Run,
@@ -922,7 +922,9 @@ function relic(r: Run) {
   }
   // Only the newest reactions are drawn. The object always is.
   const states = r.bursts.filter((b) => b.kind > 2),
-    old = new Set(states.slice(0, Math.max(0, states.length - 5)));
+    old = new Set(
+      states.slice(0, Math.max(0, states.length - (press > 0.5 ? 2 : 5))),
+    );
   for (const b of r.bursts) {
     if (old.has(b)) continue;
     const age = t - b.at,
@@ -1158,7 +1160,7 @@ function veil(w: number, h: number, alpha: number, draw: () => void) {
 // Bits of china, iron, wood and brass knocked loose by a blow.
 function chips(t: number) {
   if (prefs.quiet) return;
-  for (const c of feel.stage.chips) {
+  for (const c of feel.stage.chips.slice(-Math.round(160 - 135 * press))) {
     const u = t - c.at,
       k = u / c.life;
     g.globalAlpha = 1 - k * k;
@@ -1168,6 +1170,322 @@ function chips(t: number) {
     box(x, y, c.size, c.size, c.color);
   }
   g.globalAlpha = 1;
+}
+// A can of oil on a bright plate, seen from far away.
+function oil(r: Run) {
+  const q = r.oil;
+  if (!q) return;
+  const bob = prefs.quiet ? 0 : Math.sin(r.t * 4) * 3;
+  g.fillStyle = "#fff1ba30";
+  g.fillRect(Math.round(q.x) - 12, Math.round(q.y) - 130, 24, 130);
+  glow(q.x, q.y - 6, 58, "#fff1baaa");
+  ring(q.x, q.y + 8, 26, "#fff1ba", 3);
+  box(q.x - 11, q.y - 14 + bob, 22, 24, "#0b111c");
+  box(q.x - 9, q.y - 12 + bob, 18, 20, "#b9a878");
+  box(q.x - 9, q.y - 12 + bob, 5, 20, "#fff1ba");
+  box(q.x - 4, q.y - 20 + bob, 8, 8, "#0b111c");
+  box(q.x - 2, q.y - 18 + bob, 4, 6, "#e9d9a0");
+  box(q.x + 1, q.y - 6 + bob, 5, 8, "#86eee0");
+}
+// Full Lamp: a wide pale light under everyone. It blinks before it ends.
+function lit(r: Run) {
+  if (!r.glowing) return;
+  const left = r.glowEnd - r.t,
+    fading = left < C.glow.warning,
+    k = fading && !prefs.quiet ? 0.45 + 0.35 * Math.sin(r.t * 14) : 0.85;
+  g.globalAlpha = k;
+  glow(r.p.x, r.p.y, 300, "#fff1ba88");
+  g.globalAlpha = 1;
+  ring(r.p.x, r.p.y, 118, "#fff1ba", 4, left / C.glow.seconds);
+  if (!prefs.quiet)
+    for (let i = 0; i < 10; i++) {
+      const a = i * 0.628 + r.t * 0.4;
+      g.strokeStyle = "#fff1ba55";
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(r.p.x + Math.cos(a) * 128, r.p.y + Math.sin(a) * 128);
+      g.lineTo(r.p.x + Math.cos(a) * 170, r.p.y + Math.sin(a) * 170);
+      g.stroke();
+    }
+}
+// Ground the fog has taken, its toothed edge, and a dashed line for the next.
+function closing(r: Run, w: number, h: number, over: boolean) {
+  const f = r.closing,
+    now = r.safe;
+  if (!f || !now) return;
+  if (!over) {
+    g.fillStyle = "#5a2a2b88";
+    g.beginPath();
+    g.rect(r.p.x - w, r.p.y - h, w * 2, h * 2);
+    g.arc(now.x, now.y, now.r, 0, Math.PI * 2, true);
+    g.fill();
+    return;
+  }
+  if (r.t < f.at + C.closing.walk) {
+    g.setLineDash([16, 12]);
+    ring(f.to.x, f.to.y, f.to.r, "#0b111c", 8);
+    ring(f.to.x, f.to.y, f.to.r, "#fff1ba", 4);
+    g.setLineDash([]);
+  }
+  ring(now.x, now.y, now.r + 3, "#0b111c", 9);
+  ring(now.x, now.y, now.r, "#ff5836", 4);
+  // Teeth point the way the fog moves, drawn only where they can be seen.
+  g.fillStyle = "#ff5836";
+  const n = Math.round(now.r / 5);
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI * 2) / n,
+      x = now.x + Math.cos(a) * now.r,
+      y = now.y + Math.sin(a) * now.r;
+    if (Math.abs(x - r.p.x) > w / 2 + 20 || Math.abs(y - r.p.y) > h / 2 + 20)
+      continue;
+    g.beginPath();
+    g.moveTo(
+      now.x + Math.cos(a - 7 / now.r) * now.r,
+      now.y + Math.sin(a - 7 / now.r) * now.r,
+    );
+    g.lineTo(
+      now.x + Math.cos(a + 7 / now.r) * now.r,
+      now.y + Math.sin(a + 7 / now.r) * now.r,
+    );
+    g.lineTo(
+      now.x + Math.cos(a) * (now.r - 13),
+      now.y + Math.sin(a) * (now.r - 13),
+    );
+    g.fill();
+  }
+}
+// The extra streets: less light each time, all of it under the enemies so they
+// stay clear. Only the walker's lantern keeps its circle.
+const nightfall = ["#0a1c36", "#1b1030", "#08060c"];
+function dusk(r: Run, w: number, h: number, cx: number, cy: number) {
+  const a = r.alley;
+  if (!a) return;
+  const n = r.street - 1,
+    x = w / 2,
+    y = h / 2,
+    since = r.t - (r.streetEnd - C.more.seconds),
+    before = n ? C.more.kinds[n - 1].dark : 0,
+    k = before + (a.dark - before) * Math.min(1, since / 1.6),
+    flicker = prefs.quiet || n < 2 ? 0 : Math.sin(r.t * 9) * 4,
+    light = g.createRadialGradient(
+      x,
+      y,
+      40 + flicker,
+      x,
+      y,
+      [330, 260, 200][n] + flicker,
+    ),
+    hue = nightfall[n],
+    hex = (v: number) =>
+      Math.round(255 * Math.min(1, v))
+        .toString(16)
+        .padStart(2, "0");
+  light.addColorStop(0, hue + hex(k * 0.25));
+  light.addColorStop(1, hue + hex(k + 0.12));
+  g.fillStyle = light;
+  g.fillRect(0, 0, w, h);
+  // Fixed to the ground, so they pass by like the street itself.
+  const spot = (i: number, wide: number, tall: number) => [
+    ((((rand(i) * wide * 7 - cx) % wide) + wide) % wide) - 60,
+    ((((rand(i + 50) * tall * 7 - cy) % tall) + tall) % tall) - 60,
+  ];
+  if (!n)
+    for (let i = 1; i < 14; i++) {
+      // Puddles, with a ring where a drop has just landed.
+      const [a, b] = spot(i, w + 120, h + 120),
+        u = prefs.quiet ? 0.4 : (r.t * 1.3 + rand(i)) % 1;
+      g.fillStyle = "#6fa3c038";
+      g.beginPath();
+      g.ellipse(a, b, 26 + rand(i) * 16, 9, 0, 0, 7);
+      g.fill();
+      g.strokeStyle = `rgba(190,225,240,${0.4 * (1 - u)})`;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(a, b, 4 + u * 16, 2 + u * 5, 0, 0, 7);
+      g.stroke();
+    }
+  else
+    for (let i = 1; i < (n > 1 ? 16 : 11); i++) {
+      // Eyes in the dark. They close when the walker comes near.
+      const [a, b] = spot(i, w + 120, h + 120),
+        away = Math.hypot(a - x, b - y);
+      if (away < 150 || (!prefs.quiet && (r.t * 0.6 + rand(i) * 9) % 5 < 0.25))
+        continue;
+      const ink = n > 1 ? "#c298ccb0" : "#e9d9a090";
+      box(a - 5, b, 3, 3, ink);
+      box(a + 3, b, 3, 3, ink);
+    }
+}
+// Rain, drifting ash, then the last sparks of the lantern.
+function weather(r: Run, w: number, h: number) {
+  if (!r.alley || prefs.quiet) return;
+  const n = r.street - 1,
+    t = r.t;
+  g.lineWidth = 1;
+  for (let i = 1; i < [46, 30, 20][n]; i++) {
+    const u = (rand(i) + t * [1.5, 0.12, 0.16][n]) % 1;
+    if (!n) {
+      const x = ((rand(i + 9) * 1.2 - u * 0.12) * w) | 0,
+        y = (u * (h + 60) - 40) | 0;
+      g.strokeStyle = "#a9d2e660";
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x - 4, y + 20);
+      g.stroke();
+    } else {
+      const x = (rand(i + 9) + Math.sin(t * 0.5 + i) * 0.03) * w,
+        y = (n > 1 ? 1 - u : u) * h;
+      box(x, y, 2, n > 1 ? 2 : 3, n > 1 ? "#ffce7899" : "#c9bfd088");
+    }
+  }
+}
+// The two answers of One More Street, and the way home, as small stages. Drawn
+// at half size and doubled, like the title.
+export function scene(
+  canvas: HTMLCanvasElement,
+  kind: "home" | "walk" | "bank",
+  path: number,
+  street = 0,
+) {
+  const c = canvas.getContext("2d")!,
+    still =
+      prefs.quiet || matchMedia("(prefers-reduced-motion: reduce)").matches,
+    start = performance.now(),
+    w = canvas.width / 2,
+    h = canvas.height / 2,
+    x = w / 2,
+    floor = Math.round(h * 0.8),
+    set = ["sweep.empty", "mirror.ready", "carrier.idle"][path] ?? "plain",
+    paint = () => {
+      if (!canvas.isConnected) return;
+      const t = still ? 1.6 : (performance.now() - start) / 1000,
+        old = g;
+      g = c;
+      g.save();
+      g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.scale(2, 2);
+      if (kind === "walk") ahead(t);
+      else inside(t);
+      g.restore();
+      g = old;
+      if (!still) requestAnimationFrame(paint);
+    },
+    ground = (a: string, b: string) => {
+      box(0, floor, w, h, a);
+      for (let i = 0; i < 26; i++)
+        box(rand(i) * w, floor + 3 + rand(i + 9) * (h - floor), 9, 1, b);
+    };
+  // A lit door at the end of the way.
+  const inside = (t: number) => {
+    box(0, 0, w, h, "#14202c");
+    for (let i = 0; i < 20; i++)
+      box(rand(i) * w, rand(i + 40) * floor * 0.6, 1, 1, "#c2dfc399");
+    ground("#26303a", "#3b4650");
+    sprite(g, "town", "shop", x, floor + 2);
+    glow(x, floor - 26, 62, "#ffce78bb");
+    box(x - 11, floor - 38, 22, 38, "#6c3930");
+    box(x - 9, floor - 36, 18, 36, "#ffce78");
+    box(x - 9, floor - 36, 6, 36, "#fff1ba");
+    g.fillStyle = "#ffce7855";
+    g.beginPath();
+    g.moveTo(x - 9, floor);
+    g.lineTo(x + 9, floor);
+    g.lineTo(x + 30, h);
+    g.lineTo(x - 30, h);
+    g.fill();
+    if (kind === "home") {
+      sprite(g, "sprites", set + ".north.idle", x + 1, floor + 14, t);
+      return;
+    }
+    // Banking: the walker turns round at the door and the coins fly home.
+    const tin = x + 34,
+      joy = still || t < 2.1 ? 0 : Math.max(0, Math.sin((t - 2.1) * 7)) * 9,
+      // One glad jump when the last coin is in, and light bursts from the tin.
+      jump = t < 3 ? joy : 0;
+    if (t > 1.9)
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.5236 + t * 0.5,
+          far = 34 + Math.min(1, (t - 1.9) * 3) * 16;
+        g.strokeStyle = i % 2 ? "#ffce7888" : "#fff1ba66";
+        g.lineWidth = 4;
+        g.beginPath();
+        g.moveTo(tin + Math.cos(a) * 18, floor - 4 + Math.sin(a) * 18);
+        g.lineTo(tin + Math.cos(a) * far, floor - 4 + Math.sin(a) * far);
+        g.stroke();
+      }
+    sprite(g, "sprites", set + ".south.idle", x - 8, floor + 14 - jump, t);
+    glow(tin, floor + 2, 26, "#ffce7899");
+    for (let i = 0; i < 12; i++) {
+      const u = t * 1.5 - 0.5 - i * 0.12;
+      if (u < 0 || u > 1) continue;
+      const a = 6 + rand(i) * 20,
+        px = a + (tin - a) * u,
+        py = floor - 10 + rand(i + 3) * 12 - Math.sin(u * 3.14) * (54 + i * 2);
+      box(px - 2, py - 3, 5, 6, "#8b5a1c");
+      box(px - 1, py - 2, 3, 4, "#ffce78");
+    }
+    const fullness = Math.min(1, Math.max(0, (t - 0.7) / 1.3)),
+      hop = still ? 0 : Math.max(0, Math.sin(t * 24)) * (fullness % 1 ? 1 : 0);
+    box(tin - 11, floor - 10 - hop, 22, 17, "#0b111c");
+    box(tin - 9, floor - 8 - hop, 18, 13, "#8593a1");
+    box(tin - 9, floor - 8 - hop, 5, 13, "#d7e3dd");
+    const pile = Math.round(7 * fullness);
+    for (let i = 0; i < pile; i++)
+      box(
+        tin - 8 + i,
+        floor - 10 - i - hop,
+        16 - i * 2,
+        2,
+        i % 2 ? "#ffce78" : "#d9983a",
+      );
+  };
+  // The next street, darker each time.
+  const ahead = (t: number) => {
+    const deep = [0.3, 0.5, 0.72][street];
+    box(0, 0, w, h, ["#122a3c", "#241a3a", "#0c0a12"][street]);
+    for (const [clip, a] of [
+      ["tower", -46],
+      ["works", 48],
+    ] as [string, number][])
+      sprite(g, "town", clip, x + a, floor - 4);
+    ground("#141d27", "#2a3744");
+    box(0, 0, w, h, nightfall[street] + ["66", "99", "cc"][street]);
+    // What waits there looks back.
+    for (let i = 0; i < 3 + street * 2; i++) {
+      if ((t * 0.7 + rand(i) * 7) % 4 < 0.2) continue;
+      const a = 12 + rand(i + 21) * (w - 24),
+        b = floor - 14 - rand(i + 5) * 34;
+      box(a, b, 3, 3, "#ffe08a");
+      box(a + 7, b, 3, 3, "#ffe08a");
+    }
+    for (let i = 0; i < 5; i++)
+      glow(
+        ((rand(i) * w + t * 5) % (w + 60)) - 30,
+        floor - 8 - rand(i + 4) * 20,
+        30,
+        "#8fa8b430",
+      );
+    glow(x, floor + 4, 40 - deep * 18, "#ffce78aa");
+    sprite(g, "sprites", set + ".north.walk", x, floor + 14, still ? 0 : t);
+    if (!street && !still)
+      for (let i = 0; i < 24; i++) {
+        const u = (rand(i) + t * 1.6) % 1;
+        box(rand(i + 9) * w, u * h, 1, 6, "#a9d2e680");
+      }
+  };
+  paint();
+}
+// How full the screen around the walker is, from 0 to 1.
+let press = 0;
+function crowding(r: Run, w: number, h: number) {
+  let n = 0;
+  for (const m of r.mobs)
+    if (Math.abs(m.x - r.p.x) < w / 2 && Math.abs(m.y - r.p.y) < h / 2) n++;
+  // The same number is far denser on a phone than on a wide screen.
+  const full = Math.max(28, Math.min(70, (w * h) / 9000)),
+    k = Math.max(0, Math.min(1, (n - full * 0.4) / full));
+  press += (k - press) * 0.12;
 }
 // Fog drifts in from the edges, parts around the lantern and gives way for a
 // moment to a heavy blow. The middle of the screen always stays clear.
@@ -1217,6 +1535,7 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
     cy = Math.round(r.p.y);
   box(0, 0, w, h, "#0b111c");
   town(g, cx, cy, w, h);
+  dusk(r, w, h, cx, cy);
   g.save();
   const since = t - feel.stage.shakeAt,
     jolt =
@@ -1262,14 +1581,17 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
     sprite(g, "icons", "seal", s.x, s.y - 26);
     label(T.risk, s.x, s.y + 40);
   }
+  crowding(r, w, h);
   lamps(r);
+  lit(r);
   sparks(r, seen);
+  closing(r, w, h, false);
   dangers(r, false);
   // Everything of ours goes on one sheet under the enemies. The setting and any
   // danger close by fade that whole sheet, never the danger.
   const near = feel.danger(r) < 70 ? cfg.warningDim : 1;
   dim += (near - dim) * 0.16;
-  veil(w, h, (Number(prefs.ours) / 100) * dim, () => {
+  veil(w, h, (Number(prefs.ours) / 100) * dim * (1 - 0.5 * press), () => {
     ground(g, r);
     wornGround(r);
     power(r);
@@ -1277,17 +1599,32 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
     strikes(g, r);
     wornAir(r);
   });
-  for (const d of r.defeated)
-    if (seen(d))
+  // Broken enemies sink into the street. In a crowd only the newest are drawn.
+  const fallen = r.defeated.slice(-Math.round(24 - 16 * press));
+  for (const d of fallen)
+    if (seen(d)) {
+      g.globalAlpha = (0.75 - 0.4 * press) * Math.max(0, 1 - (t - d.at) / 0.5);
       sprite(g, "monsters", bodies[d.id] + ".defeat", d.x, d.y, t - d.at);
+    }
+  g.globalAlpha = 1;
   actors(g, r);
   relicMarks(r);
+  // A dark ring of clear ground keeps the walker findable in any crowd.
+  if (press > 0.05) {
+    g.globalAlpha = Math.min(1, press * 1.6);
+    ring(cx, cy + 4, 27, "#0b111cd0", 9);
+    ring(cx, cy + 4, 23, "#fff1ba", 2);
+    g.globalAlpha = 1;
+  }
   hero(r);
   chips(t);
+  oil(r);
   for (const s of r.loot) if (seen(s)) loot(r, s);
+  closing(r, w, h, true);
   dangers(r, true);
   g.restore();
   fog(r, w, h, cx, cy);
+  weather(r, w, h);
   if (prefs.numbers) {
     g.font = `bold 14px ${FONT}`;
     g.textAlign = "center";
@@ -1448,7 +1785,8 @@ export function actors(ctx: Pen, r: Run) {
     }
     if ((m.shut ?? 0) > t) {
       // Everyone inside this ring is sheltered until it closes.
-      orb(m.x, m.y, C.canopy.radius, "#87659c33");
+      // In a crowd the rings alone say enough.
+      if (press < 0.4) orb(m.x, m.y, C.canopy.radius, "#87659c33");
       ring(
         m.x,
         m.y,
@@ -1459,7 +1797,9 @@ export function actors(ctx: Pen, r: Run) {
       );
     }
     if (still) ring(m.x, m.y, size + 5, "#7cebd5", 3);
-    if ((m.soot ?? 0) > t) {
+    if ((m.soot ?? 0) > t && press > 0.5)
+      box(m.x - size, m.y + size, size * 2, 4, "#6f7d8a");
+    else if ((m.soot ?? 0) > t) {
       orb(m.x, m.y + size, size * 0.8, "#241b23bb");
       sprite(g, "effects", "soot", m.x, m.y + size - 4, (t * 0.5) % 0.34);
     }
@@ -1524,14 +1864,16 @@ function states(r: Run) {
       .filter((v) => v.on.length)
       .sort((a, b) => a.far - b.far)
       .slice(0, C.stateMarks);
-  for (const { m, on } of list)
+  // Larger over the few that matter most, as long as the crowd leaves room.
+  const wide = innerWidth < 600 && press < 0.6 ? 6 : 0;
+  for (const [n, { m, on }] of list.entries())
     on.forEach(({ i, share }, k) =>
-      gauge(
+      (n < wide ? dial : gauge)(
         g,
         STATES[i],
         Math.min(1, share),
-        m.x + (k - (on.length - 1) / 2) * 14,
-        m.y - bulk(m) - (m.elite ? 58 : 12),
+        m.x + (k - (on.length - 1) / 2) * (n < wide ? 23 : 14),
+        m.y - bulk(m) - (m.elite ? 58 : n < wide ? 16 : 12),
       ),
     );
 }
@@ -1551,9 +1893,9 @@ export function strikes(ctx: Pen, r: Run) {
   // Late builds land dozens of hits at once. The newest keep their full shape,
   // the rest fade to a small sprite so danger and enemies stay readable.
   const many = r.hits.length,
-    full = many - 9;
+    full = many - Math.round(9 - 5 * press);
   for (const [n, b] of r.hits.entries()) {
-    if (n < many - 22) continue;
+    if (n < many - (press > 0.5 ? 10 : 22)) continue;
     const plain = n < full,
       age = t - b.time,
       u = Math.min(1, age / C.hitDuration),

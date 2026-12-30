@@ -22,6 +22,7 @@ import { build as paintTown, town as drawTown } from "./town.ts";
 import {
   bar,
   chip,
+  fresh,
   ic,
   info,
   markIcon,
@@ -269,6 +270,16 @@ function sheetOf(level: number, wish: number) {
           )
           .join("")}</div>`
   }</div>
+${
+  // What the two marks mean, said for a moment the first few times.
+  deep || !taskOf(level).some((t) => !done(t) && fresh("task." + t))
+    ? ""
+    : `<div class="whisper" aria-hidden="true">${taskOf(level)
+        .map(
+          (t) => `<span class="chip">${sign("task." + t)}${T.tasks[t]}</span>`,
+        )
+        .join("")}</div>`
+}
 <div class="line foes">${st.foes.map(([id]) => figure(bodies[id]) + sr(T.enemies[id])).join("")}</div>
 ${
   beaten

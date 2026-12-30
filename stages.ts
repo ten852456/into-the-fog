@@ -24,7 +24,9 @@ export type Idea =
   | "cabinet"
   | "suitcase"
   | "trams"
-  | "driver";
+  | "driver"
+  | "street"
+  | "glow";
 export type Look = 0 | 1 | 2;
 // Names are in the text, in the same order.
 export const districts = [
@@ -46,7 +48,7 @@ export const ranks = [
   },
   {
     health: 2.45,
-    bite: 1.52,
+    bite: 1.58,
     coins: 1.8,
     luck: 1.9,
     lv: 6,
@@ -157,7 +159,7 @@ const plan: { ideas: Idea[]; foes: [number, number][] }[] = [
     ],
   },
   {
-    ideas: [],
+    ideas: ["street"],
     foes: [
       [6, 0],
       [5, 0.08],
@@ -184,7 +186,7 @@ const plan: { ideas: Idea[]; foes: [number, number][] }[] = [
     ],
   },
   {
-    ideas: [],
+    ideas: ["glow"],
     foes: [
       [7, 0],
       [5, 0.1],
@@ -224,15 +226,15 @@ const plan: { ideas: Idea[]; foes: [number, number][] }[] = [
 // One number for each stage, tuned with `node career.mjs`.
 export const scale = {
   health: [
-    0.66, 0.72, 0.79, 0.93, 1, 1.14, 1.22, 1.38, 1.5, 1.6, 1.62, 1.63, 1.7,
-    1.84, 1.98,
+    0.66, 0.72, 0.79, 0.9, 1, 1.22, 1.22, 1.38, 1.5, 1.6, 1.62, 1.62, 1.7, 1.79,
+    1.98,
   ],
   bite: [
-    0.6, 0.64, 0.68, 0.86, 1.1, 1.04, 1.04, 1.08, 1.06, 1.26, 0.94, 0.91, 0.95,
-    0.96, 1.14,
+    0.6, 0.64, 0.65, 0.76, 0.92, 1.1, 1.04, 1.08, 1.06, 1.26, 0.94, 0.88, 0.95,
+    0.92, 1.07,
   ],
   crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-  boss: [100, 47, 25],
+  boss: [88, 47, 24],
   power: [
     100, 112, 120, 134, 148, 158, 166, 171, 176, 182, 189, 196, 204, 212, 219,
   ],

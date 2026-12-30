@@ -46,7 +46,7 @@ export const C = {
   firstUse: 2,
   // How many enemies carry state gauges at once. The rest show it on their body.
   stateMarks: 12,
-  crowdGap: 40,
+  crowdGap: 45,
   maxLevel: 3,
   returnDelay: 0.36,
   playerRadius: 9,
@@ -292,7 +292,9 @@ export const C = {
     [0.3, 0.14],
   ],
   // In story stages before the branch is known, so no trade starts behind.
-  storyArmor: [0, 0.08, 0.34],
+  storyArmor: [0, 0.08, 0.46],
+  // The same for damage, until the path is chosen.
+  storyDamage: [1, 1, 1.22],
   // Stronger object from `wake` on. A startled crowd arrives `before` seconds
   // ahead, then one wave of light hits everything within `reach`.
   woken: {
@@ -382,6 +384,51 @@ export const C = {
   // Things that fall out of a broken suitcase.
   inside: { count: 2, types: [0, 1] },
   // The driverless tram charges along a marked lane.
+  // One More Street: after a clear, up to three risky stretches. `pots` is the
+  // whole bonus after each, as a share of what a repeat clear pays. Rain brings
+  // a bigger, slower crowd. The blind street brings strangers and two giants. On
+  // the last street few come, but they are quick and hard. `dark` is how much
+  // of the light is gone.
+  more: {
+    most: 3,
+    seconds: 45,
+    pots: [0.55, 1.3, 2.6],
+    kinds: [
+      { crowd: 1.3, pace: 0.93, tough: 0.1, giants: 1, guests: 0, dark: 0.34 },
+      { crowd: 1, pace: 1, tough: 0.3, giants: 2, guests: 0.4, dark: 0.54 },
+      {
+        crowd: 0.85,
+        pace: 1.14,
+        tough: 0.55,
+        giants: 1,
+        guests: 0.2,
+        dark: 0.76,
+      },
+    ],
+  },
+  // Full Lamp: at most one a stage, and not in every stage. Enemies run from it.
+  glow: {
+    chance: 0.4,
+    from: 0.35,
+    until: 0.75,
+    away: 230,
+    seconds: 8,
+    warning: 2,
+    flee: 1.35,
+    boss: 0.45,
+    reach: 430,
+  },
+  // The fog closes in on high ranks. `at` is a share of the stage. Each ring is
+  // shown for `notice` seconds, then the fog walks to it in `walk` seconds. The
+  // last ring is far wider than any warning, so there is always room to dodge.
+  closing: {
+    rank: 3,
+    at: [0.6, 0.75, 0.88],
+    radii: [700, 520, 390],
+    notice: 7,
+    walk: 6,
+    damage: 7,
+  },
   // What comes with the higher ranks: a second carrier this close behind, a
   // faster street, and how much health the visiting boss keeps.
   rank: { twin: 60, street: 0.5, guest: 0.3 },

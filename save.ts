@@ -424,6 +424,21 @@ export function reward(
     record: false,
   };
 }
+// The whole bonus after each extra street, from what a repeat clear pays.
+export function pot(
+  s: Save,
+  st: Stage,
+  r: { t: number; won: boolean; purse: number; power: number },
+  streets: number,
+) {
+  const base = reward(s, st, { ...r, purse: 0, won: true }),
+    k = streets ? C.more.pots[streets - 1] : 0,
+    once = base.first ? 1 + pay.first : 1;
+  return {
+    coins: Math.round((base.coins / once) * k),
+    scrap: Math.round(base.scrap * k),
+  };
+}
 // Adds a finished stage to the save.
 export function settle(
   s: Save,
