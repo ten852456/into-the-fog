@@ -1,9 +1,10 @@
+import { NAME, NAME_HTML } from "../name.ts";
 import type { Words } from "./en.ts";
 // The same lines as a Thai player would say them. Written from the meaning, not
 // from the English wording.
 export const th: Words = {
   code: "th",
-  title: "ฝ่าหมอก",
+  title: NAME,
   tagline: "มีบางอย่างในหมอก กำลังเรียกของที่เราลืมไปแล้ว",
   other: "English",
   languages: ["English", "ไทย"],
@@ -520,7 +521,7 @@ export const th: Words = {
     walk: "เดินต่อ",
     names: ["ฝนตก", "ถนนตาบอด", "แสงสุดท้าย"],
     lines: [
-      "ฝนตก ฝูงใหญ่ขึ้นแต่เดินช้าลง",
+      "ฝูงใหญ่ขึ้น แอ่งน้ำทำให้มันช้า ลมกระโชกพัดทุกตัวเซไปข้างๆ",
       "ไฟหน้าต่างดับหมด ตัวแปลกหน้าโผล่มา พร้อมตัวยักษ์สองตัว",
       "แทบไม่มีแสง มาน้อยแต่เร็วและโหด",
     ],
@@ -562,7 +563,8 @@ export const th: Words = {
   credits: {
     head: "ผู้สร้าง",
     body: [
-      "ฝ่าหมอกเป็นเกมที่คิดขึ้นใหม่ทั้งหมด ทั้งตัวละคร เรื่อง ศัตรู ภาพ เสียง และกติกา เล่นฟรี ไม่มีโฆษณา ไม่มีอะไรให้ซื้อ",
+      NAME_HTML +
+        " เป็นเกมที่คิดขึ้นใหม่ทั้งหมด ทั้งตัวละคร เรื่อง ศัตรู ภาพ เสียง และกติกา เล่นฟรี ไม่มีโฆษณา ไม่มีอะไรให้ซื้อ",
       "ภาพการ์ดอาชีพและภาพตัวละครใหญ่ใช้โปรแกรมสร้างภาพ นอกนั้นทั้งภาพและเสียงสร้างด้วยโค้ด",
       "ตัวอักษรคือ IBM Plex Sans Thai Looped ใช้ตามสัญญาอนุญาต SIL Open Font License",
     ],
@@ -819,9 +821,10 @@ export const th: Words = {
     firstHead: "ความทรงจำแรก",
   },
   saves: {
+    failed: "บันทึกไม่ได้",
     head: "เซฟเกม",
     line: "คัดลอกไปวางเครื่องใหม่",
-    label: "ข้อความเซฟ",
+    label: NAME + ": ข้อความเซฟ",
     copy: "คัดลอก",
     load: "โหลด",
     sure: "ทับเซฟเดิม",

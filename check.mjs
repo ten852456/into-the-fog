@@ -1,5 +1,5 @@
 // node check.mjs              every part side by side, then frame rate alone
-// node check.mjs ui stages    only the named parts (lean, ui, hub, back, stages, ranks, runs, built, fps)
+// node check.mjs ui stages    only the named parts (lean, win, ui, hub, back, stages, ranks, runs, built, fps)
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createServer } from "vite";
@@ -15,7 +15,7 @@ const { en } = languages;
 // LOOK="390 en" keeps one phone and one language of the lean part.
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round12/";
+const shots = "round13/";
 mkdirSync(shots, { recursive: true });
 const port = Number(process.env.PORT || 5227);
 const server = await createServer({
@@ -370,6 +370,9 @@ async function ui(width) {
           moveAt: 9999,
           readyAt: 9999,
           level: 1,
+          // Whatever the last scene earned must not open a card in this one.
+          xp: 0,
+          queued: 0,
           charge: 0,
           callout: undefined,
           marked: undefined,
@@ -1397,6 +1400,258 @@ async function lean(width, code, large = false) {
   assert.deepEqual(faults, []);
   await page.context().close();
 }
+// From the winning moment to the next screen, whatever gets in the way. Each
+// seed picks a stage, a fog level, a machine speed and up to three disturbances.
+const chaos = {
+  level: "r.gain(r.needed)",
+  find: "r.loot.push({x:r.p.x+20,y:r.p.y,at:-9,item:g.make(40,1,3,1)})",
+  glow: "r.glowEnd=r.t+8",
+  fog: "r.closing={step:0,from:{x:0,y:0,r:900},to:{x:9e3,y:9e3,r:50},at:r.t-9}",
+  crowd: "for(let i=0;i<90;i++)r.spawn(i%3)",
+  hurt: "r.hp=1;r.spawn(0);Object.assign(r.mobs.at(-1),r.p)",
+  // A card that is gone when its screen would open.
+  lost: "r.gain(r.needed);r.lost=setInterval(()=>{if(document.querySelector('#hud').inert){r.queued=0;clearInterval(r.lost)}},1)",
+  bad: "const f=r.explain;r.explain=()=>{r.explain=f;throw new Error('staged fault')};r.explain('x','y')",
+};
+async function winning(seed) {
+  let n = seed * 7919 + 13;
+  const dice = (k) => ((n = (n * 16807) % 2147483647), n % k),
+    level = [7, 9, 4, 14, 12, 8][dice(6)],
+    rank = [1, 1, 3][dice(3)],
+    cpu = [1, 1, 6, 20][dice(4)],
+    kinds = Object.keys(chaos),
+    // Being hurt after the win must not matter, so it comes after it.
+    acts = [...new Set([0, 1, 2].map(() => kinds[dice(kinds.length)]))],
+    stop = ["", "", "pause", "hide", "close"][dice(5)],
+    full = !dice(6),
+    { page } = await open(390),
+    set = (f, a) => page.evaluate(f, a),
+    tag = [
+      seed,
+      level,
+      "r" + rank,
+      "cpu" + cpu,
+      acts,
+      stop,
+      full ? "full storage" : "",
+    ].join(" ");
+  await set(
+    async ([level, rank]) => {
+      const st = await import("/stages.ts"),
+        v = await import("/save.ts"),
+        s = window.qa.save;
+      s.picked = true;
+      for (let i = 0; i < 15; i++)
+        for (let k = 1; k < 4; k++)
+          if (i < level || k < rank)
+            s.stages[st.stage(i, k).key] = {
+              tries: 1,
+              wins: 1,
+              time: 9,
+              left: 50,
+            };
+      v.keep(s);
+    },
+    [level, rank],
+  );
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await page.click("footer .main");
+  await page
+    .locator(".tabs button")
+    .nth(Math.floor(level / 5))
+    .click();
+  await page
+    .locator(".node")
+    .nth(level % 5)
+    .click();
+  if (await page.locator(".ranks").count())
+    await page
+      .locator(".ranks button")
+      .nth(rank - 1)
+      .click();
+  await page.click(".sheet .main");
+  if (cpu > 1)
+    await (
+      await page.context().newCDPSession(page)
+    ).send("Emulation.setCPUThrottlingRate", { rate: cpu });
+  const before = await set(
+    async ([codes, full]) => {
+      const g = await import("/gear.ts"),
+        r = window.qa.run,
+        k = r.stage.key,
+        s = window.qa.save;
+      window.qa.steer = () => ({ x: 0, y: 0 });
+      Object.assign(r, {
+        mini: true,
+        carriers: 9,
+        oilAt: Infinity,
+        hp: r.full,
+        startled: 9,
+      });
+      r.spikes = { wake: 1 };
+      const was = {
+        k,
+        tries: s.stages[k]?.tries ?? 0,
+        wins: s.stages[k]?.wins ?? 0,
+      };
+      if (full)
+        Storage.prototype.setItem = () => {
+          throw new DOMException("full", "QuotaExceededError");
+        };
+      if (r.stage.boss >= 0) {
+        r.t = 150;
+        r.final = true;
+        r.spawn(r.stage.boss);
+        Object.assign(r.mobs.at(-1), {
+          hp: 0,
+          x: r.p.x + 200,
+          y: r.p.y,
+          born: r.t - 9,
+        });
+      } else r.t = 179.99;
+      window.at = 0;
+      const id = setInterval(() => {
+        if (!window.at && r.won) {
+          window.at = performance.now();
+          for (const c of codes)
+            try {
+              new Function("r", "g", c)(r, g);
+            } catch {}
+        }
+        const m = document.querySelector("main");
+        if (
+          window.at &&
+          (["end", "party"].includes(m.className) || m.querySelector(".fork"))
+        ) {
+          window.took = performance.now() - window.at;
+          clearInterval(id);
+        }
+      }, 5);
+      return was;
+    },
+    [acts.map((a) => chaos[a]), full],
+  );
+  await page.waitForFunction(() => window.at, null, { timeout: 20000 });
+  let paused = false;
+  if (stop === "close") {
+    await page.reload();
+    await page.waitForSelector("footer button");
+    const s = await set(() => JSON.parse(localStorage.fogSave));
+    if (!full) {
+      assert.equal(s.stages[before.k].wins, before.wins + 1, tag);
+      assert.equal(s.stages[before.k].tries, before.tries + 1, tag);
+      assert.equal(s.live, null, tag);
+    }
+    await page.context().close();
+    return console.log("win", tag, "stored");
+  }
+  if (stop) {
+    await set((hide) => {
+      if (hide) {
+        Object.defineProperty(document, "hidden", {
+          value: true,
+          configurable: true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      } else document.querySelector("#pause").click();
+    }, stop === "hide");
+    if ((paused = !!(await page.locator("main.pause").count()))) {
+      await page.waitForTimeout(400);
+      // Half of them leave instead of going on. It is a win all the same.
+      if (dice(2)) await page.click(".pause .go .main");
+      else {
+        await page.locator(".pause .menu .tile").nth(3).click();
+        await page.click(".ask .go .main");
+      }
+    }
+  }
+  await page
+    .waitForFunction(() => window.took !== undefined, null, { timeout: 15000 })
+    .catch(async () => {
+      throw new Error(
+        tag +
+          " never came: " +
+          (await set(() => document.querySelector("main").className)),
+      );
+    });
+  const got = await set((k) => {
+    const s = window.qa.save;
+    return {
+      took: Math.round(window.took),
+      wins: s.stages[k].wins,
+      tries: s.stages[k].tries,
+      coins: s.coins,
+    };
+  }, before.k);
+  assert.equal(got.wins, before.wins + 1, tag);
+  assert.equal(got.tries, before.tries + 1, tag);
+  if (!paused)
+    assert.ok(got.took < (cpu > 6 ? 3200 : 2300), tag + " took " + got.took);
+  // One street and home: the bonus is paid once, and the end follows.
+  if (await page.locator(".fork").count()) {
+    await page.waitForTimeout(480);
+    await page.click(".walk");
+    await set(() => {
+      const r = window.qa.run;
+      Object.assign(r, {
+        mobs: [],
+        finds: [],
+        queued: 0,
+        xp: 0,
+        closing: undefined,
+        hp: r.full,
+        wave: 99,
+      });
+      r.t = r.streetEnd - 0.02;
+    });
+    for (let i = 0; i < 6 && !(await page.locator(".fork").count()); i++) {
+      await page.waitForTimeout(500);
+      await clearCards(page);
+    }
+    await page.waitForSelector(".fork", { timeout: 9000 });
+    const held = await set(() => window.qa.save.coins);
+    await page.waitForTimeout(480);
+    await page.click(".way.home");
+    await page.waitForSelector("main.bank");
+    const pot = await set(() => window.qa.save.coins);
+    assert.ok(pot > held, tag);
+    await page
+      .locator("main.bank .main")
+      .dblclick()
+      .catch(() => {});
+    await page.waitForSelector("main.end,main.party");
+    assert.ok((await set(() => window.qa.save.coins)) - pot < 80, tag);
+  }
+  console.log("win", tag, got.took + "ms");
+  await page.context().close();
+}
+// The icon sheet never arrives: signs stay empty, the game goes on.
+async function pictureless() {
+  const { page } = await open(390);
+  await page.route("**/icon-lab/icons.png*", (r) =>
+    r.request().resourceType() === "image" ? r.abort() : r.continue(),
+  );
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await freely(page);
+  await page.click(".go .main");
+  await page.evaluate(() => {
+    const r = window.qa.run;
+    r.spawn(0);
+    Object.assign(r.mobs.at(-1), {
+      hp: 9e3,
+      x: r.p.x + 60,
+      y: r.p.y,
+      mark: r.t + 99,
+    });
+  });
+  const t = await page.evaluate(() => window.qa.run.t);
+  await page.waitForFunction((t) => window.qa.run.t > t + 0.3, t, {
+    timeout: 9000,
+  });
+  await page.context().close();
+}
 async function fps(width) {
   const { page, errors, snap } = await open(width);
   // The heaviest case: three forged pieces with cards, on an endless floor that
@@ -1641,6 +1896,12 @@ try {
           () => lean(w, code),
           () => lean(w, code, true),
         );
+  if (has("win")) {
+    // SEEDS=20-39 plays others. The default is the same every time.
+    const [a, b] = (process.env.SEEDS || "1-18").split("-").map(Number);
+    jobs.push(pictureless);
+    for (let i = a; i <= b; i++) jobs.push(() => winning(i));
+  }
   if (has("back"))
     jobs.push(
       () => returning(390),
@@ -1650,7 +1911,7 @@ try {
   // Half the cores at most, so the machine stays usable.
   const results = [];
   await Promise.all(
-    Array.from({ length: 6 }, async () => {
+    Array.from({ length: Number(process.env.WIDE || 6) }, async () => {
       while (jobs.length) {
         const job = jobs.shift();
         results.push(await job().catch((e) => e));

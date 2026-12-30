@@ -1220,6 +1220,19 @@ export class Run {
     // The way there is empty: nothing stands on top of the walker at the start.
     this.mobs = this.mobs.filter((m) => dist(m, this.p) > 240);
     this.warning = this.steam = undefined;
+    this.puddles = [];
+    if (this.street === 1)
+      for (let i = 0; i < C.more.rain.puddles; i++) {
+        const a = Math.random() * Math.PI * 2,
+          d = 90 + Math.random() * C.more.rain.reach;
+        this.puddles.push({
+          ...bound({
+            x: this.p.x + Math.cos(a) * d,
+            y: this.p.y + Math.sin(a) * d,
+          }),
+          r: 46 + Math.random() * 30,
+        });
+      }
     for (let i = 0; i < this.alley!.giants; i++)
       this.pending.push({
         at: this.t + 8 + i * 12,
@@ -1233,6 +1246,24 @@ export class Run {
     const h = this.hp / this.full;
     return h < 0.4 ? 5 : ((h < 0.7 ? [3, 3, 4] : [1, 2, 2])[this.street] ?? 5);
   }
+  // Wide, flat puddles of the first street. Only enemies mind the water.
+  puddles: (Point & { r: number })[] = [];
+  wading(m: Point) {
+    return this.puddles.some(
+      (q) => ((m.x - q.x) / q.r) ** 2 + ((m.y - q.y) / (q.r * 0.55)) ** 2 < 1,
+    );
+  }
+  // The gust now, from -1 to 1. It swells and drops, and turns each time.
+  get wind() {
+    if (this.street !== 1) return 0;
+    const c = C.more.rain,
+      t = this.t - (this.streetEnd - C.more.seconds),
+      u = (t % c.every) - (c.every - c.blow);
+    return u < 0
+      ? 0
+      : Math.sin((u / c.blow) * Math.PI) *
+          (Math.floor(t / c.every) % 2 ? -1 : 1);
+  }
   // What makes the street being walked different from the others.
   get alley() {
     return C.more.kinds[this.street - 1];
@@ -1243,7 +1274,7 @@ export class Run {
   get done() {
     if (this.street) return this.t >= this.streetEnd;
     if (this.stage && this.stage.boss >= 0)
-      return this.won && this.t >= this.wonAt + 2.4;
+      return this.won && this.t >= this.wonAt + C.victory;
     return this.t >= C.duration;
   }
   cause: "" | "hit" | "fog" | "left" = "";
@@ -1712,6 +1743,12 @@ export class Run {
       walked = this.moving;
     this.p = bound({ x: this.p.x + x * v, y: this.p.y + y * v });
     this.moving = !!(x || y);
+    const gust = this.wind;
+    if (gust)
+      this.p = bound({
+        x: this.p.x + gust * C.more.rain.you * dt,
+        y: this.p.y,
+      });
     for (const s of this.skills)
       s.walked = Math.min(C.rune.walk, s.walked + dist(old, this.p));
     this.still = this.moving ? 0 : this.still + dt;
@@ -1911,6 +1948,8 @@ export class Run {
         m.born = this.t;
         return true;
       }
+      if (gust && !m.elite && !m.dash)
+        m.x += gust * C.more.rain.push * C.more.rain.light[m.id] * dt;
       if (this.has(m.still)) return true;
       // Bright light: everyone backs away and forgets their attacks.
       if (this.glowing && !boss(m.id)) {
@@ -1951,6 +1990,7 @@ export class Run {
           (!boss(m.id) ? Math.min(C.hasteMost, 1 + this.dusk * C.haste) : 1) *
           this.night("speed") *
           (this.alley?.pace ?? 1) *
+          (this.puddles.length && this.wading(m) ? C.more.rain.wade : 1) *
           (this.has(m.soot) ? C.soot.speed : 1) *
           (this.has(m.shut) ? 0.35 : 1) *
           (this.glowing ? C.glow.boss : 1) *

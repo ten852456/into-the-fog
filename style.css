@@ -372,17 +372,33 @@ main.title {
 }
 .title header {
   position: absolute;
-  top: 15%;
+  top: calc(64px + env(safe-area-inset-top));
   width: 100%;
-  padding: 0 24px;
+  padding: 0 16px;
 }
 h1 {
   color: var(--ivory);
-  font-size: clamp(44px, 12vw, 84px);
+  font-size: clamp(40px, 11.5vw, 76px);
+  white-space: nowrap;
   line-height: 1.15;
   text-shadow:
     0 4px #8b4728,
     0 7px #171628;
+}
+.logo {
+  image-rendering: pixelated;
+  display: block;
+  margin: 0 auto 8px;
+  animation: ember 3.2s ease-in-out infinite;
+}
+@keyframes ember {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 8px #ff7b3666);
+  }
+  50% {
+    filter: drop-shadow(0 0 20px #ff7b36cc);
+  }
 }
 .title header p,
 p {
@@ -1462,6 +1478,10 @@ main:not(.play):not(.level) ~ #gauge {
   background: var(--night);
 }
 @media (max-height: 700px) {
+  .logo {
+    width: 64px;
+    height: 64px;
+  }
   article,
   .sheet {
     gap: 10px;

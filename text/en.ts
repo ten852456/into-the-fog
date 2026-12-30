@@ -1,9 +1,10 @@
+import { NAME, NAME_HTML } from "../name.ts";
 // Every word a player reads, in English. th.ts has the same shape, so a missing
 // line is a type error. Numbers come in as arguments and stay in the code.
 const s = (n: number) => (n === 1 ? "" : "s");
 export const en = {
   code: "en",
-  title: "Into the Fog",
+  title: NAME,
   tagline: "Something in the fog is calling back what we forgot.",
   // The button always names the other language.
   other: "ไทย",
@@ -703,7 +704,7 @@ export const en = {
     walk: "Walk on",
     names: ["Rain", "Blind Street", "Last Light"],
     lines: [
-      "Rain falls. A bigger, slower crowd",
+      "A bigger crowd. Puddles slow it, and gusts blow everyone sideways",
       "The windows are out. Strangers come, and two giants",
       "Almost no light. Few come, but they are quick and hard",
     ],
@@ -747,7 +748,8 @@ export const en = {
   credits: {
     head: "Credits",
     body: [
-      "Into the Fog is an original game. Its people, story, enemies, art, sound and rules were all made for it. It is free, with no ads and nothing to buy.",
+      NAME_HTML +
+        " is an original game. Its people, story, enemies, art, sound and rules were all made for it. It is free, with no ads and nothing to buy.",
       "The trade cards and the large portraits were made with an image generator. Everything else you see and hear was made with code.",
       "The typeface is IBM Plex Sans Thai Looped, used under the SIL Open Font License.",
     ],
@@ -1012,9 +1014,10 @@ export const en = {
     firstHead: "Your first memory",
   },
   saves: {
+    failed: "Not saved",
     head: "Save",
     line: "Copy this to move your save.",
-    label: "Save text",
+    label: NAME + ": Save text",
     copy: "Copy",
     load: "Load",
     sure: "Replace save",

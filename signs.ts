@@ -3,6 +3,7 @@
 import list from "./icon-lab/icons.json";
 import url from "./icon-lab/icons.png?no-inline";
 import { ic } from "./lines.ts";
+import { put } from "./store.ts";
 type Cell = { x: number; y: number; size: number };
 const cells = list as unknown as Record<string, Cell>;
 const sheet = new Image();
@@ -119,7 +120,7 @@ export function gauge(
 ) {
   const c =
     cells[`tiny.${state}.${Math.max(0, Math.min(4, Math.ceil(share * 4)))}`];
-  if (!c || !sheet.complete) return;
+  if (!c || !sheet.naturalWidth) return;
   const w = c.size;
   g.drawImage(
     sheet,
@@ -143,7 +144,7 @@ export function dial(
   y: number,
 ) {
   const c = cells[`state.${state}@16`];
-  if (!c || !sheet.complete) return;
+  if (!c || !sheet.naturalWidth) return;
   const a = Math.round(x),
     b = Math.round(y);
   g.beginPath();
@@ -178,7 +179,7 @@ export function fresh(key: string, most = 3) {
   live[key] = { at: now, on };
   if (on) {
     seen[key] = (seen[key] ?? 0) + 1;
-    localStorage.fogSeen = JSON.stringify(seen);
+    put("fogSeen", JSON.stringify(seen));
   }
   return on;
 }

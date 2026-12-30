@@ -1,4 +1,6 @@
-# Into the Fog · ฝ่าหมอก
+# Cinder & Cog
+
+The name lives in `name.ts`. `tools/logo.py` draws the title emblem and the browser icon.
 
 A survival action game set in a gaslight town, built with Phaser, TypeScript and Vite. English is the default. Thai is one tap away on the title and in settings.
 

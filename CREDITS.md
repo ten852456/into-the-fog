@@ -12,7 +12,11 @@
 
 ### State, danger and number icons
 
-Original pixel drawings for Into the Fog by ten852456 with Codex: `icon-lab/icons.png`, with its lookup in `icon-lab/icons.json`. Colours come from the project palette in `public/items.png` and `public/icons.png`. The plain keys are 32 px drawings, `@16` keys are separate compact drawings, and the `tiny.<state>.<0-4>` gauges are 12 px. Skill and rune icons keep their original sheet.
+Original pixel drawings for this game by ten852456 with Codex: `icon-lab/icons.png`, with its lookup in `icon-lab/icons.json`. Colours come from the project palette in `public/items.png` and `public/icons.png`. The plain keys are 32 px drawings, `@16` keys are separate compact drawings, and the `tiny.<state>.<0-4>` gauges are 12 px. Skill and rune icons keep their original sheet.
+
+### Title emblem and browser icon
+
+`public/logo.png` and `public/favicon.png`, a glowing cinder held in a brass cog, are original and drawn by code in `tools/logo.py` with the game's own palette.
 
 ### Trade menu portraits
 

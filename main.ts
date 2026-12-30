@@ -47,6 +47,8 @@ import {
   type Skill,
 } from "./rules.ts";
 import * as saves from "./save.ts";
+import { put as store, refused } from "./store.ts";
+import { NAME_HTML } from "./name.ts";
 import { T, nameOf as wordFor, speak } from "./words.ts";
 import { C } from "./config.ts";
 import { bodies, field, scene, title, warm } from "./art.ts";
@@ -73,6 +75,7 @@ const inRun =
   "play choose level info pause words map settings versus ask bank".split(" ");
 function show(m: string, html = "", actions: (() => void)[] = []) {
   gauge.hidden = m !== "play";
+  hud.inert = false;
   mode = m;
   if (!inRun.includes(m)) feel.sound.update("menu");
   drag = undefined;
@@ -107,8 +110,10 @@ function offer() {
   };
   screens[r.decision]?.();
 }
+// After a win nothing is offered until its screen has been answered.
+const settled = () => !!paid?.win && !r.street;
 function play() {
-  if (r.decision) {
+  if (r.decision && !settled()) {
     offer();
     return;
   }
@@ -165,10 +170,13 @@ type Paid = {
   // Whole bonus after 0 to 3 streets, and what became of it.
   pots: { coins: number; scrap: number }[];
 };
-let paid: Paid | undefined;
+let paid: Paid | undefined,
+  // Real time of the win, for the scene that follows a beaten boss.
+  wonAt = 0;
 function payStage(win: boolean) {
   const here = r.stage!;
-  r.lootStep(0, true);
+  // What still lies in the street after a win is picked up when the scene ends.
+  if (!win) r.lootStep(0, true);
   bank();
   const sum = {
       t: Math.min(r.t, C.duration),
@@ -181,6 +189,7 @@ function payStage(win: boolean) {
     got = saves.settle(save, here, r.path, sum),
     tasks = win ? saves.fulfil(save, here, (t) => r.fulfilled(t)) : [];
   paid = { win, got, tasks, purse: r.purse, pots };
+  wonAt = performance.now();
   if (got.first) {
     paid.gift = gear.make(here.lv, here.luck, here.boss >= 0 ? 2 : 1);
     saves.stow(save, paid.gift);
@@ -195,6 +204,10 @@ const spell = (p: { coins: number; scrap: number }) =>
 function cross(again = false) {
   if (!r.stage) return end();
   if (!paid) payStage(true);
+  if (!again) {
+    r.lootStep(0, true);
+    bank();
+  }
   if (!r.canGoOn) return goHome();
   const w = T.more,
     n = r.street,
@@ -296,7 +309,7 @@ function start(path: number, skill: number) {
   paintTown(going ? going.look : -1);
   tutorial = replay || !localStorage.guided;
   replay = false;
-  localStorage.guided = "1";
+  store("guided", "1");
   step = 0;
   stamp = 0;
   mapAt = -1;
@@ -333,7 +346,7 @@ function home() {
     first = !save.picked && !save.veteran;
   show(
     "title",
-    `<header><h1>${T.title}</h1><p>${T.tagline}</p></header>
+    `<header><img class="logo" src="${asset("logo.png")}" width="128" height="128" alt=""><h1>${NAME_HTML}</h1><p>${T.tagline}</p></header>
 <footer><div class="chips">${rescued && fresh ? chip(ic("check", 24, "good"), rescued.coins ? "+" + rescued.coins : "", T.home.rescued(rescued.coins)) : ""}${save.best ? chip(ic("crown"), save.best, T.home.best(save.best)) : ""}${save.coins ? chip(thing("coin"), save.coins, T.coins("")) : ""}</div>
 <button class="main">${saves.reached(save) || save.veteran ? T.home.go : T.home.start}</button><div class="menu">${bagged ? tile(ic("bag", 32), T.home.gear, 'data-to="gear"') : ""}${memo ? tile(thing("memory"), T.home.memories, 'data-to="memories"') : ""}${tile(ic("star", 32), T.home.free, 'data-to="free"')}</div></footer>
 <div class="top">${tap(ic("help"), T.home.teach, 'id="replay"')}${tap(sign("action.settings"), T.home.settings, 'id="options"')}<button id="lang">${T.other}</button></div>`,
@@ -884,6 +897,8 @@ function leave() {
     [
       pauseBack,
       () => {
+        // Leaving the scene after a win is still a win.
+        if (paid && !r.street) return cross();
         r.cause = "left";
         r.attack = "";
         end();
@@ -1222,7 +1237,7 @@ function end() {
       `<article>${bar(win ? (here ? T.end.clear : T.end.dawn) : T.end.lost, false)}
 <div class="face">${win && !fell ? "" : ending}${face(r.path, win && !fell ? "calm" : "hurt")}${win && !fell ? ending : ""}${sr(why)}</div>
 ${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%</strong><span class="fill" style="--n:${ratio / 100}"></span></div>` : ""}
-<div class="chips">${chip(sign("number.time"), time(r.t))}${chip(ic("crowd"), r.kills, T.end.kills(r.kills))}${fresh ? chip(ic("crown"), T.end.record) : ""}</div>
+<div class="chips">${chip(sign("number.time"), time(r.t))}${chip(ic("crowd"), r.kills, T.end.kills(r.kills))}${fresh ? chip(ic("crown"), T.end.record) : ""}${refused ? chip(ic("warn", 24, "bad"), T.saves.failed) : ""}</div>
 <div class="loots kept">${kept}</div>
 <div class="go">${buttons}</div></article>`,
       [
@@ -1524,7 +1539,7 @@ function status() {
     nav.querySelectorAll("button").forEach(
       (b, i) =>
         (b.onclick = () => {
-          localStorage.tapped = "1";
+          store("tapped", "1");
           skillKey = "";
           skillView(r.skills[i]);
         }),
@@ -1589,7 +1604,9 @@ const away = () => {
 };
 document.addEventListener("visibilitychange", () => document.hidden && away());
 addEventListener("pagehide", () => {
-  if (r.stage && inRun.includes(mode)) bank();
+  if (!r.stage || !inRun.includes(mode)) return;
+  if (paid) r.lootStep(0, true);
+  bank();
 });
 onblur = () => {
   keys.clear();
@@ -1652,7 +1669,13 @@ function tick(dt: number) {
     r.fallAt = r.t;
     mode = "fall";
     setTimeout(end, prefs.quiet ? 0 : 480);
-  } else if (r.done) cross();
+    return;
+  }
+  // Paid at the winning blow, so nothing that follows can take it away.
+  if (r.stage && r.won && !paid) payStage(true);
+  if (r.done) cross();
+  // No card opens between the win and its screen. Any left wait for a street.
+  else if (settled()) return;
   else if (r.queued) {
     mode = "level";
     drag = undefined;
@@ -1665,12 +1688,35 @@ function tick(dt: number) {
         hud.inert = false;
         updateGauge();
         offer();
+        // Nothing to offer after all: walk on instead of waiting for ever.
+        if (mode === "level") play();
       },
       prefs.quiet || matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
         : 390,
     );
   } else offer();
+}
+// However slow the frames come, a won stage shows its screen in time. Runs apart
+// from the drawing, and only while the game itself is on screen.
+setInterval(() => {
+  if (
+    r.stage &&
+    settled() &&
+    ["play", "level"].includes(mode) &&
+    performance.now() - wonAt >= C.victory * 1000
+  )
+    cross();
+}, 100);
+// One bad frame is logged and skipped. It must not end the loop.
+let grumbled = "";
+function safely(what: () => void) {
+  try {
+    what();
+  } catch (e) {
+    if (grumbled !== String(e)) console.error(e);
+    grumbled = String(e);
+  }
 }
 feel.tune();
 dub();
@@ -1693,9 +1739,9 @@ class Night extends Phaser.Scene {
       if (mode === "title") title(g, w, h, time / 1000);
       else if (mode === "play") {
         for (let i = 0; i < speed && mode === "play"; i++)
-          tick(Math.min(ms / 1000, 0.05));
-        if (mode === "play") status();
-        field(g, w, h, r);
+          safely(() => tick(Math.min(ms / 1000, 0.05)));
+        if (mode === "play") safely(status);
+        safely(() => field(g, w, h, r));
         if (drag) {
           g.strokeStyle = "#ffce78";
           g.lineWidth = 3;

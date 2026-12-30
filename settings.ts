@@ -1,3 +1,4 @@
+import { put } from "./store.ts";
 import { T } from "./words.ts";
 // Settings from older versions are kept. Unreadable ones fall back to defaults.
 function stored() {
@@ -27,7 +28,7 @@ export const prefs = {
   v: 2,
 } as Record<string, number | boolean>;
 export function apply() {
-  localStorage.fogSettings = JSON.stringify(prefs);
+  put("fogSettings", JSON.stringify(prefs));
   for (const k of ["large", "contrast", "quiet"])
     document.body.classList.toggle(k, !!prefs[k]);
 }

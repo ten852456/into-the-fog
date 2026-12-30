@@ -384,6 +384,9 @@ export const C = {
   // Things that fall out of a broken suitcase.
   inside: { count: 2, types: [0, 1] },
   // The driverless tram charges along a marked lane.
+  // Seconds from beating a boss to the next screen. The clock on the wall counts
+  // too, so a slow machine does not stretch it.
+  victory: 1.8,
   // One More Street: after a clear, up to three risky stretches. `pots` is the
   // whole bonus after each, as a share of what a repeat clear pays. Rain brings
   // a bigger, slower crowd. The blind street brings strangers and two giants. On
@@ -393,8 +396,28 @@ export const C = {
     most: 3,
     seconds: 45,
     pots: [0.55, 1.3, 2.6],
+    // Rain: enemies wade through puddles, and gusts shove the whole street
+    // sideways, first one way, then the other. `light` is how far each enemy
+    // flies: umbrellas most, irons and suitcases least.
+    rain: {
+      puddles: 22,
+      reach: 620,
+      wade: 0.45,
+      every: 7,
+      blow: 1.8,
+      push: 105,
+      you: 28,
+      light: [1, 1, 0.8, 0, 0, 2.1, 0.35, 0.45, 0],
+    },
     kinds: [
-      { crowd: 1.3, pace: 0.93, tough: 0.1, giants: 1, guests: 0, dark: 0.34 },
+      {
+        crowd: 1.3,
+        pace: 1,
+        tough: 0.1,
+        giants: 1,
+        guests: 0,
+        dark: 0.34,
+      },
       { crowd: 1, pace: 1, tough: 0.3, giants: 2, guests: 0.4, dark: 0.54 },
       {
         crowd: 0.85,

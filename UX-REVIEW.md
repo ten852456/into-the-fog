@@ -888,3 +888,28 @@ How often the best stop is after 0, 1, 2 or 3 streets, for someone who looks at 
 ### Difficulty
 
 2-1 against 1-4: a weak player wins 78% of tries against 90%. For average and strong players both stages are close to 100%, so they will hardly feel the step. Nobody needed more than 4 tries on any stage in 180 saves. 3-4 and 3-5 were eased a little after one save needed 5 and one needed 6.
+
+## Cinder & Cog: from the win to the next screen
+
+The game has a new name, kept in `name.ts`. Save keys and the save text format are unchanged.
+
+Each path was staged on the published build and again after the fix. Time is real time from the winning moment.
+
+| What happens | Before | After |
+|---|---|---|
+| Time runs out on a normal stage | at once | at once |
+| Boss beaten | 2.5 s | 1.9 s |
+| Boss beaten, processor slowed 20 times | 12.9 s | 2.0 s |
+| Level gained during the boss scene | a card opened first | 1.9 s, the card waits for the next street |
+| Storage full or refused | frozen for good | at once, with a "Not saved" sign |
+| Icon picture never loads | frozen for good | at once |
+| Tab closed during the boss scene | the win was lost | the win is stored |
+| A level card that is gone when it should open | waits for ever | at once |
+
+The last one has the same signs as the test that once waited 9 seconds, and only the test could cause it: it emptied the list of waiting cards during the 0.4 s before a card opens. The first failure left no picture, so this is the best explanation and not a proof. The four others are faults a player could meet.
+
+What changed: the stage is paid at the winning blow, once; no card opens between the win and its screen; a clock outside the drawing loop opens the screen if frames are slow; a fault in one frame is logged and skipped; storage errors no longer stop the game. `node check.mjs win` plays 18 fixed seeds with random speed, disturbances, pauses, closed tabs and full storage. `SEEDS=31-74` plays others.
+
+Rain now has weather that matters. Enemies wade slowly through real puddles, and every seven seconds a gust shoves the whole street sideways: umbrellas far, irons barely, bosses and giants not at all. An average player earns 39.2 coins a minute with one street against 36.9 going home.
+
+Correction to the round before: "nobody needed more than 4 tries" held for 60 saves of each player. With 90, a weak player needs 5 to 7 tries at some stage now and then, in the version before this round as well.

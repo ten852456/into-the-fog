@@ -1,3 +1,4 @@
+import { put } from "./store.ts";
 import { C } from "./config.ts";
 import { T, languages, speak, type Language } from "./words.ts";
 import * as gear from "./gear.ts";
@@ -214,9 +215,9 @@ export function load() {
     try {
       const v = JSON.parse(raw)?.v;
       // The last save of another version stays untouched beside the new one.
-      if (v !== version) localStorage.setItem(key + "V" + (v ?? 0), raw);
+      if (v !== version) put(key + "V" + (v ?? 0), raw);
     } catch {
-      localStorage.setItem(key + "Broken", raw);
+      put(key + "Broken", raw);
     }
   return read(raw, localStorage.getItem("best"));
 }
@@ -225,7 +226,7 @@ export function talk(s: Save, lang: Language) {
   speak(lang);
   keep(s);
 }
-export const keep = (s: Save) => localStorage.setItem(key, JSON.stringify(s));
+export const keep = (s: Save) => put(key, JSON.stringify(s));
 export const firstStart = (path: number) => 3 + path * 3;
 export const starts = (path: number) =>
   [0, 1, 2].map((i) => firstStart(path) + i);

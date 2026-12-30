@@ -1290,19 +1290,30 @@ function dusk(r: Run, w: number, h: number, cx: number, cy: number) {
     ((((rand(i + 50) * tall * 7 - cy) % tall) + tall) % tall) - 60,
   ];
   if (!n)
-    for (let i = 1; i < 14; i++) {
-      // Puddles, with a ring where a drop has just landed.
-      const [a, b] = spot(i, w + 120, h + 120),
-        u = prefs.quiet ? 0.4 : (r.t * 1.3 + rand(i)) % 1;
-      g.fillStyle = "#6fa3c038";
-      g.beginPath();
-      g.ellipse(a, b, 26 + rand(i) * 16, 9, 0, 0, 7);
-      g.fill();
-      g.strokeStyle = `rgba(190,225,240,${0.4 * (1 - u)})`;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.ellipse(a, b, 4 + u * 16, 2 + u * 5, 0, 0, 7);
-      g.stroke();
+    for (const [i, q] of r.puddles.entries()) {
+      // Real water: enemies wade in it. Rings show where drops land.
+      const a = Math.round(q.x - cx + x),
+        b = Math.round(q.y - cy + y);
+      if (a < -90 || a > w + 90 || b < -60 || b > h + 60) continue;
+      const pool = (k: number, ink: string) => {
+        g.fillStyle = ink;
+        g.beginPath();
+        g.ellipse(a, b, q.r * k, q.r * 0.55 * k, 0, 0, 7);
+        g.fill();
+      };
+      pool(1, "#0b1c30d0");
+      pool(0.93, "#3f7794a8");
+      pool(0.62, "#6fb0cc70");
+      for (let j = 0; j < 3; j++) {
+        const u = prefs.quiet ? 0.4 : (r.t * 1.4 + rand(i * 3 + j)) % 1,
+          px = a + (rand(i + j * 7) - 0.5) * q.r,
+          py = b + (rand(i + j * 5 + 3) - 0.5) * q.r * 0.5;
+        g.strokeStyle = `rgba(214,240,250,${0.55 * (1 - u)})`;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(px, py, 3 + u * 15, 1.5 + u * 6, 0, 0, 7);
+        g.stroke();
+      }
     }
   else
     for (let i = 1; i < (n > 1 ? 16 : 11); i++) {
@@ -1318,25 +1329,47 @@ function dusk(r: Run, w: number, h: number, cx: number, cy: number) {
 }
 // Rain, drifting ash, then the last sparks of the lantern.
 function weather(r: Run, w: number, h: number) {
-  if (!r.alley || prefs.quiet) return;
+  if (!r.alley) return;
   const n = r.street - 1,
     t = r.t;
-  g.lineWidth = 1;
-  for (let i = 1; i < [46, 30, 20][n]; i++) {
-    const u = (rand(i) + t * [1.5, 0.12, 0.16][n]) % 1;
-    if (!n) {
-      const x = ((rand(i + 9) * 1.2 - u * 0.12) * w) | 0,
-        y = (u * (h + 60) - 40) | 0;
-      g.strokeStyle = "#a9d2e660";
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x - 4, y + 20);
-      g.stroke();
-    } else {
-      const x = (rand(i + 9) + Math.sin(t * 0.5 + i) * 0.03) * w,
-        y = (n > 1 ? 1 - u : u) * h;
-      box(x, y, 2, n > 1 ? 2 : 3, n > 1 ? "#ffce7899" : "#c9bfd088");
+  if (!n) {
+    // The rain leans with the gust, and white streaks run along the street.
+    const lean = r.wind * 34,
+      many = prefs.quiet ? 26 : 90;
+    g.strokeStyle = "#b9dcec70";
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let i = 1; i < many; i++) {
+      const u = prefs.quiet ? rand(i) : (rand(i) + t * (1.5 + rand(i + 3))) % 1,
+        long = 16 + rand(i + 5) * 16,
+        a = (rand(i + 9) * 1.4 - 0.2) * w + (u - 0.5) * lean * 8,
+        b = u * (h + 60) - 40;
+      g.moveTo(a, b);
+      g.lineTo(a + (lean * long) / 26, b + long);
     }
+    g.stroke();
+    if (r.wind) {
+      const k = Math.abs(r.wind),
+        way = Math.sign(r.wind);
+      g.fillStyle = `rgba(230,245,250,${0.34 * k})`;
+      for (let i = 1; i < 16; i++) {
+        const u = prefs.quiet ? rand(i) : (rand(i) + t * (0.9 + rand(i))) % 1;
+        g.fillRect(
+          (way > 0 ? u : 1 - u) * (w + 200) - 100,
+          Math.round(rand(i + 20) * h),
+          50 + rand(i + 2) * 90,
+          2,
+        );
+      }
+    }
+    return;
+  }
+  if (prefs.quiet) return;
+  for (let i = 1; i < [0, 30, 20][n]; i++) {
+    const u = (rand(i) + t * [0, 0.12, 0.16][n]) % 1,
+      x = (rand(i + 9) + Math.sin(t * 0.5 + i) * 0.03) * w,
+      y = (n > 1 ? 1 - u : u) * h;
+    box(x, y, 2, n > 1 ? 2 : 3, n > 1 ? "#ffce7899" : "#c9bfd088");
   }
 }
 // The two answers of One More Street, and the way home, as small stages. Drawn

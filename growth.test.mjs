@@ -1011,10 +1011,10 @@ test("both languages have every line, and each says something", () => {
     assert.ok(!/undefined|NaN|\[object/.test(en + th), at);
     if (!/^text\.(other|languages)/.test(at))
       assert.ok(!/[\u0e00-\u0e7f]/.test(en), at);
-    // Thai lines keep no English beyond these names.
+    // Thai lines keep no English beyond these names and the title.
     if (!/^text\.(code|other|languages|credits)/.test(at))
       assert.ok(
-        !/[A-Za-z]{2,}/.test(th.replace(/<br>|Tool/g, "")),
+        !/[A-Za-z]{2,}/.test(th.replace(/<br>|Tool|Cinder &(amp;)? Cog/g, "")),
         at + " " + th,
       );
   }
@@ -1133,6 +1133,42 @@ test("One More Street can be walked three times and only ever risks its bonus", 
     first.first && Math.abs(after.coins - pots[1].coins) <= 1,
     "a first clear is not doubled twice",
   );
+});
+test("Rain slows whoever wades and blows light things sideways", () => {
+  const r = deep(8);
+  Object.assign(r, { won: true, nextSteam: 9999 });
+  assert.equal(r.wind, 0);
+  r.goOn();
+  r.pending = [];
+  assert.equal(r.puddles.length, C.more.rain.puddles);
+  r.p = { x: 0, y: 0 };
+  r.puddles = [{ x: 200, y: 0, r: 80 }];
+  r.mobs = [
+    { ...mob(0, 200), y: 0, born: 0 },
+    { ...mob(0, -200), y: 0, born: 0 },
+  ];
+  wait(r, 0.5);
+  const [wet, dry] = r.mobs.map((m) => 200 - Math.abs(m.x));
+  assert.ok(wet > 0 && wet < dry * 0.6, wet + " " + dry);
+  // Both ways in turn, umbrellas furthest, bosses not at all.
+  const seen = [];
+  for (const at of [6.2, 13.2]) {
+    r.t = r.streetEnd - C.more.seconds + at;
+    r.puddles = [];
+    r.p = { x: 0, y: 0 };
+    r.mobs = [0, 5, 3].map((id, i) => ({
+      ...mob(id, 0),
+      y: 300 + i * 90,
+      still: 1e9,
+      born: 0,
+    }));
+    wait(r, 0.3);
+    const [cup, brolly, big] = r.mobs.map((m) => m.x);
+    assert.ok(Math.abs(brolly) > Math.abs(cup) * 1.5 && Math.abs(big) < 6);
+    seen.push(Math.sign(cup));
+    assert.equal(Math.sign(r.p.x), Math.sign(cup));
+  }
+  assert.deepEqual(seen.sort(), [-1, 1]);
 });
 test("Full Lamp comes at most once, turns the crowd and slows bosses", () =>
   seeded(43, () => {
