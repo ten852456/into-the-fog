@@ -27,7 +27,15 @@ test("trade effects slow pursuit, reflect shots and redirect returning mail", ()
   assert.equal(mail.hits.at(-1).from.x, 300);
 });
 import assert from "node:assert/strict";
-import { Run, skill, profile, socket, compatible, dist } from "./rules.ts";
+import {
+  Run,
+  skill,
+  profile,
+  socket,
+  compatible,
+  dist,
+  worth,
+} from "./rules.ts";
 import { C } from "./config.ts";
 test("cap follows owner setting and only a defeated clock unlocks the last slot", () => {
   for (const cap of [5, 6]) {
@@ -375,4 +383,61 @@ test("the brush gathers enemies in front of the walker and never drags a boss", 
   r.cast(s);
   assert.ok(r.mobs[0].x < 200 && r.mobs[0].x >= C.pullStop - 1);
   assert.equal(r.mobs[1].y, 200);
+});
+test("sparks merge under a cap and every point of EXP is kept", () => {
+  const r = quiet();
+  let expected = 0;
+  let n = 7;
+  const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 400; i++) {
+    const id = i % 97 === 0 ? 3 : i % 3;
+    expected += C.xp.values[id];
+    r.drop({ id, x: rnd() * 1800 - 900, y: rnd() * 1800 - 900 });
+    assert.ok(r.sparks.length <= C.xp.most);
+    assert.equal(
+      r.sparks.reduce((s, v) => s + worth(v), 0),
+      expected,
+    );
+  }
+  // Sparks already flying to the walker are left alone.
+  r.sparks = [{ id: 0, x: 0, y: 0, pulling: true }];
+  r.drop({ id: 0, x: 5, y: 0 });
+  assert.equal(r.sparks.length, 2);
+  // Collecting everything pays the whole amount through real steps.
+  const s = quiet();
+  for (let i = 0; i < 60; i++) s.mobs.push(mob(i % 3, (i % 10) * 9, i, 0));
+  const total = s.mobs.reduce((v, m) => v + C.xp.values[m.id], 0);
+  wait(s, 2);
+  assert.ok(s.collected > 0);
+  // One may land out of reach. It still holds its EXP.
+  let spent = s.xp + s.sparks.reduce((v, k) => v + worth(k), 0);
+  for (let l = 0; l < s.level - 1; l++) spent += C.xp.curve[l];
+  assert.equal(spent, total);
+});
+test("the late reflection hits several enemies in a wide arc, harder by level and after a block", () => {
+  const swing = (level, block) => {
+    const r = quiet(1);
+    r.level = level;
+    if (!block) r.readyAt = 999;
+    r.mobs = [
+      mob(0, block ? 15 : 90),
+      mob(0, 120, 70),
+      mob(0, 120, -70),
+      mob(0, -120),
+    ];
+    r.mobs.forEach((m) => (m.hp = 9000));
+    const { mobs } = r;
+    r.step(0.02, 0, 0);
+    assert.equal(r.echo.strong, block);
+    wait(r, C.mirror.lag - 0.1);
+    assert.equal(r.relicDamage, 0);
+    wait(r, 0.12);
+    assert.equal(mobs.filter((m) => m.hp < 9000).length, 3);
+    assert.equal(mobs[3].hp, 9000);
+    assert.equal(r.callout.value, Math.round(r.relicDamage));
+    return r.relicDamage;
+  };
+  const plain = swing(1, false);
+  assert.ok(swing(10, false) > plain * 1.3);
+  assert.ok(swing(1, true) > plain * 2);
 });

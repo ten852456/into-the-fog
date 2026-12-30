@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round5/";
+const shots = "round6/";
 mkdirSync(shots, { recursive: true });
 const server = await createServer({
   server: {
@@ -232,6 +232,10 @@ async function ui(width) {
           pending: [],
           pools: [],
           echo: undefined,
+          swingAt: 9999,
+          level: 1,
+          readyAt: 0,
+          callout: undefined,
           marked: undefined,
           bursts: [],
           mini: true,
@@ -272,6 +276,12 @@ async function ui(width) {
     1,
     "place(0,28,0);place(1,120,70)",
     "qa.run.echo && qa.run.echo.at-qa.run.t<.45",
+  );
+  await stage(
+    "reflection",
+    1,
+    "r.level=8;r.readyAt=999;r.swingAt=0;r.echo=undefined;r.callout=undefined;place(0,95,20);place(2,130,-70);place(1,120,95);place(0,170,30)",
+    "qa.run.callout && qa.run.t-qa.run.callout.at>.12",
   );
   await stage(
     "stamp",

@@ -67,6 +67,10 @@ function play(steer, seed, a, b) {
     cards: cards.length,
     hurt,
     relic: r.relicDamage / (skills + r.relicDamage),
+    shares: r.skills.map((v) => [
+      C.skills[v.id][0],
+      v.damage / (skills + r.relicDamage),
+    ]),
   };
 }
 const mean = (a) => +(a.reduce((s, v) => s + v, 0) / a.length).toFixed(2);
@@ -129,8 +133,23 @@ function report(style, rows) {
         `${wins(v)}/${v.length} relic ${Math.round(100 * mean(v.map((r) => r.relic)))}%`,
       ]),
     ),
+    top: top(rows),
     hurt: Object.fromEntries(
       Object.entries(hurt).map(([k, v]) => [k, Math.round(v)]),
     ),
   });
+}
+// Highest average damage share of any one skill in each trade order.
+function top(rows) {
+  const out = {};
+  for (const order of new Set(rows.map((r) => r.order))) {
+    const list = rows.filter((r) => r.order === order),
+      sums = {};
+    for (const r of list)
+      for (const [name, v] of r.shares)
+        sums[name] = (sums[name] || 0) + v / list.length;
+    const [name, v] = Object.entries(sums).sort((a, b) => b[1] - a[1])[0];
+    out[order] = name + " " + Math.round(v * 100) + "%";
+  }
+  return out;
 }

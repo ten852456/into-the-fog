@@ -44,7 +44,11 @@ export const C = {
   // XP per cup, scissors, pot, clock and cabinet. Last curve step repeats with growth.
   xp: {
     values: [2, 3, 5, 45, 75],
-    sizes: [6, 8, 10, 16, 20],
+    // Half-width of a spark: base + root * sqrt(its EXP), up to most.
+    size: { base: 2.5, root: 0.95, most: 12 },
+    // A drop joins a waiting spark this close. Past the cap, the closest two join.
+    merge: 60,
+    most: 26,
     curve: [18, 52, 72, 90, 110, 128, 154, 185, 205, 245, 285, 315, 355],
     growth: 20,
     pull: 136,
@@ -81,7 +85,7 @@ export const C = {
   // From `late` on, every second adds health, harder hits and faster walking.
   late: 185,
   tough: 0.06,
-  bite: 0.035,
+  bite: 0.042,
   bossBite: 0.006,
   haste: 0.022,
   // Fastest walking multiplier.
@@ -106,7 +110,7 @@ export const C = {
     "เงาสะท้อนยิงจดหมายซ้ำหนึ่งครั้ง",
   ],
   // Strength of the repeated letter from the mirror and letter pairing.
-  bonusEcho: 1,
+  bonusEcho: 1.15,
   sootRadius: 103,
   paths: ["คนกวาดปล่องไฟ", "ช่างกระจก", "คนส่งจดหมาย"],
   stats: ["พลัง", "ความเร็ว", "ความอึด"],
@@ -119,8 +123,8 @@ export const C = {
     },
     {
       name: "กระจกผิดเวลา",
-      line: "กันการโจมตี 1 ครั้งเป็นระยะ แล้วเงาที่มาช้าจะโจมตีกลับ",
-      first: "กระจกกันให้ 1 ครั้ง · รอเงาที่มาช้าโจมตีกลับ",
+      line: "เงาที่มาช้าฟาดวงกว้างเอง กันได้ 1 ครั้ง แล้วฟาดกลับแรงขึ้น",
+      first: "เงาที่มาช้าฟาดเอง · ถ้ากระจกกันให้ เงาจะแรงขึ้น",
     },
     {
       name: "ตราไร้ชื่อ",
@@ -136,7 +140,20 @@ export const C = {
     damage: 60,
     slow: 3,
   },
-  mirror: { every: 12, lag: 0.9, radius: 120, damage: 95 },
+  // The reflection swings a wide arc `lag` seconds late. A blocked hit makes it
+  // `block` times stronger. `level` is extra damage per walker level.
+  mirror: {
+    every: 12,
+    lag: 0.9,
+    swing: 3.6,
+    near: 230,
+    radius: 235,
+    arc: 1.1,
+    damage: 23,
+    level: 0.05,
+    block: 2.5,
+    show: 1.1,
+  },
   stamp: {
     near: 300,
     every: 1.15,
@@ -201,7 +218,7 @@ export const C = {
       "เศษแก้วพราว",
       "เวท · สาดเศษแก้วเป็นวง",
       "ดูดเข้ากลางวง",
-      36,
+      42,
       1.18,
       260,
       99,

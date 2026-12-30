@@ -1,6 +1,6 @@
 import { prefs } from "./settings.ts";
 import { C } from "./config.ts";
-import { Run, type Face, type Point } from "./rules.ts";
+import { Run, worth, type Face, type Point } from "./rules.ts";
 import { sprite, sheets, recolour } from "./atlas.ts";
 import { build, town, vents } from "./town.ts";
 type Pen = CanvasRenderingContext2D;
@@ -85,6 +85,13 @@ function carried(r: Run): [string, string, number] {
   return ["plain", "#ffce78aa", 11];
 }
 const hand = { south: -17, north: 17, east: 19, west: -19 };
+function wedge(q: Point, radius: number, angle: number, c: string) {
+  g.fillStyle = c;
+  g.beginPath();
+  g.moveTo(q.x, q.y);
+  g.arc(q.x, q.y, radius, angle - C.mirror.arc, angle + C.mirror.arc);
+  g.fill();
+}
 function hero(r: Run) {
   const t = r.t,
     { x, y } = r.p,
@@ -323,8 +330,30 @@ function dangers(r: Run) {
   const q = r.steam ?? r.warning;
   if (q && q.at > t) threat(q, C.blast, q.at - t, C.warning);
 }
-function label(text: string, x: number, y: number, c = "#fff0bf") {
-  g.font = "bold 16px Tahoma";
+// Quiet copper chips on the ground. Only large ones carry a bright core.
+function sparks(r: Run, seen: (p: Point, pad?: number) => boolean) {
+  const { base, root, most } = C.xp.size;
+  for (const p of r.sparks) {
+    if (!seen(p, 24)) continue;
+    const s = Math.min(most, base + root * Math.sqrt(worth(p))),
+      big = s > 7;
+    g.save();
+    g.translate(
+      Math.round(p.x),
+      Math.round(p.y + (big && !prefs.quiet ? Math.sin(r.t * 3 + p.x) : 0)),
+    );
+    g.rotate(Math.PI / 4);
+    g.fillStyle = "#0b111c";
+    g.fillRect(-s - 1.5, -s - 1.5, s * 2 + 3, s * 2 + 3);
+    g.fillStyle = big ? "#c47942" : "#995133";
+    g.fillRect(-s, -s, s * 2, s * 2);
+    g.fillStyle = big ? "#ffce78" : "#eca557";
+    g.fillRect(-s * 0.55, -s * 0.55, s * 1.1, s * 1.1);
+    g.restore();
+  }
+}
+function label(text: string, x: number, y: number, c = "#fff0bf", size = 16) {
+  g.font = `bold ${size}px Tahoma`;
   g.textAlign = "center";
   g.lineWidth = 5;
   g.strokeStyle = "#0b111c";
@@ -344,6 +373,9 @@ function relic(r: Run) {
   if (r.echo) {
     const e = r.echo,
       u = 1 - (e.at - t) / C.mirror.lag;
+    // The slice it will cut, following the foe until the swing lands.
+    const aim = Math.atan2(e.foe.y - e.y, e.foe.x - e.x);
+    wedge(e, C.mirror.radius, aim, e.strong ? "#88b6ab33" : "#88b6ab1c");
     ring(e.x, e.y, 34, "#254552", 7);
     ring(e.x, e.y, 34, "#c2dfc3", 4, u);
     g.setLineDash([7, 7]);
@@ -356,7 +388,7 @@ function relic(r: Run) {
     g.setLineDash([]);
     ghost(e.x, e.y, e.face, 0.85, t);
     label(
-      "เงามาช้า " + Math.max(0, e.at - t).toFixed(1),
+      (e.strong ? "เงาแรง " : "เงามาช้า ") + Math.max(0, e.at - t).toFixed(1),
       e.x,
       e.y - 40,
       "#c2dfc3",
@@ -399,26 +431,60 @@ function relic(r: Run) {
         );
       }
     } else if (b.kind === 1) {
-      ghost(
-        b.from.x + (b.x - b.from.x) * u,
-        b.from.y + (b.y - b.from.y) * u,
-        "south",
-        1 - u * 0.6,
-        t,
-      );
-      ring(b.x, b.y, b.radius * u, "#c2dfc3", 5);
-      for (let i = 0; i < 7; i++)
+      const a = b.angle ?? 0,
+        half = C.mirror.arc;
+      g.globalAlpha = 1 - u * 0.6;
+      wedge(b, b.radius, a, "#88b6ab66");
+      // A bright edge sweeps across the whole slice, shards flying ahead of it.
+      const edge = a - half + half * 2 * u;
+      for (const [w, c] of [
+        [20, "#558887"],
+        [11, "#88b6ab"],
+        [4, "#fff0bf"],
+      ] as [number, string][]) {
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.arc(b.x, b.y, b.radius - 12, a - half, edge);
+        g.stroke();
+        // Closer edge and the blade itself, so a narrow phone shows the swing too.
+        g.beginPath();
+        g.arc(b.x, b.y, b.radius * 0.58, a - half, edge);
+        g.lineTo(b.x + Math.cos(edge) * 36, b.y + Math.sin(edge) * 36);
+        g.stroke();
+      }
+      for (let i = 0; i < 9; i++) {
+        const v = a - half + (half * 2 * i) / 8,
+          d = b.radius * (0.35 + 0.6 * u);
         sprite(
           g,
           "effects",
           "shard",
-          b.x + Math.cos(i * 0.9) * b.radius * u,
-          b.y + Math.sin(i * 0.9) * b.radius * u,
+          b.x + Math.cos(v) * d,
+          b.y + Math.sin(v) * d,
           age,
         );
+      }
+      ghost(
+        b.x + Math.cos(a) * 26 * u,
+        b.y + Math.sin(a) * 26 * u,
+        r.face,
+        1 - u * 0.5,
+        t,
+      );
+      g.globalAlpha = 1;
     } else ring(b.x, b.y, b.radius * u, "#ff7952", 3);
     sprite(g, "effects", kind, b.x, b.y, age);
   }
+  const c = r.callout;
+  if (c && t - c.at < C.mirror.show)
+    label(
+      `${C.relics[1].name} ${c.value}${c.strong ? "!" : ""}`,
+      c.x,
+      c.y - 58 - (prefs.quiet ? 0 : (t - c.at) * 22),
+      c.strong ? "#fff0bf" : "#c2dfc3",
+      20,
+    );
 }
 export function field(ctx: Pen, w: number, h: number, r: Run) {
   g = ctx;
@@ -454,19 +520,8 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
     if (sx > 84 && sx < w - 84 && sy > 150 && sy < h - 110)
       label(s.name, s.x, s.y + 32);
   }
+  sparks(r, seen);
   dangers(r);
-  for (const p of r.sparks) {
-    if (!seen(p, 24)) continue;
-    g.save();
-    const size = C.xp.sizes[p.id];
-    g.translate(p.x, p.y + (prefs.quiet ? 0 : Math.sin(t * 4 + p.x) * 2));
-    g.rotate(Math.PI / 4);
-    box(-size - 2, -size - 2, size * 2 + 4, size * 2 + 4, "#0b111c");
-    box(-size, -size, size * 2, size * 2, "#c47942");
-    box(-size, -size, size * 2 - 2, size * 2 - 2, "#ffce78");
-    box(-size * 0.55, -size * 0.55, size, size, "#fff0bf");
-    g.restore();
-  }
   for (const d of r.defeated)
     if (seen(d))
       sprite(g, "monsters", bodies[d.id] + ".defeat", d.x, d.y, t - d.at);

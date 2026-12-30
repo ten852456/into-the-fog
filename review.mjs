@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { readdirSync, readFileSync } from "node:fs";
 const b = await chromium.launch({ channel: "chrome" });
 for (const width of [390, 1440]) {
-  const names = readdirSync("round5").filter((n) => n.startsWith(width + "-"));
+  const names = readdirSync("round6").filter((n) => n.startsWith(width + "-"));
   const w = width === 390 ? 220 : 440;
   const page = await b.newPage({
     viewport: { width: w * (width === 390 ? 4 : 2), height: 500 },
@@ -12,7 +12,7 @@ for (const width of [390, 1440]) {
       '<img width="' +
       w +
       '" src="data:image/png;base64,' +
-      readFileSync("round5/" + n).toString("base64") +
+      readFileSync("round6/" + n).toString("base64") +
       '">',
   );
   const n = width === 390 ? 8 : 6;
@@ -22,7 +22,7 @@ for (const width of [390, 1440]) {
         images.slice(i, i + n).join(""),
     );
     await page.screenshot({
-      path: "round5/review" + width + "-" + i + ".png",
+      path: "round6/review" + width + "-" + i + ".png",
       fullPage: true,
     });
   }

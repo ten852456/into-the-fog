@@ -190,8 +190,8 @@ function relicState(): [string, number, boolean] {
       ? ["เต็ม!", 1, true]
       : [r.charge + "/" + C.furnace.need, r.charge / C.furnace.need, false];
   if (r.path === 1)
-    return r.echo
-      ? ["เงากำลังมา", 1, true]
+    return r.echo?.strong
+      ? ["เงาแรงมา", 1, true]
       : r.t >= r.readyAt
         ? ["พร้อมกัน", 1, true]
         : [
@@ -220,7 +220,7 @@ function relicView() {
     `<article>${portrait(r.path)}${relicText()}<p>${
       [
         `เก็บเขม่าจากศัตรูที่ตายใกล้ตัว ${f.need} ตัว<br>เต็มแล้วระเบิดและชะลอ ${f.slow} วิ`,
-        `กันได้ 1 ครั้งทุก ${m.every} วิ<br>เงาทิ้งไว้ตรงจุดที่โดน แล้วโจมตีกลับใน ${m.lag} วิ`,
+        `เงาช้ากว่าคุณ ${m.lag} วิ ฟาดเป็นวงกว้างทุก ${m.swing} วิ<br>แรงขึ้น ${Math.round(m.level * 100)}% ต่อเลเวล<br>กันได้ 1 ครั้งทุก ${m.every} วิ แล้วเงาฟาดแรง ${m.block} เท่า`,
         `ตีทุก ${s.every} วิ · แรงขึ้น ${Math.round(s.grow * 100)}% ทุกครั้งที่ย้าย<br>สูงสุด ${s.cap} ขั้น`,
       ][r.path]
     }</p><p>ทำงานเอง ไม่ต้องกด · ใช้ได้เฉพาะของอาชีพหลัก</p><button>เล่นต่อ</button></article>`,
@@ -505,10 +505,10 @@ function status() {
     el("point").innerHTML = pointers(r);
     mapAt = r.t;
   }
-  const shielded = r.echo && r.echo.at - r.t > 0,
+  const shielded = r.echo?.strong,
     hit = r.immune > r.t && !shielded && r.source;
   el("alerts").innerHTML =
-    (shielded ? "<div>กระจกกันไว้ให้ · เงาจะโจมตีกลับ</div>" : "") +
+    (shielded ? "<div>กระจกกันไว้ให้ · เงาจะฟาดกลับแรงขึ้น</div>" : "") +
     (hit
       ? '<div class="red">' +
         "จาก" +

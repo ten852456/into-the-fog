@@ -63,6 +63,13 @@ type Mob = Point & {
   relic?: boolean;
   dash?: { from: Point; to: Point; at: number; end: number };
 };
+type Spark = Point & {
+  id: number;
+  // EXP held. Left out means the plain value for that enemy.
+  worth?: number;
+  pulling?: boolean;
+};
+export const worth = (s: Spark) => s.worth ?? C.xp.values[s.id];
 export type Face = "south" | "north" | "east" | "west";
 type Hit = Point & {
   skill: number;
@@ -102,7 +109,10 @@ export class Run {
   charge = 0;
   fullAt = 0;
   readyAt = 0;
-  echo?: Point & { at: number; face: Face; foe: Point };
+  swingAt = 0;
+  echo?: Point & { at: number; face: Face; foe: Point; strong: boolean };
+  // Total of the last reflection, shown beside its name for a moment.
+  callout?: Point & { value: number; at: number; strong: boolean };
   marked?: Mob;
   rank = 0;
   moveAt = 0;
@@ -114,6 +124,7 @@ export class Run {
     kind: number;
     at: number;
     radius: number;
+    angle?: number;
   })[] = [];
   tip = "";
   tipUntil = 0;
@@ -124,6 +135,30 @@ export class Run {
       c = Math.abs(w) < 0.02 ? 0 : (1 - Math.cos(w * seconds)) / w;
     return bound({ x: this.p.x + x * s - y * c, y: this.p.y + y * s + x * c });
   }
+  // Sparks join instead of piling up. Their EXP is always added, never dropped.
+  drop(s: Spark) {
+    const join = (a: Spark, b: Spark) => {
+      a.worth = worth(a) + worth(b);
+      a.id = Math.max(a.id, b.id);
+    };
+    const waiting = this.sparks.filter((v) => !v.pulling);
+    let near: Spark | undefined;
+    for (const v of waiting)
+      if (dist(v, s) <= C.xp.merge && (!near || dist(v, s) < dist(near, s)))
+        near = v;
+    if (near) return join(near, s);
+    this.sparks.push(s);
+    waiting.push(s);
+    if (waiting.length <= C.xp.most) return;
+    let pair = [waiting[0], waiting[1]];
+    for (const [i, a] of waiting.entries())
+      for (const b of waiting.slice(i + 1))
+        if (dist(a, b) < dist(pair[0], pair[1])) pair = [a, b];
+    // The one nearer the walker stays where it is.
+    pair.sort((a, b) => dist(a, this.p) - dist(b, this.p));
+    join(pair[0], pair[1]);
+    this.sparks.splice(this.sparks.indexOf(pair[1]), 1);
+  }
   explain(key: string, text: string) {
     if (this.seen.has(key)) return;
     this.seen.add(key);
@@ -131,7 +166,15 @@ export class Run {
     this.tipUntil = this.t + C.tipSeconds;
   }
   // One activation of the main trade's object.
-  release(q: Point, from: Point, radius: number, damage: number, slow = 0) {
+  // With an angle it only reaches enemies inside the mirror's arc.
+  release(
+    q: Point,
+    from: Point,
+    radius: number,
+    damage: number,
+    slow = 0,
+    angle?: number,
+  ) {
     this.explain("relic", C.relics[this.path].first);
     this.bursts.push({
       x: q.x,
@@ -140,17 +183,40 @@ export class Run {
       kind: this.path,
       at: this.t,
       radius,
+      angle,
     });
+    let total = 0;
     const d = damage * (1 + this.stats[0] * C.powerStep) * this.toughness;
     for (const m of this.mobs) {
       if (m.hp <= 0 || dist(m, q) > radius + C.enemies[m.id][4]) continue;
+      if (angle !== undefined) {
+        const off = Math.atan2(m.y - q.y, m.x - q.x) - angle;
+        if (
+          dist(m, q) > C.enemies[m.id][4] * 2 &&
+          Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > C.mirror.arc
+        )
+          continue;
+      }
       this.relicDamage += Math.min(m.hp, d);
+      total += Math.min(m.hp, d);
       this.numbers.push({ x: m.x, y: m.y, value: Math.round(d), at: this.t });
       m.hp -= d;
       m.relic = m.hp <= 0;
       m.flash = this.t + C.flash;
       if (slow) m.slow = this.t + slow;
     }
+    return total;
+  }
+  nearest(q: Point, range: number) {
+    let best: Mob | undefined;
+    for (const m of this.mobs)
+      if (
+        m.hp > 0 &&
+        dist(m, q) <= range &&
+        (!best || dist(m, q) < dist(best, q))
+      )
+        best = m;
+    return best;
   }
   relicStep() {
     const { furnace, mirror, stamp } = C;
@@ -167,9 +233,44 @@ export class Run {
         );
       }
     }
+    if (this.path === 1 && !this.echo && this.t >= this.swingAt) {
+      const foe = this.nearest(this.p, mirror.near);
+      if (foe) {
+        this.swingAt = this.t + mirror.swing;
+        this.echo = {
+          ...this.p,
+          at: this.t + mirror.lag,
+          face: this.face,
+          foe,
+          strong: false,
+        };
+      }
+    }
     if (this.path === 1 && this.echo && this.t >= this.echo.at) {
-      const { foe } = this.echo;
-      this.release(foe, this.echo, mirror.radius, mirror.damage);
+      const e = this.echo,
+        alive = this.mobs.includes(e.foe as Mob) && (e.foe as Mob).hp > 0,
+        aim =
+          alive && dist(e, e.foe) <= mirror.radius
+            ? e.foe
+            : (this.nearest(e, mirror.radius) ?? e.foe);
+      const value = this.release(
+        e,
+        e,
+        mirror.radius,
+        mirror.damage *
+          (1 + (this.level - 1) * mirror.level) *
+          (e.strong ? mirror.block : 1),
+        0,
+        Math.atan2(aim.y - e.y, aim.x - e.x),
+      );
+      if (value)
+        this.callout = {
+          x: e.x,
+          y: e.y,
+          value: Math.round(value),
+          at: this.t,
+          strong: e.strong,
+        };
       this.echo = undefined;
     }
     if (this.path === 2) {
@@ -280,7 +381,7 @@ export class Run {
     });
     this.explain("pool", "หม้อสาดน้ำเดือดดักหน้า · เปลี่ยนทิศเดิน");
   }
-  sparks: (Point & { id: number; pulling?: boolean })[] = [];
+  sparks: Spark[] = [];
   level = 1;
   xp = 0;
   queued = 0;
@@ -477,6 +578,7 @@ export class Run {
         at: this.t + C.mirror.lag,
         face: this.face,
         foe: m === this.p ? { ...m } : m,
+        strong: true,
       };
       return;
     }
@@ -693,7 +795,7 @@ export class Run {
       s.y += (this.p.y - s.y) * k;
       if (d * (1 - k) > C.xp.grab) return true;
       this.collected++;
-      this.gain(C.xp.values[s.id]);
+      this.gain(worth(s));
       return false;
     });
     if (this.t >= this.nextSteam) {
@@ -764,7 +866,7 @@ export class Run {
       if (m.hp <= 0) {
         this.kills++;
         this.died(m);
-        this.sparks.push({ x: clamp(m.x), y: clamp(m.y), id: m.id });
+        this.drop({ ...bound(m), id: m.id });
         this.defeated.push({ x: m.x, y: m.y, id: m.id, at: this.t });
         if (m.id >= 3) this.warning = undefined;
         if (m.id === 3) {
