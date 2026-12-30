@@ -8,6 +8,7 @@ import {
 } from "node:worker_threads";
 import { Run } from "./rules.ts";
 import { C, setMinutes } from "./config.ts";
+import { T } from "./words.ts";
 import { circle, dodge, answer } from "./pilot.mjs";
 // Try values without editing config: TUNE='{"dash":{"rest":6}}' node balance.mjs
 for (const [k, v] of Object.entries(JSON.parse(process.env.TUNE || "{}")))
@@ -49,12 +50,13 @@ function play(steer, seed, path, branch) {
   }
   const all = total(r);
   return {
-    key: names[path] + " " + C.branches[path][branch].name,
-    night: C.nights[r.tonight].name,
+    key: names[path] + " " + T.branches[path][branch].name,
+    night: T.nights[r.tonight].name,
     won: r.won && !r.cause,
     t: r.t,
     first,
     level: r.level,
+    asked: r.asked ?? {},
     spikes: { ...r.spikes, boss: r.won },
     runed: r.runed,
     coins: r.purse,
@@ -63,7 +65,7 @@ function play(steer, seed, path, branch) {
     hurt,
     power,
     shares: [
-      ...r.skills.map((v) => [C.skills[v.id][0], v.damage / all]),
+      ...r.skills.map((v) => [T.skills[v.id][0], v.damage / all]),
       ["object", r.relicDamage / all],
       ["reactions", r.reactDamage / all],
     ],
@@ -175,6 +177,10 @@ function report(style, rows) {
       avg("runed"),
       "coins",
       avg("coins"),
+      "screens",
+      ["level", "rune", "branch", "awaken", "risk"]
+        .map((k) => k + " " + mean(rows.map((r) => r.asked[k] ?? 0)).toFixed(1))
+        .join(" "),
       "reactions",
       avg("reactions"),
       "kills",

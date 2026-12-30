@@ -1,79 +1,58 @@
-# ฝ่าหมอก · Into the Fog
+# Into the Fog · ฝ่าหมอก
 
-เกมเอาตัวรอดภาษาไทยหนึ่งด่าน ใช้ Phaser, TypeScript และ Vite
+A survival action game set in a gaslight town, built with Phaser, TypeScript and Vite. English is the default. Thai is one tap away on the title and in settings.
 
-## เล่นในเครื่อง
+## Run it
 
-ใช้ Node.js 24 และ npm จากโฟลเดอร์นี้
+Node.js 24 and npm:
 
 ```sh
 npm ci
 npm run dev -- --host 127.0.0.1 --port 5226 --strictPort
 ```
 
-เปิดที่อยู่ในเทอร์มินัล ใช้ WASD ลูกศร หรือลากบนฉากเพื่อเดิน โจมตีอัตโนมัติ กด Esc หรือปุ่มพักเพื่อดูชุดสกิล
+Drag, or use the arrow keys, to walk. You attack by yourself. Esc pauses.
 
-เลือกอาชีพ 1 ใบก่อนเริ่ม แล้วเล่นด้วยสกิลและของประจำอาชีพนั้นทั้งรอบ กำจัดตู้กลืนเมืองและอยู่รอดให้ครบ 5 นาที
+## The game
 
-## จังหวะของหนึ่งคืน
+- **Stages.** Three districts of five stages, then The Fog Below, which has no last floor. Stages last 3 minutes, boss stages up to 5. Each teaches at most two new things.
+- **Fog levels.** Every cleared stage can be replayed at levels 2 to 5. Each adds one rule and pays more. The highest level open always pays in full.
+- **Trades.** Chimney Sweep, Mirror Maker, Letter Carrier. Each has its own object, three skills and two paths.
+- **Gear.** Three slots, four rarities. Forging to +7 never breaks anything. Traits can be rerolled one at a time. Scrapping returns 80% of what was spent.
+- **Memories.** One card from every enemy and boss, with odds and a guaranteed count.
+- **Free Night.** The original 5-minute run. Gear has no effect there.
 
-| เวลา | สิ่งที่เปลี่ยน |
+No real money, ads, daily login or energy. A lost run keeps what was found and gives no hidden help.
+
+## Saves
+
+`fogSave` in localStorage, version 3. Every older format loads, and the save it replaced stays beside it as `fogSaveV1` or `fogSaveV2`. The title screen can copy, load and reset a save.
+
+## Where things are
+
+| File | Holds |
 |---|---|
-| 0:50, 1:55, 3:47 | ตัวใหญ่ถือรูนออกมา กำจัดแล้วเลือกรูน 1 ชิ้น |
-| 1:15 | ของประจำอาชีพตื่น |
-| 2:30 | นาฬิกากินคืน ชนะแล้วได้รูน เปิดช่องสกิลที่ 5 และเลือกทาง 1 จาก 2 |
-| 3:45 | ปลุกสกิลระดับ 3 ที่มีรูนได้ 1 สกิล และเปิดระดับสุดท้ายของชุดสกิล |
-| 4:30 | ตู้กลืนเมือง ปิดบาน 3 ชั้น จับคู่สถานะหรือรอ 15 วินาทีเพื่อเปิด |
+| `text/en.ts`, `text/th.ts` | Every word a player reads |
+| `config.ts` | Combat numbers |
+| `stages.ts` | Stages, fog levels, what each stage is known for, tasks |
+| `gear.ts` | Gear, forge, traits, memories |
+| `save.ts` | Saves, rewards, goals |
+| `rules.ts` | The fight itself, without screen or sound |
+| `feel.ts`, `feel/` | Weight, debris, sound and music. `feel/README.md` covers the workshop |
+| `tools/forge.py` | Draws the added enemies, gear icons and cards. Needs Pillow |
 
-สกิลมี 5 ช่อง ช่องละ 3 ระดับและ 1 รูน ค่าพลังแต่ละอย่างสูงสุด 2 ขั้น เมื่อสกิลครบ เลเวลต่อไปเลือกชีวิต เหรียญ หรือโล่ 6 วินาที
+## Check it
 
-## อาชีพและทาง
+- `npm test` and `npm run build`
+- `node check.mjs` plays everything in installed Chrome at both sizes. Name parts to run fewer: `ui`, `hub`, `back`, `stages 0`, `stages 1`, `stages 2`, `ranks`, `runs`, `built`, `fps`. Parts can run side by side with different `PORT`s, but run `fps` alone.
+- `node career.mjs 40` simulates whole saves. `CLIMB=1` adds the fog levels, `HARD=3` one try at level 3. `node balance.mjs 60` does Free Night.
 
-- **คนกวาดปล่องไฟ · เตาเขม่า** กำจัดศัตรูใกล้ตัวจนเตาเต็มแล้วระเบิดเขม่า ตื่นแล้วระเบิดสองระลอก ทาง *เตาแดง* ติดไฟและแรงระยะประชิด หรือ *เจ้าเขม่า* ทิ้งเมฆเขม่า
-- **ช่างกระจก · กระจกผิดเวลา** เงาที่มาช้าฟาดวงกว้างและกันการโจมตีได้ ตื่นแล้วฟาดทั้งหน้าและหลัง ทาง *โล่สะท้อน* กันบ่อยและสวนรอบทิศ หรือ *พันเศษ* ยิงเศษแก้วเพิ่ม
-- **คนส่งจดหมาย · ตราไร้ชื่อ** ตีตราตัวอึดสุดแล้วแรงขึ้นเมื่อย้ายเป้า ตื่นแล้วตรากว้างและถี่ขึ้น ทาง *ล่าหมายหัว* เน้นตัวเดียว หรือ *จดหมายลูกโซ่* ตราลามไปอีกสามตัว
+Results and open points are in [UX-REVIEW.md](UX-REVIEW.md).
 
-## สถานะและรูน
+## Publish
 
-สถานะมี 4 แบบคือ ติดไฟ เขม่า ตรา และร้าว เมื่อเจอกันจะเกิดผล 6 แบบ ศัตรูแต่ละตัวเกิดผลได้ทุก 1.1 วินาที และความเสียหายจากผลนั้นไม่ก่อผลต่อ จึงไม่วนซ้ำ รูนแต่ละชิ้นใส่ได้เฉพาะสกิลที่เข้ากัน สกิลละ 2 แบบ ดูทั้งหมดและเหตุผลที่ใส่ไม่ได้ในหน้าพัก ปุ่มสมุดคำ
+`npx vite build --base=./`, then upload everything in `dist`. Any sub-folder works, but it needs a web server.
 
-## เล่นซ้ำ
-
-แต่ละรอบสุ่มเหตุประจำคืน 1 อย่าง มีข้อเสียและรางวัล แสดงก่อนเริ่ม เปิดไว้ 5 แบบและปลดล็อกเพิ่มได้ 3 แบบ แท่นต่อรองบนแผนที่ให้แลกชีวิต 30 กับเหรียญและตัวถือรูน เหรียญใช้ปลดล็อกสกิลเริ่มต้นแบบอื่นและเหตุประจำคืน ไม่มีพลังถาวร สถิติแยกตามอาชีพและทาง
-
-ข้อมูลเก็บใน localStorage ชื่อ `fogSave` สถิติเดิมจาก `best` ถูกย้ายมาให้ ถ้าข้อมูลเสีย เกมเก็บสำเนาไว้ที่ `fogSaveBroken` แล้วเริ่มใหม่
-
-## ศัตรูที่ดักทาง
-
-- กรรไกรวาดเส้นแดงมีลูกศร 0.8 วินาที แล้วพุ่งไปยังจุดที่คุณกำลังจะเดินไป ก้าวออกด้านข้างหรือใช้ระฆังลมขัดจังหวะ
-- หม้อสาดน้ำเดือดดักหน้า วงแดงเตือน 1.1 วินาทีก่อนน้ำตก เปลี่ยนทิศแล้วเดินอ้อม
-- หลัง 2:30 ศัตรูทนขึ้น เร็วขึ้น และชนแรงขึ้น
-
-## ปรับเกมและตรวจสอบ
-
-- `config.ts` รวมชื่อเกม เวลา จำนวนช่อง ค่าสถานะ ศัตรู ทักษะ และรูน ค่า slots รวมช่องที่เปิดหลังปราบนาฬิกาแล้ว
-- `npm test` ตรวจกลไกการต่อสู้ด้วย Node.js
-- `npm run build` ตรวจชนิดข้อมูลและสร้างไฟล์ใน dist
-- `node check.mjs` ใช้ Playwright กับ Google Chrome ที่ติดตั้งไว้ ตรวจหน้าจอและเล่นเต็มรอบทั้งสามอาชีพสองทางสองขนาดพร้อมกัน แล้ววัดเฟรมเรตแยก บันทึกภาพใน round7/ เลือกตรวจบางส่วนได้ด้วย `node check.mjs ui`, `runs`, `built` หรือ `fps`
-- `node balance.mjs 160` จำลอง 960 รอบต่อวิธีเดิน (160 เมล็ดสุ่ม × 6 ทาง) เพิ่มชื่อวิธีเดินและจำนวนนาทีได้ เช่น `node balance.mjs 160 dodge 3` ใส่ `STARTS=1` เพื่อสลับสกิลเริ่มต้น ลองค่าใหม่โดยไม่แก้ไฟล์ได้ด้วย `TUNE` เช่น `TUNE='{"dash":{"rest":8}}'`
-- เปิด `?minutes=3` ต่อท้ายที่อยู่เพื่อลองเล่นรอบ 3 นาทีจริง
-- `node review.mjs` รวมภาพจาก round7/
-- ค่าของประจำอาชีพอยู่ที่ `relics`, `furnace`, `mirror`, `stamp` และตอนตื่นที่ `woken` ทางที่ `branches`, `branch`, `branchArmor` สถานะที่ `states`, `reactions`, `react` รูนที่ `fits`, `rune` เหตุประจำคืนที่ `nights` ค่าศัตรูดักทางอยู่ที่ `dash`, `pool`, `foresight` ความยากช่วงท้ายอยู่ที่ `late`, `tough`, `bite`, `haste`
-
-## เผยแพร่
-
-`npx vite build --base=./` แล้วนำทุกไฟล์ใน dist ไปวางในโฟลเดอร์ใดก็ได้บนเว็บ เส้นทางไฟล์ทั้งหมดเป็นแบบสัมพัทธ์ ต้องเปิดผ่านเว็บเซิร์ฟเวอร์ เปิด index.html จากเครื่องโดยตรงไม่ได้
-
-## สอนเล่นและแผนที่
-
-กดสอนเล่นที่หน้าแรกเพื่อทบทวน แตะไอคอนสกิลหรือแผนที่เพื่อพักและอ่านรายละเอียด เลือกตั้งค่าในหน้าพักเพื่อปรับเสียง ความเร็ว ตัวอักษร และเอฟเฟกต์ เดินเข้าใกล้ประกายเพื่อเก็บ EXP ดวงใหญ่ให้มากกว่า เมื่อแถบเต็มจะได้เลเวลและเลือกการ์ด 1 ใบ EXP ส่วนเกินยกไปเลเวลถัดไป ถ้าได้หลายเลเวลให้เลือกทีละใบ การเก็บประกายไม่ฟื้นชีวิตโดยตรงอีกแล้ว
-
-กิจกรรมจะเปิดทีละแห่ง ยืนในเขต 1.6 วินาทีเพื่อรับรางวัล หรือข้ามได้ทั้งสามแห่ง ดูผลทดสอบและผลจำลองการเดินสามแบบได้ใน [UX-REVIEW.md](UX-REVIEW.md)
-
-## ปรับจังหวะเลเวล
-
-ใน `config.ts` ค่า `xp.values` เรียงตามชนิดศัตรู ประกายที่อยู่ใกล้กันในระยะ `xp.merge` จะรวมเป็นดวงเดียวโดย EXP ไม่หาย มีประกายรอเก็บได้ไม่เกิน `xp.most` ดวง ขนาดตาม EXP ปรับที่ `xp.size` ค่า `xp.curve` คือ EXP ที่ใช้ต่อเลเวล ค่าถัดจากตารางเพิ่มทีละ `xp.growth` หน่วย ค่า `xp.pull` คือระยะเริ่มดูดประกาย เมื่ออยู่กับที่ให้ระวังวงแดงจากท่อไอน้ำ ปรับจังหวะและความแรงที่ `steam`
-
-## เล่นออนไลน์
+## Play online
 
 https://ten852456.github.io/into-the-fog/

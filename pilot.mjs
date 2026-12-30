@@ -18,7 +18,13 @@ export function circle(r, seed = 1) {
 function errand(r, speed) {
   const gift = C.map.stops[r.event],
     list = gift ? [{ ...gift, end: gift.start + C.map.duration }] : [];
-  if (r.risky && r.hp > C.hp * 0.6)
+  for (const l of r.loot)
+    if (dist(l, r.p) < 420) list.push({ x: l.x, y: l.y, end: r.t + 99 });
+  if (r.hp < r.full * 0.6)
+    for (const l of r.lamps)
+      if (r.t >= l.rest && dist(l, r.p) < 420)
+        list.push({ x: l.x, y: l.y, end: r.t + 99 });
+  if (r.risky && r.hp > r.full * 0.6)
     list.push({ ...C.risk, end: C.risk.start + C.map.duration });
   return list.find(
     (s) =>
@@ -27,24 +33,30 @@ function errand(r, speed) {
 }
 // Answers every screen through the same rules the game uses. A person who reads
 // the cards: builds first, two stats on the way, health when hurt.
-export function answer(r, branch = 0) {
+export function answer(r, branch = 0, onGear = () => {}, careless = 0) {
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   for (let i = 0; r.decision && i < 40; i++) {
     const kind = r.decision;
+    r.asked = { ...r.asked, [kind]: (r.asked?.[kind] ?? 0) + 1 };
+    if (kind === "gear") onGear(r.finds.shift());
     if (kind === "branch") r.choosePath(branch);
     if (kind === "risk") r.answer(r.hp > C.risk.pain + 40);
     if (kind === "rune") {
       const c = pick(r.runeCards());
       if (!c) return;
-      r.engrave(c.s, c.i);
+      r.engrave(c.s, c.i, c.also);
     }
     if (kind === "awaken") r.wakeSkill(pick(r.sleepers));
     if (kind === "level") {
       const cards = r.cards(),
         by = (k) => cards.find((c) => c.kind === k);
-      const low = r.hp < C.hp * 0.55;
+      if (Math.random() < careless) {
+        r.take(pick(cards));
+        continue;
+      }
+      const low = r.hp < r.full * 0.55;
       r.take(
-        (r.stats.reduce((a, b) => a + b) < 2 && r.choice > 3 && by("stat")) ||
+        (r.stats.reduce((a, b) => a + b) < 2 && r.choice > 1 && by("stat")) ||
           by("new") ||
           by("up") ||
           by("stat") ||
@@ -56,7 +68,10 @@ export function answer(r, branch = 0) {
 }
 // Plans about four times a second, notices a warning a third of a second late and
 // now and then keeps walking the way it already was. An attentive person, not an ace.
-export function dodge(r, { reaction = 0.35, plan = 0.24, slip = 0.12 } = {}) {
+export function dodge(
+  r,
+  { reaction = 0.35, plan = 0.24, slip = 0.12, sight = 230, room = 42 } = {},
+) {
   const m = memory.get(r) ?? { at: 0, x: 0, y: 1 };
   memory.set(r, m);
   if (r.t < m.at) return m;
@@ -65,14 +80,29 @@ export function dodge(r, { reaction = 0.35, plan = 0.24, slip = 0.12 } = {}) {
   const t = r.t,
     noticed = (at, warning) => t >= at - warning + reaction;
   const speed = C.speed * (1 + C.speedStep * r.stats[1]);
-  const mobs = r.mobs.filter((v) => dist(v, r.p) < 230);
+  const mobs = r.mobs.filter((v) => dist(v, r.p) < sight);
   const lanes = mobs
     .filter((v) => v.dash && noticed(v.dash.at, C.dash.windup))
-    .map((v) => v.dash);
+    .map((v) => ({ ...v.dash, wide: bulk(v) + 23 }));
+  const far = r.mobs.find((v) => v.id === 8 && v.dash);
+  if (far && !mobs.includes(far) && noticed(far.dash.at, C.rail.windup))
+    lanes.push({ ...far.dash, wide: bulk(far) + 23 });
+  if (r.tram && noticed(r.tram.at, C.rules.trams.warning))
+    lanes.push({
+      from: { x: -C.arena, y: r.tram.y },
+      to: { x: C.arena, y: r.tram.y },
+      at: r.tram.at,
+      end: r.tram.end,
+      wide: C.rules.trams.wide + 20,
+    });
   const rings = [
     ...r.pools
       .filter((q) => noticed(q.at, C.pool.windup))
-      .map((q) => ({ ...q, radius: C.pool.radius })),
+      .filter((q) => dist(q, r.p) < 260)
+      .map((q) => ({ ...q, radius: q.hot ? C.press.radius : C.pool.radius })),
+    ...r.vents
+      .filter((q) => noticed(q.at, C.rules.vents.warning))
+      .map((q) => ({ ...q, until: q.at + 0.1, radius: C.rules.vents.radius })),
     ...[r.steam, r.warning]
       .filter((q) => q && q.at > t && noticed(q.at, C.warning))
       .map((q) => ({ ...q, until: q.at + 0.1, radius: C.blast })),
@@ -103,11 +133,12 @@ export function dodge(r, { reaction = 0.35, plan = 0.24, slip = 0.12 } = {}) {
       for (const v of mobs) {
         if (v.dash) continue;
         const d = dist(v, p),
-          gap = d - Math.min(d, C.enemies[v.id][2] * s) * 0.6 - bulk(v);
-        if (gap < 42) score -= ((42 - gap) / 42) ** 2 * (gap < 12 ? 7 : 3);
+          gap = d - Math.min(d, C.enemies[v.id][1] * s) * 0.6 - bulk(v);
+        if (gap < room)
+          score -= ((room - gap) / room) ** 2 * (gap < 12 ? 7 : 3);
       }
       for (const lane of lanes)
-        if (t + s < lane.end + 0.1 && toLane(p, lane) < 34)
+        if (t + s < lane.end + 0.1 && toLane(p, lane) < lane.wide)
           score -= t + s > lane.at - 0.1 ? 9 : 2;
       for (const q of rings)
         if (t + s < q.until && dist(p, q) < q.radius + 14)

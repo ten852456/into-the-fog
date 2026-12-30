@@ -1,13 +1,59 @@
 import { C } from "./config.ts";
 import { sprite, recolour, sheets } from "./atlas.ts";
+import { grates, type Point } from "./rules.ts";
 // The whole stage is painted once, with seeded placement so it never repeats.
 const edge = 720; // Fogbound outskirts kept beyond the playable square.
-let painted: HTMLCanvasElement;
-// Done while loading, so the first step is not a stutter.
-export const build = () => (painted = paint());
+let painted: HTMLCanvasElement, shown: number | undefined;
+// -1 is the free mode's town, 0-2 the districts. Painted when a run starts and
+// kept until another look is needed, so only one is ever in memory.
+export function build(look: number) {
+  if (look !== shown) painted = paint(look);
+  shown = look;
+}
 export const vents: number[][] = [];
-function paint() {
-  let seed = 90125;
+// Each district shifts the pack's blue-green stone to its own colour. Warm
+// colours stay, so lamps and brass still read as light.
+const dyes = [
+  (r: number, g: number, b: number) => [r, g, b],
+  (r: number, g: number, b: number) => [b * 0.92 + 4, g * 0.8, r * 1.15 + 6],
+  (r: number, g: number, b: number) => [r * 1.35 + 12, g * 0.74, b * 1.22 + 6],
+];
+function paint(look: number) {
+  vents.length = 0;
+  const change = dyes[Math.max(0, look)],
+    dye = (r: number, g: number, b: number) =>
+      b > r + 4
+        ? change(r, g, b).map((v) => Math.min(255, Math.round(v)))
+        : [r, g, b],
+    known = new Map<string, string>(),
+    ink = (k: string) => {
+      if (look < 1) return k;
+      if (!known.has(k)) {
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(k.slice(i, i + 2), 16));
+        known.set(
+          k,
+          "#" +
+            dye(r, g, b)
+              .map((v) => v.toString(16).padStart(2, "0"))
+              .join("") +
+            k.slice(7),
+        );
+      }
+      return known.get(k)!;
+    },
+    stone = look < 1 ? sheets.town.image : recolour("town", dye);
+  // Spots that must stay walkable and visible.
+  const { lamps, trams } = C.rules,
+    keep: Point[] = [
+      look < 0
+        ? C.map.stops
+        : look === 0
+          ? lamps.spots.map(([x, y]) => ({ x, y }))
+          : look === 1
+            ? grates
+            : [],
+    ].flat();
+  let seed = 90125 + (look + 1) * 777;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const half = C.arena + edge,
@@ -16,15 +62,14 @@ function paint() {
   const g = c.getContext("2d")!;
   g.translate(half, half);
   const box = (x: number, y: number, w: number, h: number, k: string) => {
-    g.fillStyle = k;
+    g.fillStyle = ink(k);
     g.fillRect(Math.round(x), Math.round(y), w, h);
   };
   // Four floor tiles, drawn from a shuffled mix, then uneven wear on top.
   for (let y = -half; y < half; y += 128)
     for (let x = -half; x < half; x += 128) {
-      const s = sheets.town,
-        n = Math.floor(rnd() * 4);
-      g.drawImage(s.image, n * 128, 0, 128, 128, x, y, 128, 128);
+      const n = Math.floor(rnd() * 4);
+      g.drawImage(stone, n * 128, 0, 128, 128, x, y, 128, 128);
     }
   // Whole bricks change tone in drifting patches: 32 by 16, offset every other row.
   const waves = Array.from({ length: 7 }, () => [
@@ -45,11 +90,14 @@ function paint() {
       else if (rnd() > 0.985) box(x + 3, y + 3, 26, 10, "#41272a55");
     }
   // Tram lines wander across town instead of following a grid.
-  const lines = [
+  // At the station they run straight, because the tram really uses them.
+  const wander = [
     (u: number) => [u, -190 + Math.sin(u / 290) * 120 + Math.sin(u / 97) * 14],
     (u: number) => [150 + Math.sin(u / 340 + 1) * 210, u],
     (u: number) => [u, 690 + Math.sin(u / 410 + 2) * 95 - u * 0.12],
   ];
+  const lines =
+    look === 2 ? trams.tracks.map((y) => (u: number) => [u, y]) : wander;
   for (const line of lines)
     for (let u = -half; u < half; u += 4) {
       const [x, y] = line(u),
@@ -95,7 +143,22 @@ function paint() {
       }
   }
   // Worn stone circles mark the three optional stops.
-  for (const s of C.map.stops)
+  if (look === 1)
+    for (const q of grates) {
+      for (const [r, k] of [
+        [34, "#0b111c"],
+        [31, "#667784"],
+        [27, "#0b111c"],
+      ] as [number, string][]) {
+        g.fillStyle = k;
+        g.beginPath();
+        g.arc(q.x, q.y, r, 0, 7);
+        g.fill();
+      }
+      for (let j = -2; j <= 2; j++)
+        box(q.x + j * 10 - 2, q.y - 24, 4, 48, "#558887");
+    }
+  for (const s of look < 0 ? C.map.stops : [])
     for (const [r, k] of [
       [104, "#111f2c"],
       [100, "#254552"],
@@ -116,11 +179,13 @@ function paint() {
         ? a
         : r === 0x99 && h === 0x51 && rnd() < dark
           ? [0x41, 0x27, 0x2a]
-          : [r, h, b],
+          : look < 1
+            ? [r, h, b]
+            : dye(r, h, b),
     );
   };
-  const coats = [
-    sheets.town.image,
+  const coats: CanvasImageSource[] = [
+    stone,
     swap("#285393", 0),
     swap("#564469", 1),
     swap("#558887", 0),
@@ -129,12 +194,23 @@ function paint() {
   // Scattered with a minimum spacing. The best of several tries avoids twins nearby.
   type Prop = { x: number; y: number; kind: string; coat: number };
   const props: Prop[] = [];
-  const kinds = ["shop", "shop", "shop", "boiler", "boiler", "lamp", "lamp"];
-  kinds.push("crates", "crates", "cart", "yard", "pipes", "pipes");
+  const kinds = [
+    "shop shop shop boiler boiler lamp lamp crates crates cart yard pipes pipes",
+    "shop shop shop shop lamp crates crates cart yard",
+    "boiler boiler boiler pipes pipes pipes washing washing washing shop crates",
+    "cart cart yard yard lamp lamp lamp crates crates sign sign shop",
+  ][look + 1].split(" ");
   for (let i = 0; i < 5200 && props.length < 150; i++) {
     const x = (rnd() * 2 - 1) * (half - 60),
       y = (rnd() * 2 - 1) * (half - 60);
-    if (C.map.stops.some((s) => Math.hypot(s.x - x, s.y - y - 40) < 190))
+    const wide = look < 0 ? 190 : look === 1 ? 105 : 120;
+    if (
+      keep.some(
+        (s) => Math.hypot(s.x - x, s.y - y - (look < 0 ? 40 : -20)) < wide,
+      )
+    )
+      continue;
+    if (look === 2 && trams.tracks.some((v) => y > v - 45 && y < v + 135))
       continue;
     if (Math.hypot(x, y - 40) < 150) continue;
     const near = props.filter(
@@ -222,13 +298,35 @@ function paint() {
           g.fill();
         }
       for (let j = 0; j < 4; j++) crate(x - 22 + j * 14, y - 26, 12);
+    } else if (kind === "washing") {
+      // Sheets nobody came back for.
+      for (const v of [-58, 58]) box(x + v - 2, y - 62, 5, 64, "#6c3930");
+      for (let j = -56; j < 58; j += 2)
+        box(x + j, y - 60 + Math.round(6 - (j / 24) ** 2), 2, 2, "#a29a86");
+      for (const [v, k] of [
+        [-48, "#88b6ab"],
+        [-18, "#c2dfc3"],
+        [16, "#a29a86"],
+      ] as [number, string][]) {
+        box(x + v - 1, y - 55, 27, 33 + (coat % 3) * 4, "#0b111c");
+        box(x + v, y - 54, 25, 31 + (coat % 3) * 4, k);
+        box(x + v + 17, y - 54, 3, 31 + (coat % 3) * 4, "#667784");
+      }
+    } else if (kind === "sign") {
+      // A platform sign with the name scratched out.
+      for (const v of [-30, 28]) box(x + v, y - 52, 4, 54, "#254552");
+      box(x - 40, y - 62, 82, 26, "#0b111c");
+      box(x - 38, y - 60, 78, 22, "#203966");
+      box(x - 26, y - 51, 54, 4, "#a29a86");
+      box(x - 14, y - 53, 20, 8, "#203966");
+      box(x - 38, y - 8, 78, 6, "#6c3930");
     } else {
       crate(x - 15, y, 28);
       crate(x + 16, y + 5, 23);
       if (coat % 2) crate(x - 7, y - 28, 21);
     }
   }
-  ["tower", "works", "post"].forEach((clip, i) => {
+  (look < 0 ? ["tower", "works", "post"] : []).forEach((clip, i) => {
     const s = C.map.stops[i];
     put(clip, s.x, s.y + 6);
   });

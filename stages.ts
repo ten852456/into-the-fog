@@ -1,0 +1,382 @@
+import { C, setMinutes } from "./config.ts";
+import { T } from "./words.ts";
+// Story stages, the endless fog after them, and what each one teaches.
+export const LAMPS = 0,
+  VENTS = 1,
+  TRAMS = 2;
+export type Idea =
+  | "walk"
+  | "gear"
+  | "scissors"
+  | "lamps"
+  | "pot"
+  | "smith"
+  | "umbrella"
+  | "memory"
+  | "clock"
+  | "wake"
+  | "iron"
+  | "vents"
+  | "rune"
+  | "branch"
+  | "awaken"
+  | "reroll"
+  | "cabinet"
+  | "suitcase"
+  | "trams"
+  | "driver";
+export type Look = 0 | 1 | 2;
+// Names are in the text, in the same order.
+export const districts = [
+  { rule: LAMPS, boss: 3 },
+  { rule: VENTS, boss: 4 },
+  { rule: TRAMS, boss: 8 },
+] as const;
+// Ranks of fog for replaying a stage. Each keeps the rules of those before it
+// and adds one. Add a row to add a rank.
+export const ranks = [
+  { health: 1, bite: 1, coins: 1, luck: 1, lv: 0, power: 1 },
+  {
+    health: 1.35,
+    bite: 1.15,
+    coins: 1.4,
+    luck: 1.4,
+    lv: 3,
+    power: 1.12,
+  },
+  {
+    health: 2.45,
+    bite: 1.52,
+    coins: 1.8,
+    luck: 1.9,
+    lv: 6,
+    power: 1.26,
+  },
+  {
+    health: 3,
+    bite: 1.63,
+    coins: 2.3,
+    luck: 2.5,
+    lv: 9,
+    power: 1.42,
+  },
+  {
+    health: 3.7,
+    bite: 1.76,
+    coins: 2.8,
+    luck: 3.2,
+    lv: 12,
+    power: 1.6,
+  },
+];
+export type Stage = {
+  // "1-3" in town, "1-3r2" at rank 2, "e7" in the endless fog.
+  key: string;
+  // Difficulty step. 0-14 in town, then one more for each floor.
+  level: number;
+  look: Look;
+  rules: number[];
+  minutes: number;
+  // Enemy number and the share of the stage after which it appears.
+  foes: [number, number][];
+  boss: number;
+  ideas: Idea[];
+  // Enemy health, harm done to you, and crowd size against the free mode.
+  health: number;
+  bite: number;
+  crowd: number;
+  bossHealth: number;
+  // Lasting power this stage expects.
+  power: number;
+  rank: number;
+  // Luck and level of what drops here.
+  luck: number;
+  lv: number;
+  // Boss of another district that walks in halfway, or -1.
+  guest: number;
+  guestHealth: number;
+  floor: number;
+};
+const plan: { ideas: Idea[]; foes: [number, number][] }[] = [
+  { ideas: ["walk", "gear"], foes: [[0, 0]] },
+  {
+    ideas: ["scissors", "lamps"],
+    foes: [
+      [0, 0],
+      [1, 0.12],
+    ],
+  },
+  {
+    ideas: ["pot", "smith"],
+    foes: [
+      [0, 0],
+      [1, 0.08],
+      [2, 0.18],
+    ],
+  },
+  {
+    ideas: ["umbrella", "memory"],
+    foes: [
+      [0, 0],
+      [5, 0.1],
+      [1, 0.25],
+    ],
+  },
+  {
+    ideas: ["clock", "wake"],
+    foes: [
+      [0, 0],
+      [1, 0.08],
+      [2, 0.2],
+      [5, 0.35],
+    ],
+  },
+  {
+    ideas: ["iron", "vents"],
+    foes: [
+      [0, 0],
+      [6, 0.08],
+      [2, 0.3],
+    ],
+  },
+  {
+    ideas: ["rune", "branch"],
+    foes: [
+      [6, 0],
+      [1, 0.1],
+      [5, 0.25],
+    ],
+  },
+  {
+    ideas: ["awaken", "reroll"],
+    foes: [
+      [0, 0],
+      [6, 0.05],
+      [2, 0.12],
+      [1, 0.3],
+    ],
+  },
+  {
+    ideas: [],
+    foes: [
+      [6, 0],
+      [5, 0.08],
+      [2, 0.2],
+      [1, 0.3],
+    ],
+  },
+  {
+    ideas: ["cabinet"],
+    foes: [
+      [0, 0],
+      [6, 0.05],
+      [1, 0.15],
+      [5, 0.3],
+      [2, 0.4],
+    ],
+  },
+  {
+    ideas: ["suitcase", "trams"],
+    foes: [
+      [0, 0],
+      [7, 0.08],
+      [1, 0.25],
+    ],
+  },
+  {
+    ideas: [],
+    foes: [
+      [7, 0],
+      [5, 0.1],
+      [2, 0.25],
+    ],
+  },
+  {
+    ideas: [],
+    foes: [
+      [1, 0],
+      [7, 0.05],
+      [6, 0.15],
+      [0, 0.3],
+    ],
+  },
+  {
+    ideas: [],
+    foes: [
+      [7, 0],
+      [6, 0.08],
+      [5, 0.2],
+      [2, 0.3],
+      [1, 0.4],
+    ],
+  },
+  {
+    ideas: ["driver"],
+    foes: [
+      [0, 0],
+      [7, 0.05],
+      [1, 0.12],
+      [5, 0.25],
+      [6, 0.4],
+    ],
+  },
+];
+// One number for each stage, tuned with `node career.mjs`.
+export const scale = {
+  health: [
+    0.66, 0.72, 0.79, 0.93, 1, 1.14, 1.22, 1.38, 1.5, 1.6, 1.62, 1.63, 1.7,
+    1.84, 1.98,
+  ],
+  bite: [
+    0.6, 0.64, 0.68, 0.86, 1.1, 1.04, 1.04, 1.08, 1.06, 1.26, 0.94, 0.91, 0.95,
+    0.96, 1.14,
+  ],
+  crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  boss: [100, 47, 25],
+  power: [
+    100, 112, 120, 134, 148, 158, 166, 171, 176, 182, 189, 196, 204, 212, 219,
+  ],
+  // Every endless floor multiplies health and harm by these.
+  // Bosses down there share one health, whichever of the three walks in.
+  floor: { health: 1.045, bite: 1.02, boss: 1.05, power: 1.022, bossHp: 20000 },
+};
+export const town = plan.length;
+export const keyOf = (level: number) =>
+  Math.floor(level / 5) + 1 + "-" + ((level % 5) + 1);
+export function levelOf(key: string) {
+  const [, d, n, f] = /^(?:(\d)-(\d)|e(\d+))(?:r\d)?$/.exec(key) ?? [];
+  return f ? town + Number(f) - 1 : (Number(d) - 1) * 5 + Number(n) - 1;
+}
+export const validKey = (key: string) =>
+  /^([1-3]-[1-5](r[2-9])?|e[1-9]\d{0,3})$/.test(key);
+export const rankOf = (key: string) => Number(/r(\d)$/.exec(key)?.[1] ?? 1);
+const mixes = [
+  [LAMPS, VENTS],
+  [VENTS, TRAMS],
+  [LAMPS, TRAMS],
+  [LAMPS, VENTS, TRAMS],
+];
+// Someone from the next district who is not already here.
+const stranger = (level: number, foes: [number, number][]) =>
+  [6, 7, 5, 2, 1].find(
+    (id, i) =>
+      !foes.some(([k]) => k === id) && (i > 0 || level < 5 || level > 9),
+  ) ?? 0;
+export function stage(level: number, wish = 1): Stage {
+  const floor = Math.max(0, level - town + 1),
+    last = town - 1,
+    at = Math.min(level, last),
+    n = floor ? (floor - 1) % 5 : level % 5,
+    look = (floor ? (floor - 1) % 3 : Math.floor(level / 5)) as Look,
+    f = scale.floor,
+    // The endless fog climbs by floors instead.
+    rank = floor ? 1 : Math.max(1, Math.min(ranks.length, wish)),
+    h = ranks[rank - 1],
+    boss =
+      n === 4
+        ? floor
+          ? [3, 4, 8][(floor / 5 - 1) % 3]
+          : districts[look].boss
+        : -1,
+    foes: [number, number][] = floor
+      ? [0, 1, 2, 5, 6, 7]
+          .filter((id) => (id + floor) % 6 !== 0)
+          .map((id, i) => [id, i * 0.05])
+      : plan[level].foes;
+  return {
+    key: floor ? "e" + floor : keyOf(level) + (rank > 1 ? "r" + rank : ""),
+    level,
+    look,
+    rules: floor
+      ? mixes[(floor - 1) % 4]
+      : level || rank > 2
+        ? [districts[look].rule]
+        : [],
+    minutes: n === 4 ? 5 : 3,
+    foes:
+      rank > 3
+        ? [...foes, [stranger(level, foes), 0.15] as [number, number]]
+        : foes,
+    boss,
+    guest: rank > 4 ? [4, 8, 3][look] : -1,
+    guestHealth: (24000 / C.enemies[[4, 8, 3][look]][0]) * (0.7 + level * 0.06),
+    luck: h.luck,
+    lv: level + h.lv,
+    rank,
+    ideas: floor ? [] : plan[level].ideas,
+    health: scale.health[at] * f.health ** floor * h.health,
+    bite: scale.bite[at] * f.bite ** floor * h.bite,
+    crowd: scale.crowd[at],
+    // Bosses grow less than the crowd with rank, because time is short.
+    bossHealth:
+      h.health ** -0.1 *
+      (floor && boss >= 0
+        ? (f.bossHp / C.enemies[boss][0]) *
+          f.boss ** floor *
+          // The tram is seldom still enough to hit.
+          (boss === 8 ? 0.62 : 1)
+        : scale.boss[look]),
+    power: Math.round(scale.power[at] * f.power ** floor * h.power),
+    floor,
+  };
+}
+// Which idea arrives where. Someone who already knows the free mode keeps
+// everything from the first stage.
+const arrives = Object.fromEntries(
+  plan.flatMap((p, i) => p.ideas.map((k) => [k, i])),
+) as Record<Idea, number>;
+export const knows = (level: number, idea: Idea) => level >= arrives[idea];
+// Sets the shared clock for this stage. Call before making its Run.
+export function tune(s?: Stage, minutes = 5) {
+  setMinutes(s?.minutes ?? minutes);
+  if (!s) return;
+  if (s.boss >= 0) C.final = 210;
+  if (s.level < 2) C.steam.start = Infinity;
+}
+
+// What each stage is known for: one trade's favourite option line and one of
+// its two own pieces. Every trade has a place in every district.
+export type Star = { trade: number; line: number; own: number };
+const lines = [
+  [0, 5, 4],
+  [1, 3, 6],
+  [2, 7, 9],
+];
+export function star(level: number): Star {
+  const d = Math.floor(level / 5) % 3,
+    n = level % 5,
+    trade = n < 3 ? n : (d + n) % 3;
+  return {
+    trade,
+    line: lines[trade][d],
+    own: trade * 2 + ((d + (n > 2 ? 1 : 0)) % 2),
+  };
+}
+// Two small tasks for each stage, once each, at any rank, counted on a win.
+export type Task =
+  "whole" | "big" | "meet" | "lamp" | "vent" | "crush" | "boil" | "swift";
+export const taskOf = (level: number): Task[] =>
+  (
+    [
+      ["whole", "big"],
+      ["lamp", "whole"],
+      ["boil", "big"],
+      ["lamp", "meet"],
+      ["swift", "whole"],
+      ["vent", "big"],
+      ["meet", "whole"],
+      ["boil", "vent"],
+      ["big", "vent"],
+      ["swift", "vent"],
+      ["crush", "whole"],
+      ["boil", "crush"],
+      ["meet", "crush"],
+      ["whole", "crush"],
+      ["swift", "crush"],
+    ] as Task[][]
+  )[level] ?? [];
+// What a stage is called, in the language that is on.
+export const nameOf = (s: Stage) =>
+  s.floor
+    ? T.deepFloor(s.floor)
+    : T.stage(T.districts[s.look].name, (s.level % 5) + 1);

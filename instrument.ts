@@ -1,9 +1,11 @@
-import { actors, ground, previewHero } from "./art.ts";
+import { actors, ground, previewHero, strikes } from "./art.ts";
 import { prefs } from "./settings.ts";
 import { asset, cards, sheets } from "./atlas.ts";
 import { C } from "./config.ts";
+import { T } from "./words.ts";
 import {
   Run,
+  boss,
   dist,
   mapPoint,
   type Point,
@@ -46,7 +48,7 @@ function pixel(sheet: string, clip: string, scale: number, style = "ico") {
   const s = sheets[sheet],
     n = s.clips[clip].frames[0],
     [w, h] = s.cell;
-  return `<i aria-hidden="true" class="${style}" style="width:${w * scale}px;height:${h * scale}px;background:url(${asset(sheet + ".png")}) ${-(n % s.columns) * w * scale}px ${-Math.floor(n / s.columns) * h * scale}px/${s.image.width * scale}px ${s.image.height * scale}px"></i>`;
+  return `<i aria-hidden="true" class="${style}" style="width:${w * scale}px;height:${h * scale}px;background:url(${s.url ?? asset(sheet + ".png")}) ${-(n % s.columns) * w * scale}px ${-Math.floor(n / s.columns) * h * scale}px/${s.image.width * scale}px ${s.image.height * scale}px"></i>`;
 }
 // Whole multiples of 24 px only, so the pixel icons stay sharp.
 export function icon(id: number, size = 24) {
@@ -61,16 +63,18 @@ const art = (path: number, part: string, w: number, h: number) =>
 // Full figure for the trade, pause and end screens, always at its own size.
 export const bust = (path: number, mood: "calm" | "hurt" = "calm") =>
   art(path, mood, 200, 260);
-export const face = (path: number) => art(path, "calm-face", 96, 96);
+export const face = (path: number, mood: "calm" | "hurt" = "calm") =>
+  art(path, mood + "-face", 96, 96);
 export function chart(r: Run, size: number) {
-  const p = (v: Point) => mapPoint(v, size);
+  const p = (v: { x?: number; y: number }) =>
+    mapPoint({ x: v.x ?? 0, y: v.y }, size);
   const density = new Map<number, number>(),
     grid = C.map.grid,
     u = size / grid;
   let ink = "";
   for (const m of r.mobs) {
     const { x, y } = p(m);
-    if (m.id >= 3)
+    if (boss(m.id))
       ink += `<path transform="translate(${Math.max(6, Math.min(size - 6, x))} ${Math.max(6, Math.min(size - 6, y))})" d="M-7 -5L-3 0L0 -6L3 0L7 -5L6 5H-6Z" fill="#ff6876" stroke="#fff"/>`;
     else {
       const k = Math.floor(x / u) + grid * Math.floor(y / u);
@@ -84,7 +88,25 @@ export function chart(r: Run, size: number) {
         `<rect x="${(k % grid) * u}" y="${Math.floor(k / grid) * u}" width="${u}" height="${u}" fill="#e99163" opacity="${Math.min(0.86, 0.18 + n * 0.1)}"/>`,
     )
     .join("");
-  const places = C.map.stops
+  const story = r.stage,
+    marks =
+      r.lamps
+        .map((l) => {
+          const { x, y } = p(l),
+            lit = r.t < l.lit;
+          return `<circle cx="${x}" cy="${y}" r="${size > 150 ? 7 : 3.5}" fill="${lit ? "#ffce78" : r.t >= l.rest ? "#1c3643" : "#0a1a23"}" stroke="${r.t >= l.rest || lit ? "#ffce78" : "#667784"}" stroke-width="1.5"/>`;
+        })
+        .join("") +
+      (r.tram
+        ? `<path d="M0 ${p(r.tram).y}h${size}" stroke="#ff7952" stroke-width="5"/>`
+        : "") +
+      r.loot
+        .map((l) => {
+          const { x, y } = p(l);
+          return `<rect x="${x - 3}" y="${y - 3}" width="6" height="6" fill="#8fe0b4" stroke="#10171b"/>`;
+        })
+        .join("");
+  const places = (story ? [] : C.map.stops)
     .map((s, i) => {
       const { x, y } = p(s);
       return `<g transform="translate(${x} ${y}) scale(${size > 150 ? 1.7 : 1})">${i === r.event ? '<path d="M0 -12L12 0L0 12L-12 0Z" fill="#61441c" stroke="#ffcf54" stroke-width="2"/>' : ""}<path fill="#e6c28c" stroke="#261f21" d="${["M-4 5V-2L0 -7L4 -2V5Z", "M-6 5V-3L-1 0V-6H4V5Z", "M-6 -4H6V5H-6ZM-6 -4L0 1L6 -4"][i]}"/>${size > 150 ? `<text x="0" y="16" font-size="10" font-weight="bold" fill="#fff3bf" text-anchor="middle">${i + 1}</text>` : ""}</g>`;
@@ -93,18 +115,29 @@ export function chart(r: Run, size: number) {
   const d = p(C.risk);
   const bargain = `<path transform="translate(${d.x} ${d.y})" d="M0 -8L8 0L0 8L-8 0Z" fill="${r.risky ? "#c298cc" : "#332b49"}" stroke="${r.risky ? "#fff0bf" : "#667784"}" stroke-width="1.5"/>`;
   const { x, y } = p(r.p);
-  return `<svg width="${size}" height="${size}" viewBox="-6 -6 ${size + 12} ${size + 12}" aria-hidden="true"><rect width="${size}" height="${size}" fill="#0a1a23" stroke="#c99654" stroke-width="2"/>${[0.31, 0.55, 0.79].map((n) => `<path d="M0 ${size * n}h${size}" stroke="#354044" stroke-width="2" stroke-dasharray="5 3"/>`).join("")}${zones}${places}${r.settled ? "" : bargain}${ink}<path transform="translate(${x} ${y})" fill="#89fff1" stroke="#10171b" d="M0 -7L6 5L0 3L-6 5Z"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="-6 -6 ${size + 12} ${size + 12}" aria-hidden="true"><rect width="${size}" height="${size}" fill="#0a1a23" stroke="#c99654" stroke-width="2"/>${[0.31, 0.55, 0.79].map((n) => `<path d="M0 ${size * n}h${size}" stroke="#354044" stroke-width="2" stroke-dasharray="5 3"/>`).join("")}${zones}${places}${story || r.settled ? "" : bargain}${marks}${ink}<path transform="translate(${x} ${y})" fill="#89fff1" stroke="#10171b" d="M0 -7L6 5L0 3L-6 5Z"/></svg>`;
 }
 export function pointers(r: Run) {
   const cols = [
-    ...r.mobs.filter((m) => m.id >= 3).map((m) => ({ ...m, name: "บอส" })),
+    ...r.mobs
+      .filter((m) => boss(m.id))
+      .map((m) => ({ ...m, name: T.signs.boss })),
   ];
   const e = C.map.stops[r.event];
   const items: (Point & { name: string })[] = [
     ...cols,
-    ...r.mobs.filter((m) => m.elite).map((m) => ({ ...m, name: "ตัวถือรูน" })),
-    ...(e ? [{ ...e, name: "กิจกรรม" }] : []),
-    ...(r.risky ? [{ ...C.risk, name: "แท่นต่อรอง" }] : []),
+    ...r.mobs
+      .filter((m) => m.elite)
+      .map((m) => ({
+        ...m,
+        name: r.can("rune") ? T.signs.rune : T.signs.gear,
+      })),
+    ...r.loot.map((l) => ({
+      ...l,
+      name: l.item ? T.signs.drop : T.signs.memory,
+    })),
+    ...(e ? [{ ...e, name: T.signs.gift }] : []),
+    ...(r.risky ? [{ ...C.risk, name: T.risk }] : []),
   ];
   return items
     .map((m, i) => {
@@ -116,7 +149,7 @@ export function pointers(r: Run) {
         (innerWidth / 2 - 64) / Math.abs(x),
         (innerHeight / 2 - 195) / Math.abs(y),
       );
-      return `<span class="arrow" style="left:${innerWidth / 2 + x * k}px;top:${innerHeight / 2 + y * k + i * 42}px"><span style="transform:rotate(${Math.atan2(y, x)}rad)">➤</span> ${m.name} ${Math.ceil(dist(r.p, m) / C.map.units)} ม.</span>`;
+      return `<span class="arrow" style="left:${innerWidth / 2 + x * k}px;top:${innerHeight / 2 + y * k + i * 42}px"><span style="transform:rotate(${Math.atan2(y, x)}rad)">➤</span> ${m.name} ${Math.ceil(dist(r.p, m) / C.map.units)} ${T.signs.metres}</span>`;
     })
     .join("");
 }
@@ -189,6 +222,7 @@ export function demo(
       const scale = Math.min(0.62, 131 / (reach + 73));
       ctx.scale(scale, scale);
       ground(ctx, run);
+      strikes(ctx, run);
       previewHero(ctx, path);
       actors(ctx, run);
       ctx.restore();
@@ -240,7 +274,7 @@ export function demo(
         }
         if (rune === 3)
           for (let j = -2; j <= 2; j++) {
-            ctx.fillStyle = "#ff9b43";
+            ctx.fillStyle = "#86eee0";
             ctx.beginPath();
             ctx.moveTo(x + j * 10 - 5, 51);
             ctx.lineTo(x + j * 10 + 1, 34 + Math.sin(phase * 21 + j) * 6);
@@ -264,4 +298,18 @@ export function demo(
     if (!quiet) requestAnimationFrame(paint);
   };
   paint();
+}
+
+// Pieces, coins and scrap from gear.png, and memory cards.
+export const thing = (clip: string, scale = 1) => pixel("gear", clip, scale);
+export const memoryArt = (clip: string, scale = 1) =>
+  sheets.memories ? pixel("memories", clip, scale, "ico memory") : "";
+// One still figure of an enemy, cropped close.
+export function figure(clip: string, scale = 1) {
+  const s = sheets.monsters,
+    n = s.clips[clip + ".move"].frames[0],
+    w = 48,
+    x = (n % s.columns) * 80 + 16,
+    y = Math.floor(n / s.columns) * 80 + 16;
+  return `<i aria-hidden="true" class="ico" style="width:${w * scale}px;height:${w * scale}px;background:url(${asset("monsters.png")}) ${-x * scale}px ${-y * scale}px/${s.image.width * scale}px ${s.image.height * scale}px"></i>`;
 }

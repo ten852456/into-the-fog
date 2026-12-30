@@ -165,6 +165,134 @@
       ],
       "ms": 185,
       "loop": true
+    },
+    "umbrella.move": {
+      "frames": [
+        60,
+        61,
+        62,
+        63
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "umbrella.hit": {
+      "frames": [
+        64,
+        65
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "umbrella.defeat": {
+      "frames": [
+        66,
+        67,
+        68,
+        69
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "umbrella.warning": {
+      "frames": [
+        70,
+        71
+      ],
+      "ms": 150,
+      "loop": true
+    },
+    "iron.move": {
+      "frames": [
+        72,
+        73,
+        74,
+        75
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "iron.hit": {
+      "frames": [
+        76,
+        77
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "iron.defeat": {
+      "frames": [
+        78,
+        79,
+        80,
+        81
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "suitcase.move": {
+      "frames": [
+        84,
+        85,
+        86,
+        87
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "suitcase.hit": {
+      "frames": [
+        88,
+        89
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "suitcase.defeat": {
+      "frames": [
+        90,
+        91,
+        92,
+        93
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "tram.move": {
+      "frames": [
+        96,
+        97,
+        98,
+        99
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "tram.hit": {
+      "frames": [
+        100,
+        101
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "tram.defeat": {
+      "frames": [
+        102,
+        103,
+        104,
+        105
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "tram.warning": {
+      "frames": [
+        106,
+        107
+      ],
+      "ms": 150,
+      "loop": true
     }
   }
 }

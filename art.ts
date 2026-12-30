@@ -1,11 +1,27 @@
 import { prefs } from "./settings.ts";
 import { C } from "./config.ts";
-import { Run, worth, bulk, type Face, type Point, type Zone } from "./rules.ts";
+import { T } from "./words.ts";
+import {
+  Run,
+  worth,
+  bulk,
+  boss,
+  type Face,
+  type Loot,
+  type Point,
+  type Zone,
+} from "./rules.ts";
+import { rarities } from "./gear.ts";
+import { cfg } from "./feel/config.js";
+import * as feel from "./feel.ts";
 import { sprite, sheets, recolour } from "./atlas.ts";
-import { build, town, vents } from "./town.ts";
+import { town, vents } from "./town.ts";
+// Set in style.css. Named here because a canvas cannot read a class.
+const FONT = "Fog, Tahoma, sans-serif";
 type Pen = CanvasRenderingContext2D;
 let g: Pen;
-const bodies = ["cup", "scissors", "pot", "clock", "cabinet"];
+export const bodies =
+  "cup scissors pot clock cabinet umbrella iron suitcase tram".split(" ");
 // Skill order in config to effect clips.
 const clips = [
   "ember",
@@ -69,9 +85,9 @@ function carried(r: Run): [string, string, number] {
   if (r.path === 0) {
     const f = r.charge / r.furnaceNeed;
     return f >= 0.8
-      ? ["sweep.full", "#ffce78aa", 15]
+      ? ["sweep.full", "#fff1baaa", 15]
       : f >= 0.3
-        ? ["sweep.filling", "#c4794288", 15]
+        ? ["sweep.filling", "#b9a87888", 15]
         : ["sweep.empty", "#99513377", 15];
   }
   if (r.path === 1)
@@ -80,9 +96,9 @@ function carried(r: Run): [string, string, number] {
       : ["mirror.used", "#36626a77", -6];
   if (r.path === 2)
     return r.t - r.pressed < 0.35
-      ? ["carrier.stamping", "#ff7952aa", 14]
-      : ["carrier.idle", "#df463177", 14];
-  return ["plain", "#ffce78aa", 11];
+      ? ["carrier.stamping", "#86eee0aa", 14]
+      : ["carrier.idle", "#3fa79c77", 14];
+  return ["plain", "#fff1baaa", 11];
 }
 const hand = { south: -17, north: 17, east: 19, west: -19 };
 function wedge(q: Point, radius: number, angle: number, c: string) {
@@ -94,9 +110,9 @@ function wedge(q: Point, radius: number, angle: number, c: string) {
 }
 // The trade's own effect and colour, for auras and object marks.
 const trades = [
-  ["ember", "#ffce78", "#eca55788"],
+  ["ember", "#fff1ba", "#e9d9a088"],
   ["shard", "#c2dfc3", "#88b6ab88"],
-  ["seal", "#ff7952", "#df463177"],
+  ["seal", "#86eee0", "#3fa79c77"],
 ];
 // Each jump in power stays visible around the walker for the rest of the run:
 // a turning pair, then a ring, then a crown of light.
@@ -134,11 +150,29 @@ function power(r: Run) {
   if (wide) {
     const full = wide.walked / C.rune.walk;
     ring(x, y, 26, "#0b111c", 6);
-    ring(x, y, 26, C.skills[wide.id][7], full === 1 ? 5 : 3, full);
+    ring(x, y, 26, C.skills[wide.id][4], full === 1 ? 5 : 3, full);
   }
+  // Forged pieces: brass sparks at +4, a second turning ring at +7.
+  const best = Math.max(...r.kit.marks);
+  for (let i = 0; i < best * 4; i++) {
+    const a = (i * Math.PI) / (best * 2) - t * 1.3,
+      d = i % 2 && best > 1 ? 54 : 47;
+    box(
+      x + Math.cos(a) * d - 1,
+      y + 8 + Math.sin(a) * d * 0.55 - 1,
+      3,
+      3,
+      "#fff1ba",
+    );
+  }
+  if (r.kit.marks[1] && r.t >= r.guardAt) ring(x, y, 31, "#afeadeaa", 3);
+  if (r.t - r.guarded < 0.4)
+    ring(x, y, 31 + (r.t - r.guarded) * 120, "#afeade", 5);
+  if (r.worn(5) && r.still >= 1.2 && r.t >= r.canopyAt)
+    sprite(g, "monsters", "umbrella.warning", x, y - 22, 0, shadowed());
   if (r.ward > r.t) {
     orb(x, y, 33, "#afeade33");
-    ring(x, y, 33, "#afeade", 4, Math.min(1, (r.ward - r.t) / C.spare.shield));
+    ring(x, y, 33, "#afeade", 4, Math.min(1, (r.ward - r.t) / 6));
   }
   // The moment itself: one wave of light across the street.
   const f = r.flare;
@@ -166,13 +200,96 @@ function hero(r: Run) {
       : action === "hit"
         ? C.iframes - (r.immune - t)
         : t;
-  power(r);
-  glow(x + hand[r.face], y + drop, 58, light);
-  sprite(g, "sprites", `${set}.${r.face}.${action}`, x, y + 16, seconds);
+  const lean = pose(r);
+  glow(x + hand[r.face] + lean.x, y + drop, 58, light);
+  sprite(
+    g,
+    "sprites",
+    `${set}.${r.face}.${action}`,
+    x + lean.x,
+    y + 16 + lean.y,
+    seconds,
+  );
+  tool(r, x + lean.x, y + lean.y);
+}
+// Three beats: draw back just before a skill is ready, lunge as it lands, then
+// settle. The walker's place never waits for any of it.
+function pose(r: Run) {
+  if (prefs.quiet || r.cause) return { x: 0, y: 0 };
+  const last = feel.stage.swing,
+    since = last ? r.t - last.at : 9;
+  let k = 0,
+    angle = last?.angle ?? 0;
+  if (last) {
+    const w = feel.weightOf(last.skill),
+      strike = w.strike / 1000,
+      settle = w.settle / 1000;
+    if (since < strike) k = 1;
+    else if (since < strike + settle) k = 1 - (since - strike) / settle;
+    k *= 5 * w.force;
+  }
+  if (k < 0.5) {
+    const own = r.skills.find(
+      (s) =>
+        s.id >= 3 &&
+        s.next > r.t &&
+        s.next - r.t < feel.weightOf(s.id).wind / 1000,
+    );
+    const foe = own && r.nearest(r.p, 300);
+    if (own && foe) {
+      const w = feel.weightOf(own.id);
+      angle = Math.atan2(foe.y - r.p.y, foe.x - r.p.x);
+      k = -3.4 * w.force * (1 - ((own.next - r.t) * 1000) / w.wind);
+    }
+  }
+  return { x: Math.cos(angle) * k, y: Math.sin(angle) * k * 0.6 };
+}
+// The trade's own tool sweeps through the blow, heavier trades more slowly.
+function tool(r: Run, x: number, y: number) {
+  const s = feel.stage.swing;
+  if (!s || prefs.quiet || r.cause) return;
+  const w = feel.weightOf(s.skill),
+    age = (r.t - s.at) * 1000,
+    whole = w.strike + w.settle;
+  if (age > whole) return;
+  const u = Math.min(1, age / w.strike),
+    fade = Math.max(0, (age - w.strike) / w.settle),
+    turn = s.angle - 1.5 + 2.2 * u + 0.5 * fade,
+    size = 1 + w.force * 0.35;
+  g.save();
+  g.globalAlpha = 1 - fade * fade;
+  g.translate(x + Math.cos(turn) * 24 * size, y + Math.sin(turn) * 20 * size);
+  g.rotate(turn + Math.PI / 4);
+  g.scale(size, size);
+  sprite(g, "icons", ["brush", "mirror", "letter"][r.path] ?? "wick", 0, 0);
+  g.restore();
 }
 let shade: HTMLCanvasElement;
+// The art pack drew our fire, wax and furnace in the colours danger uses. Ours
+// turn teal and pale gold here, exact colour for colour, so red-orange is left
+// for danger alone.
+const calm: Record<number, number> = {
+  0xdf4631: 0x3fa79c,
+  0xff7952: 0x86eee0,
+  0x9d2c29: 0x2a7d78,
+  0x571f29: 0x1c4f52,
+  0xeca557: 0xe9d9a0,
+  0xffce78: 0xfff1ba,
+  0xc47942: 0xb9a878,
+  0x995133: 0x7d8a72,
+  0x6c3930: 0x4b6a60,
+};
+function ours(name: string) {
+  const c = recolour(name, (r, v, b) => {
+    const k = calm[(r << 16) | (v << 8) | b];
+    return k === undefined ? [r, v, b] : [k >> 16, (k >> 8) & 255, k & 255];
+  });
+  // Buttons and cards show icons through CSS, which needs an address.
+  Object.assign(sheets[name], { image: c, url: c.toDataURL() });
+}
 export function warm() {
-  build();
+  ours("effects");
+  ours("icons");
   // The reflection keeps the walker's outline in flat teal.
   shade = recolour("sprites", (r, v, b) => {
     const k = (r + v + b) / 765;
@@ -305,11 +422,22 @@ export function title(ctx: Pen, width: number, height: number, t: number) {
   g.restore();
 }
 // Red with ivory teeth always means "leave before this fills".
-function threat(q: Point, r: number, left: number, total: number) {
-  orb(q.x, q.y, r, "#df463148");
-  orb(q.x, q.y, r * Math.max(0, Math.min(1, 1 - left / total)), "#ff795266");
+// The filling lies under everyone. The edge is drawn after every effect, so a
+// busy screen can never hide it.
+function threat(
+  q: Point,
+  r: number,
+  left: number,
+  total: number,
+  over: boolean,
+) {
+  if (!over) {
+    orb(q.x, q.y, r, "#ff583648");
+    orb(q.x, q.y, r * Math.max(0, Math.min(1, 1 - left / total)), "#ff583666");
+    return;
+  }
   ring(q.x, q.y, r + 2, "#0b111c", 8);
-  ring(q.x, q.y, r, "#ff7952", 4);
+  ring(q.x, q.y, r, "#ff5836", 4);
   const n = Math.round(r / 8);
   g.fillStyle = "#fff0bf";
   for (let i = 0; i < n; i++) {
@@ -321,28 +449,41 @@ function threat(q: Point, r: number, left: number, total: number) {
     g.fill();
   }
 }
-function dangers(r: Run) {
-  const t = r.t;
-  for (const m of r.mobs) {
-    if (!m.dash) continue;
-    const { from, to, at } = m.dash,
-      length = Math.hypot(to.x - from.x, to.y - from.y),
-      wide = (C.enemies[1][4] + C.playerRadius) * 2,
-      ready = Math.max(0, Math.min(1, 1 - (at - t) / C.dash.windup));
-    g.save();
-    g.translate(from.x, from.y);
-    g.rotate(Math.atan2(to.y - from.y, to.x - from.x));
-    g.fillStyle = "#df463155";
+// A straight road something is about to charge along.
+function lane(
+  from: Point,
+  to: Point,
+  wide: number,
+  ready: number,
+  over: boolean,
+) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  g.save();
+  g.translate(from.x, from.y);
+  g.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+  if (!over) {
+    g.fillStyle = "#ff583655";
     g.fillRect(0, -wide / 2, length, wide);
-    g.fillStyle = "#ff795277";
+    g.fillStyle = "#ff583677";
     g.fillRect(0, -wide / 2, length * ready, wide);
+  } else {
     for (const s of [-1, 1]) {
       g.fillStyle = "#0b111c";
       g.fillRect(0, (s * wide) / 2 - 3, length, 6);
-      g.fillStyle = "#ff7952";
+      g.fillStyle = "#ff5836";
       g.fillRect(0, (s * wide) / 2 - 1.5, length, 3);
     }
-    // Chevrons show which way the blades will travel.
+    // Teeth point into the road on both sides.
+    g.fillStyle = "#ff5836";
+    for (let u = 6; u < length - 12; u += 24)
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(u, (s * wide) / 2);
+        g.lineTo(u + 12, (s * wide) / 2);
+        g.lineTo(u + 6, (s * wide) / 2 - s * 9);
+        g.fill();
+      }
+    // Chevrons show which way it will travel.
     g.fillStyle = "#fff0bf";
     for (let u = 34; u < length - 8; u += 36) {
       g.beginPath();
@@ -352,12 +493,86 @@ function dangers(r: Run) {
       g.lineTo(u + 4, 0);
       g.fill();
     }
-    g.restore();
   }
+  g.restore();
+}
+function dangers(r: Run, over: boolean) {
+  const t = r.t,
+    ready = (at: number, windup: number) =>
+      Math.max(0, Math.min(1, 1 - (at - t) / windup));
+  for (const m of r.mobs)
+    if (m.dash)
+      lane(
+        m.dash.from,
+        m.dash.to,
+        (bulk(m) + C.playerRadius) * 2,
+        ready(m.dash.at, (boss(m.id) ? C.rail : C.dash).windup),
+        over,
+      );
+  const a = r.tram;
+  if (a) {
+    const v = C.rules.trams,
+      far = C.arena + 200;
+    if (t < a.at + 0.5)
+      lane(
+        { x: -a.way * far, y: a.y },
+        { x: a.way * far, y: a.y },
+        v.wide * 2,
+        ready(a.at, v.warning),
+        over,
+      );
+    if (over && t >= a.at) {
+      const q = r.tramAt(a);
+      g.save();
+      g.translate(Math.round(q.x), Math.round(q.y));
+      g.scale(2 * a.way, 2);
+      for (const i of [2, 1]) {
+        box(-i * 42 - 20, -20, 40, 32, "#0b111c");
+        box(-i * 42 - 18, -18, 36, 28, "#558887");
+        for (const w of [-12, 0, 12])
+          box(-i * 42 + w - 4, -12, 8, 10, "#ffce78");
+      }
+      sprite(g, "monsters", "tram.warning", 0, -4, t);
+      g.restore();
+    }
+  }
+  for (const q of r.vents)
+    threat(q, C.rules.vents.radius, q.at - t, C.rules.vents.warning, over);
   for (const q of r.pools) {
+    if (q.hot) {
+      const R = C.press.radius;
+      if (over) {
+        ring(q.x, q.y, R - 1, "#0b111c", 5);
+        ring(q.x, q.y, R - 1, "#ff5836", 3);
+        g.fillStyle = "#fff0bf";
+        for (let i = 0; i < 6; i++) {
+          const a = i * 1.047;
+          g.beginPath();
+          g.moveTo(q.x + Math.cos(a - 0.16) * R, q.y + Math.sin(a - 0.16) * R);
+          g.lineTo(q.x + Math.cos(a + 0.16) * R, q.y + Math.sin(a + 0.16) * R);
+          g.lineTo(q.x + Math.cos(a) * (R - 8), q.y + Math.sin(a) * (R - 8));
+          g.fill();
+        }
+        continue;
+      }
+      g.globalAlpha = Math.min(1, (q.until - t) / 0.5);
+      orb(q.x, q.y, R, "#5a1c14");
+      ring(q.x, q.y, R - 1, "#ff5836", 3);
+      for (let i = -1; i <= 1; i++)
+        box(
+          q.x + i * 9 - 2,
+          q.y - 6 - Math.sin(t * 7 + i) * 3,
+          3,
+          11,
+          "#ff5836",
+        );
+      g.globalAlpha = 1;
+      continue;
+    }
     const R = C.pool.radius;
     if (t < q.at) {
-      threat(q, R, q.at - t, C.pool.windup);
+      threat(q, R, q.at - t, C.pool.windup, over);
+      if (!over) continue;
       const u = 1 - (q.at - t) / C.pool.windup,
         x = q.from.x + (q.x - q.from.x) * u,
         y = q.from.y + (q.y - q.from.y) * u - Math.sin(u * Math.PI) * 74;
@@ -367,26 +582,213 @@ function dangers(r: Run) {
       continue;
     }
     g.globalAlpha = Math.min(1, (q.until - t) / 0.35);
-    orb(q.x, q.y, R, "#332b49");
-    orb(q.x, q.y, R - 4, "#571f29");
-    ring(q.x, q.y, R - 2, "#ff7952", 4);
-    for (let i = 0; i < 11; i++) {
-      const u = (t * 1.6 + rand(i + 3)) % 1,
-        a = i * 2.4,
-        d = R * 0.8 * Math.sqrt(rand(i + 9));
-      ring(
-        q.x + Math.cos(a) * d,
-        q.y + Math.sin(a) * d - u * 7,
-        2 + u * 5,
-        "#ffce78",
-        2,
-      );
+    if (over) ring(q.x, q.y, R - 2, "#ff5836", 4);
+    else {
+      orb(q.x, q.y, R, "#332b49");
+      orb(q.x, q.y, R - 4, "#5a1c14");
+      for (let i = 0; i < 11; i++) {
+        const u = (t * 1.6 + rand(i + 3)) % 1,
+          a = i * 2.4,
+          d = R * 0.8 * Math.sqrt(rand(i + 9));
+        ring(
+          q.x + Math.cos(a) * d,
+          q.y + Math.sin(a) * d - u * 7,
+          2 + u * 5,
+          "#ffce78",
+          2,
+        );
+      }
     }
     g.globalAlpha = 1;
   }
   const q = r.steam ?? r.warning;
-  if (q && q.at > t) threat(q, C.blast, q.at - t, C.warning);
+  if (q && q.at > t) threat(q, C.blast, q.at - t, C.warning, over);
 }
+// Street lamps: dark, ready to light, or burning with a pool of slow light.
+function lamps(r: Run) {
+  const c = C.rules.lamps;
+  for (const l of r.lamps) {
+    if (Math.abs(l.x - r.p.x) > 900 || Math.abs(l.y - r.p.y) > 640) continue;
+    const lit = r.t < l.lit;
+    if (lit) {
+      g.globalAlpha = Math.min(1, (l.lit - r.t) / 2);
+      orb(l.x, l.y, c.radius, "#fff1ba26");
+      ring(l.x, l.y, c.radius, "#e9d9a0", 3);
+      ring(l.x, l.y, c.radius - 7, "#fff1ba66", 3, (l.lit - r.t) / c.seconds);
+      g.globalAlpha = 1;
+      glow(l.x, l.y - 78, 58, "#fff1babb");
+    } else if (r.t >= l.rest) {
+      ring(l.x, l.y, c.reach, "#88b6ab77", 2);
+      ring(l.x, l.y, c.reach, "#fff1ba", 6, l.hold / c.hold);
+    }
+    sprite(g, "town", "lamp", l.x, l.y + 6);
+    if (!lit) box(l.x - 9, l.y - 91, 19, 22, "#111f2caa");
+  }
+}
+// A found piece stands on its rarity's shape, so colour is never the only sign.
+function loot(r: Run, s: Loot) {
+  const age = r.t - s.at,
+    up = Math.max(0, 1 - age / 0.35),
+    bob = prefs.quiet ? 0 : Math.sin(r.t * 4 + s.x) * 2,
+    y = s.y - Math.sin(up * Math.PI) * 34 + bob,
+    { color, shape } =
+      s.card === undefined
+        ? rarities[s.item!.rarity]
+        : { color: "#f2d8ea", shape: "" };
+  if (!prefs.quiet) {
+    g.fillStyle = color + "33";
+    g.fillRect(Math.round(s.x) - 7, Math.round(s.y) - 90, 14, 90);
+    g.fillRect(Math.round(s.x) - 3, Math.round(s.y) - 90, 6, 90);
+  }
+  box(s.x - 17, y - 17, 34, 34, "#0b111c");
+  box(s.x - 15, y - 15, 30, 30, color);
+  box(s.x - 12, y - 12, 24, 24, "#192f3b");
+  sprite(
+    g,
+    "gear",
+    s.item ? ["tool", "coat", "charm"][s.item.slot] + s.item.kind : "memory",
+    s.x,
+    y,
+  );
+  if (shape) label(shape, s.x, y - 22, color, 16);
+}
+// Steam from the street, tea, hot footsteps and other things worn pieces do.
+function wornGround(r: Run) {
+  const t = r.t;
+  for (const q of r.spills) {
+    g.globalAlpha = Math.min(0.85, (q.until - t) / 0.6);
+    orb(q.x, q.y, q.r, "#39534f88");
+    ring(q.x, q.y, q.r, "#b9a878", 3);
+    ring(q.x + 14, q.y - 8, q.r * 0.4, "#e9d9a088", 2);
+    g.globalAlpha = 1;
+  }
+  for (const q of r.trail) {
+    g.globalAlpha = Math.max(0, 1 - (t - q.at) / C.worn.trail.seconds) * 0.8;
+    box(q.x - 9, q.y + 10, 18, 10, "#995133");
+    box(q.x - 5, q.y + 12, 10, 5, "#fff1ba");
+    g.globalAlpha = 1;
+  }
+  for (const q of r.steamed) {
+    const u = (t - q.at) / 0.6;
+    g.globalAlpha = 1 - u;
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4,
+        d = C.rules.vents.radius * u * (0.4 + rand(i));
+      orb(
+        q.x + Math.cos(a) * d,
+        q.y + Math.sin(a) * d - u * 40,
+        10 + u * 16,
+        "#c2dfc377",
+      );
+    }
+    g.globalAlpha = 1;
+  }
+  const b = r.jaws;
+  if (b && t - b.at < 0.6) {
+    const u = (t - b.at) / 0.6,
+      gap = Math.abs(Math.cos(u * Math.PI)) * 70 + 6;
+    g.globalAlpha = 1 - u * 0.7;
+    ring(b.x, b.y, 130, "#b9a878", 3);
+    g.fillStyle = "#fff0bf";
+    for (const s of [-1, 1])
+      for (let i = -3; i <= 3; i++) {
+        g.beginPath();
+        g.moveTo(b.x + i * 26 - 13, b.y + s * gap + s * 26);
+        g.lineTo(b.x + i * 26 + 13, b.y + s * gap + s * 26);
+        g.lineTo(b.x + i * 26, b.y + s * gap);
+        g.fill();
+      }
+    g.globalAlpha = 1;
+  }
+  if (t - r.stopped < 0.7) {
+    const u = (t - r.stopped) / 0.7;
+    ring(r.p.x, r.p.y, 210 * Math.min(1, u * 2), "#c298cc", 5 * (1 - u) + 1);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      box(
+        r.p.x + Math.cos(a) * 190 * u - 3,
+        r.p.y + Math.sin(a) * 190 * u - 3,
+        6,
+        6,
+        "#f2d8ea",
+      );
+    }
+  }
+}
+function wornAir(r: Run) {
+  const t = r.t;
+  for (const s of r.slashes) {
+    const u = (t - s.at) / 0.3;
+    if (s.reach < 0) {
+      // A small suitcase flies at one enemy.
+      const d = -s.reach * u;
+      box(
+        s.x + Math.cos(s.angle) * d - 7,
+        s.y + Math.sin(s.angle) * d - 6,
+        14,
+        12,
+        "#0b111c",
+      );
+      box(
+        s.x + Math.cos(s.angle) * d - 5,
+        s.y + Math.sin(s.angle) * d - 4,
+        10,
+        8,
+        "#e9d9a0",
+      );
+      continue;
+    }
+    g.strokeStyle = "#fff0bf";
+    g.lineWidth = 7 * (1 - u) + 1;
+    g.beginPath();
+    g.arc(
+      s.x,
+      s.y,
+      s.reach * (0.6 + 0.35 * u),
+      s.angle - 0.75,
+      s.angle - 0.75 + 1.5 * Math.min(1, u * 1.6),
+    );
+    g.stroke();
+  }
+  const b = r.wraith;
+  if (b) {
+    const u = (t - b.at) * C.worn.cut.speed;
+    g.save();
+    g.globalAlpha = 0.8;
+    g.translate(b.x + Math.cos(b.angle) * u, b.y + Math.sin(b.angle) * u);
+    g.rotate(b.angle + Math.PI / 2);
+    sprite(g, "monsters", "scissors.move", 0, 0, t * 2, shadowed());
+    g.restore();
+  }
+  const a = r.lastTram;
+  if (a && t - a.at < 0.6) {
+    const u = (t - a.at) / 0.6;
+    g.save();
+    g.globalAlpha = 0.65 * (1 - u * 0.5);
+    g.translate(a.x, a.y);
+    g.rotate(a.angle);
+    box(-420, -44, 840, 3, "#c2dfc3");
+    box(-420, 41, 840, 3, "#c2dfc3");
+    g.translate(-420 + 840 * u, 0);
+    g.scale(1.5, 1.5);
+    sprite(g, "monsters", "tram.move", 0, 0, t, shadowed());
+    g.restore();
+  }
+  for (const q of r.wisps) {
+    glow(q.x, q.y, 26, "#fff1ba99");
+    sprite(g, "effects", "ember", q.x, q.y, (t * 0.7) % 0.34);
+  }
+}
+// Friendly shapes borrowed from enemies are always flat teal.
+let pale: HTMLCanvasElement | undefined;
+const shadowed = () =>
+  (pale ??= recolour("monsters", (r, v, b) =>
+    r + v + b < 110
+      ? [0x25, 0x45, 0x52]
+      : r + v + b < 420
+        ? [0x55, 0x88, 0x87]
+        : [0xc2, 0xdf, 0xc3],
+  ));
 // Quiet copper chips on the ground. Only large ones carry a bright core.
 function sparks(r: Run, seen: (p: Point, pad?: number) => boolean) {
   const { base, root, most } = C.xp.size;
@@ -402,15 +804,15 @@ function sparks(r: Run, seen: (p: Point, pad?: number) => boolean) {
     g.rotate(Math.PI / 4);
     g.fillStyle = "#0b111c";
     g.fillRect(-s - 1.5, -s - 1.5, s * 2 + 3, s * 2 + 3);
-    g.fillStyle = big ? "#c47942" : "#995133";
+    g.fillStyle = big ? "#b9a878" : "#995133";
     g.fillRect(-s, -s, s * 2, s * 2);
-    g.fillStyle = big ? "#ffce78" : "#eca557";
+    g.fillStyle = big ? "#fff1ba" : "#e9d9a0";
     g.fillRect(-s * 0.55, -s * 0.55, s * 1.1, s * 1.1);
     g.restore();
   }
 }
 function label(text: string, x: number, y: number, c = "#fff0bf", size = 16) {
-  g.font = `bold ${size}px Tahoma`;
+  g.font = `bold ${size}px ${FONT}`;
   g.textAlign = "center";
   g.lineWidth = 5;
   g.strokeStyle = "#0b111c";
@@ -442,13 +844,13 @@ function reaction(
     // Soot goes off: a dark puff with fire breaking through.
     g.globalAlpha = 1 - u * 0.7;
     orb(b.x, b.y, b.radius * u, "#241b23aa");
-    orb(b.x, b.y, b.radius * u * 0.6, "#ff795277");
-    ring(b.x, b.y, b.radius * u, "#ffce78", kind ? 8 : 4);
+    orb(b.x, b.y, b.radius * u * 0.6, "#e9d9a055");
+    ring(b.x, b.y, b.radius * u, "#fff1ba", kind ? 8 : 4);
     around(kind ? 8 : 4, b.radius * u * 0.75, "ember");
   } else if (kind === 1) {
     // The mark repeats the cut: two crossing slashes.
     for (const s of [-1, 1]) {
-      g.strokeStyle = s > 0 ? "#fff0bf" : "#ff7952";
+      g.strokeStyle = s > 0 ? "#fff0bf" : "#86eee0";
       g.lineWidth = 6 * (1 - u) + 1;
       g.beginPath();
       g.moveTo(b.x - 30, b.y - 30 * s);
@@ -490,8 +892,8 @@ function relic(r: Run) {
       : r.is(0, 1)
         ? C.branch.sooty.radius
         : C.furnace.radius;
-    ring(x, y, R, "#eca55788", 2);
-    ring(x, y, R * u, "#ffce78", 4);
+    ring(x, y, R, "#e9d9a088", 2);
+    ring(x, y, R * u, "#fff1ba", 4);
   }
   if (r.echo) {
     const e = r.echo,
@@ -511,41 +913,17 @@ function relic(r: Run) {
     g.setLineDash([]);
     ghost(e.x, e.y, e.face, 0.85, t);
     label(
-      (e.strong ? "เงาแรง " : "เงามาช้า ") + Math.max(0, e.at - t).toFixed(1),
+      T.reflection(e.strong, Math.max(0, e.at - t).toFixed(1)),
       e.x,
       e.y - 40,
       "#c2dfc3",
     );
   }
-  if (r.marked) {
-    const m = r.marked,
-      size = bulk(m) + 13;
-    ring(m.x, m.y, size, "#0b111c", 7);
-    ring(m.x, m.y, size, "#df4631", r.is(2, 0) ? 6 : 4);
-    if (r.is(2, 0))
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + (prefs.quiet ? 0 : t);
-        box(
-          m.x + Math.cos(a) * (size + 7) - 4,
-          m.y + Math.sin(a) * (size + 7) - 4,
-          8,
-          8,
-          "#ffce78",
-        );
-      }
-    const up = m.y - size - 14;
-    sprite(g, "icons", "stamp", m.x, up);
-    // One brass pip for each time the mark has moved on, six to a row.
-    for (let i = 0; i < r.rank; i++)
-      box(
-        m.x - 23 + (i % 6) * 8,
-        up - 19 - Math.floor(i / 6) * 8,
-        6,
-        6,
-        "#ffce78",
-      );
-  }
+  // Only the newest reactions are drawn. The object always is.
+  const states = r.bursts.filter((b) => b.kind > 2),
+    old = new Set(states.slice(0, Math.max(0, states.length - 5)));
   for (const b of r.bursts) {
+    if (old.has(b)) continue;
     const age = t - b.at,
       u = Math.min(1, age / 0.34);
     if (age > 0.42) continue;
@@ -555,7 +933,7 @@ function relic(r: Run) {
     }
     const kind = ["furnace", "mirror", "stamp"][b.kind];
     if (b.kind === 0) {
-      ring(b.x, b.y, b.radius * u, "#ffce78", 6 * (1 - u) + 2);
+      ring(b.x, b.y, b.radius * u, "#fff1ba", 6 * (1 - u) + 2);
       for (let i = 0; i < 14; i++) {
         const a = i * 0.449,
           d = b.radius * u * (i % 2 ? 0.92 : 0.6);
@@ -611,13 +989,45 @@ function relic(r: Run) {
         t,
       );
       g.globalAlpha = 1;
-    } else ring(b.x, b.y, b.radius * u, "#ff7952", 3);
+    } else ring(b.x, b.y, b.radius * u, "#86eee0", 3);
     sprite(g, "effects", kind, b.x, b.y, age);
+  }
+}
+// Marks that belong to an enemy or name a blow stay readable above the crowd.
+function relicMarks(r: Run) {
+  const t = r.t;
+  if (r.marked) {
+    const m = r.marked,
+      size = bulk(m) + 13;
+    ring(m.x, m.y, size, "#0b111c", 7);
+    ring(m.x, m.y, size, "#3fa79c", r.is(2, 0) ? 6 : 4);
+    if (r.is(2, 0))
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + (prefs.quiet ? 0 : t);
+        box(
+          m.x + Math.cos(a) * (size + 7) - 4,
+          m.y + Math.sin(a) * (size + 7) - 4,
+          8,
+          8,
+          "#fff1ba",
+        );
+      }
+    const up = m.y - size - 14;
+    sprite(g, "icons", "stamp", m.x, up);
+    // One brass pip for each time the mark has moved on, six to a row.
+    for (let i = 0; i < r.rank; i++)
+      box(
+        m.x - 23 + (i % 6) * 8,
+        up - 19 - Math.floor(i / 6) * 8,
+        6,
+        6,
+        "#fff1ba",
+      );
   }
   const c = r.callout;
   if (c && t - c.at < C.mirror.show)
     label(
-      `${C.relics[1].name} ${c.value}${c.strong ? "!" : ""}`,
+      `${T.relics[1].name} ${c.value}${c.strong ? "!" : ""}`,
       c.x,
       c.y - 58 - (prefs.quiet ? 0 : (t - c.at) * 22),
       c.strong ? "#fff0bf" : "#c2dfc3",
@@ -653,7 +1063,7 @@ export function ground(ctx: Pen, r: Run) {
   // The echo rune leaves your outline behind until it casts again.
   for (const e of r.ghosts) {
     const u = (t - e.at) / (e.until - e.at),
-      k = C.skills[e.skill][7];
+      k = C.skills[e.skill][4];
     orb(e.x, e.y + 14, 20, k + "33");
     ring(e.x, e.y, 28, k, 3, u);
     ghost(e.x, e.y, e.face, 0.6, t);
@@ -684,8 +1094,8 @@ function patch(z: Zone, t: number) {
   g.globalAlpha = Math.min(1, (z.until - t) / 0.4);
   if (id === 3) {
     // A brush stroke burns as a ring you can stand inside.
-    ring(z.x, z.y, R, "#6c393088", 16);
-    ring(z.x, z.y, R, "#eca55799", 5);
+    ring(z.x, z.y, R, "#39534f88", 16);
+    ring(z.x, z.y, R, "#e9d9a099", 5);
     for (let i = 0; i < 8; i++)
       flame(
         z.x + Math.cos(i * 0.785) * R,
@@ -695,14 +1105,14 @@ function patch(z: Zone, t: number) {
   } else if (id === 10) {
     // Wax drips into a glowing pool around its seal.
     // Amber, because solid red always means danger to you.
-    orb(z.x, z.y, R, "#41272a99");
-    orb(z.x, z.y, R * 0.72, "#c4794255");
+    orb(z.x, z.y, R, "#1c3a3c99");
+    orb(z.x, z.y, R * 0.72, "#b9a87855");
     sprite(g, "icons", "seal", z.x, z.y);
     for (let i = 0; i < 3; i++)
       flame(z.x + (i - 1) * R * 0.55, z.y - R * 0.3, i);
   } else if (id === 2) {
     // Ash glows in scattered cinders.
-    orb(z.x, z.y, R, "#41272a99");
+    orb(z.x, z.y, R, "#1c3a3c99");
     for (let i = 0; i < 9; i++) {
       const d = R * 0.85 * Math.sqrt((i + 0.3) / 9);
       box(
@@ -710,7 +1120,7 @@ function patch(z: Zone, t: number) {
         z.y + Math.sin(i * 2.4) * d - 3,
         6,
         6,
-        Math.sin(t * 8 + i) > 0 ? "#ffce78" : "#c47942",
+        Math.sin(t * 8 + i) > 0 ? "#fff1ba" : "#b9a878",
       );
     }
     flame(z.x, z.y - 8, 0);
@@ -721,6 +1131,83 @@ function patch(z: Zone, t: number) {
   }
   g.globalAlpha = 1;
 }
+let dim = 1,
+  sheet: HTMLCanvasElement | undefined;
+function veil(w: number, h: number, alpha: number, draw: () => void) {
+  const under = g;
+  sheet ??= document.createElement("canvas");
+  if (sheet.width !== w || sheet.height !== h) {
+    sheet.width = w;
+    sheet.height = h;
+  }
+  const top = sheet.getContext("2d")!;
+  top.setTransform(1, 0, 0, 1, 0, 0);
+  top.clearRect(0, 0, w, h);
+  top.imageSmoothingEnabled = false;
+  top.setTransform(under.getTransform());
+  g = top;
+  draw();
+  g = under;
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = alpha;
+  g.drawImage(sheet, 0, 0);
+  g.restore();
+}
+// Bits of china, iron, wood and brass knocked loose by a blow.
+function chips(t: number) {
+  if (prefs.quiet) return;
+  for (const c of feel.stage.chips) {
+    const u = t - c.at,
+      k = u / c.life;
+    g.globalAlpha = 1 - k * k;
+    const x = c.x + c.dx * u,
+      y = c.y + c.dy * u + 170 * u * u;
+    box(x - 1, y - 1, c.size + 2, c.size + 2, "#0b111c");
+    box(x, y, c.size, c.size, c.color);
+  }
+  g.globalAlpha = 1;
+}
+// Fog drifts in from the edges, parts around the lantern and gives way for a
+// moment to a heavy blow. The middle of the screen always stays clear.
+let edges: HTMLCanvasElement | undefined;
+function fog(r: Run, w: number, h: number, cx: number, cy: number) {
+  const t = prefs.quiet ? 0 : r.t,
+    x = w / 2,
+    y = h / 2,
+    clear = Math.min(w, h) * 0.34 + feel.stage.bend + 3 * Math.sin(t * 8);
+  if (!edges || edges.width !== w || edges.height !== h) {
+    edges = document.createElement("canvas");
+    edges.width = w;
+    edges.height = h;
+    const p = edges.getContext("2d")!,
+      a = p.createRadialGradient(x, y, 40, x, y, Math.max(w, h) * 0.72);
+    a.addColorStop(0, "#ffeab71c");
+    a.addColorStop(0.45, "#718a960a");
+    a.addColorStop(1, "#01081378");
+    p.fillStyle = a;
+    p.fillRect(0, 0, w, h);
+  }
+  g.drawImage(edges, 0, 0);
+  for (let i = 1; i < 16; i++) {
+    const span = w + 460,
+      tall = h + 400,
+      a =
+        ((((rand(i) * span + t * (9 + (i % 4) * 4) - cx * 0.35) % span) +
+          span) %
+          span) -
+        230,
+      b =
+        ((((rand(i + 7) * tall - cy * 0.35 + Math.sin(i + t * 0.5) * 22) %
+          tall) +
+          tall) %
+          tall) -
+        200,
+      d = Math.hypot(a - x, b - y) || 1,
+      k = Math.max(1, (clear + 90) / d);
+    glow(x + (a - x) * k, y + (b - y) * k, 190, "#a9c6cf20");
+  }
+}
 export function field(ctx: Pen, w: number, h: number, r: Run) {
   g = ctx;
   g.imageSmoothingEnabled = false;
@@ -730,7 +1217,15 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
   box(0, 0, w, h, "#0b111c");
   town(g, cx, cy, w, h);
   g.save();
-  g.translate(Math.floor(w / 2) - cx, Math.floor(h / 2) - cy);
+  const since = t - feel.stage.shakeAt,
+    jolt =
+      since >= 0 && since < 0.14 && !prefs.quiet
+        ? feel.stage.shake * (1 - since / 0.14)
+        : 0;
+  g.translate(
+    Math.floor(w / 2) - cx + Math.round(Math.sin(t * 91) * jolt),
+    Math.floor(h / 2) - cy + Math.round(Math.cos(t * 77) * jolt),
+  );
   const seen = (p: Point, pad = 60) =>
     Math.abs(p.x - cx) < w / 2 + pad && Math.abs(p.y - cy) < h / 2 + pad;
   for (const [x, y] of vents) {
@@ -740,20 +1235,20 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
       orb(x + u * 24, y - 56 * u, 6 + u * 16, "#88b6ab1f");
     }
   }
-  for (const [i, s] of C.map.stops.entries()) {
+  for (const [i, s] of (r.stage ? [] : C.map.stops).entries()) {
     if (!seen(s, 160)) continue;
     if (i === r.event) {
-      orb(s.x, s.y, C.map.radius, "#eca5572e");
-      ring(s.x, s.y, C.map.radius, "#c47942", 3);
-      ring(s.x, s.y, C.map.radius, "#ffce78", 6, r.hold / C.map.hold);
+      orb(s.x, s.y, C.map.radius, "#e9d9a02e");
+      ring(s.x, s.y, C.map.radius, "#b9a878", 3);
+      ring(s.x, s.y, C.map.radius, "#fff1ba", 6, r.hold / C.map.hold);
       const bob = prefs.quiet ? 0 : Math.sin(t * 4) * 4;
-      box(s.x - 5, s.y - 140 + bob, 10, 10, "#ffce78");
-      box(s.x - 2, s.y - 130 + bob, 4, 5, "#ffce78");
+      box(s.x - 5, s.y - 140 + bob, 10, 10, "#fff1ba");
+      box(s.x - 2, s.y - 130 + bob, 4, 5, "#fff1ba");
     }
     const sx = s.x - cx + w / 2,
       sy = s.y - cy + h / 2;
     if (sx > 84 && sx < w - 84 && sy > 150 && sy < h - 110)
-      label(s.name, s.x, s.y + 32);
+      label(T.stops[i], s.x, s.y + 32);
   }
   if (r.risky && seen(C.risk, 160)) {
     const s = C.risk;
@@ -764,34 +1259,36 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
     box(s.x - 18, s.y - 2, 36, 16, "#564469");
     box(s.x - 14, s.y - 8, 28, 6, "#c298cc");
     sprite(g, "icons", "seal", s.x, s.y - 26);
-    label(s.name, s.x, s.y + 40);
+    label(T.risk, s.x, s.y + 40);
   }
+  lamps(r);
   sparks(r, seen);
-  ground(g, r);
-  dangers(r);
+  dangers(r, false);
+  // Everything of ours goes on one sheet under the enemies. The setting and any
+  // danger close by fade that whole sheet, never the danger.
+  const near = feel.danger(r) < 70 ? cfg.warningDim : 1;
+  dim += (near - dim) * 0.16;
+  veil(w, h, (Number(prefs.ours) / 100) * dim, () => {
+    ground(g, r);
+    wornGround(r);
+    power(r);
+    relic(r);
+    strikes(g, r);
+    wornAir(r);
+  });
   for (const d of r.defeated)
     if (seen(d))
       sprite(g, "monsters", bodies[d.id] + ".defeat", d.x, d.y, t - d.at);
-  hero(r);
   actors(g, r);
-  relic(r);
+  relicMarks(r);
+  hero(r);
+  chips(t);
+  for (const s of r.loot) if (seen(s)) loot(r, s);
+  dangers(r, true);
   g.restore();
-  // Slow fog banks drift over the street but stay faint around the walker.
-  for (let i = 1; i < 12; i++) {
-    const span = w + 460;
-    glow(
-      ((((rand(i) * span + t * (9 + (i % 4) * 4) - cx * 0.35) % span) + span) %
-        span) -
-        230,
-      ((((rand(i + 7) * (h + 400) - cy * 0.35) % (h + 400)) + h + 400) %
-        (h + 400)) -
-        200,
-      220,
-      "#88b6ab22",
-    );
-  }
+  fog(r, w, h, cx, cy);
   if (prefs.numbers) {
-    g.font = "bold 14px Tahoma";
+    g.font = `bold 14px ${FONT}`;
     g.textAlign = "center";
     g.fillStyle = "#fff0bf";
     for (const n of r.numbers)
@@ -804,7 +1301,7 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
 }
 // What a rune adds to the look of a hit, in that skill's own colour.
 function runeMark(b: Run["hits"][number], u: number) {
-  const k = C.skills[b.skill][7],
+  const k = C.skills[b.skill][4],
     a = Math.atan2(b.y - b.from.y, b.x - b.from.x);
   if (b.rune === 0) {
     // Split: a bright road with arrowheads for each direction.
@@ -881,7 +1378,7 @@ export function actors(ctx: Pen, r: Run) {
     const size = bulk(m),
       name = bodies[m.id],
       aiming = m.dash && t < m.dash.at,
-      boiling = m.id >= 3 && r.warning && r.warning.at > t;
+      boiling = boss(m.id) && r.warning && r.warning.at > t;
     // Newcomers step out of the fog instead of popping in.
     g.globalAlpha = Math.min(1, 0.15 + (t - (m.born ?? -9)) * 2);
     box(m.x - size, m.y + size, size * 2, 5, "#0b111c88");
@@ -892,7 +1389,12 @@ export function actors(ctx: Pen, r: Run) {
         sprite(
           g,
           "monsters",
-          name + (boiling ? ".warning" : flash ? ".hit" : ".move"),
+          name +
+            (boiling || (m.shut ?? 0) > t || (m.dash && boss(m.id))
+              ? ".warning"
+              : flash
+                ? ".hit"
+                : ".move"),
           x,
           y,
           flash && !boiling
@@ -904,7 +1406,7 @@ export function actors(ctx: Pen, r: Run) {
     if (m.elite) {
       // Twice the size, on a gold ring, carrying its rune overhead.
       ring(m.x, m.y + size * 0.6, size + 8, "#0b111c", 7);
-      ring(m.x, m.y + size * 0.6, size + 8, "#ffce78", 3);
+      ring(m.x, m.y + size * 0.6, size + 8, "#fff1ba", 3);
       g.save();
       g.translate(Math.round(m.x + shake), Math.round(m.y));
       g.scale(2, 2);
@@ -912,17 +1414,29 @@ export function actors(ctx: Pen, r: Run) {
       g.restore();
       const up = m.y - size - 34;
       box(m.x - 15, up - 15, 30, 30, "#0b111c");
-      box(m.x - 13, up - 13, 26, 26, "#c47942");
+      box(m.x - 13, up - 13, 26, 26, "#b9a878");
       box(m.x - 11, up - 11, 22, 22, "#203966");
-      sprite(g, "icons", "repeat", m.x, up);
+      if (!r.stage || r.can("rune")) sprite(g, "icons", "repeat", m.x, up);
+      else sprite(g, "gear", "scrap", m.x, up);
+    } else if (m.kick && t - m.kick.at < m.kick.hold + 0.2) {
+      // Struck: held for a blink, knocked away, then back where it really is.
+      const { x, y, at, hold, squash } = m.kick,
+        u = Math.max(0, (t - at - hold) / 0.2),
+        k = (1 - u) ** 2 * Math.min(1, u * 6),
+        q = squash * (1 - u);
+      g.save();
+      g.translate(Math.round(m.x + x * k), Math.round(m.y + y * k + size * q));
+      g.scale(1 + q, 1 - q);
+      draw(0, 0);
+      g.restore();
     } else draw(m.x + shake, m.y);
     // Closed doors on the last boss: one brass plate for each still standing.
     for (let i = 0; i < (m.doors ?? 0); i++) {
       const a = (i * Math.PI * 2) / C.doors.count + (prefs.quiet ? 0 : t * 0.6);
       for (const [w, k] of [
         [15, "#0b111c"],
-        [10, "#c47942"],
-        [4, "#ffce78"],
+        [10, "#b9a878"],
+        [4, "#fff1ba"],
       ] as [number, string][]) {
         g.strokeStyle = k;
         g.lineWidth = w;
@@ -930,6 +1444,18 @@ export function actors(ctx: Pen, r: Run) {
         g.arc(m.x, m.y, size + 20, a, a + 1.7);
         g.stroke();
       }
+    }
+    if ((m.shut ?? 0) > t) {
+      // Everyone inside this ring is sheltered until it closes.
+      orb(m.x, m.y, C.canopy.radius, "#87659c33");
+      ring(
+        m.x,
+        m.y,
+        C.canopy.radius,
+        "#c298cc",
+        3,
+        (m.shut! - t) / C.canopy.seconds,
+      );
     }
     if (still) ring(m.x, m.y, size + 5, "#7cebd5", 3);
     if ((m.soot ?? 0) > t) {
@@ -967,13 +1493,32 @@ export function actors(ctx: Pen, r: Run) {
       sprite(g, "icons", "seal", m.x + size * 0.4, m.y - size - 10);
     g.globalAlpha = 1;
   }
-  for (const b of r.hits) {
-    const age = t - b.time,
+  g = old;
+}
+// Our own hits. Drawn under every enemy.
+export function strikes(ctx: Pen, r: Run) {
+  const old = g;
+  g = ctx;
+  const t = r.t;
+  // Late builds land dozens of hits at once. The newest keep their full shape,
+  // the rest fade to a small sprite so danger and enemies stay readable.
+  const many = r.hits.length,
+    full = many - 9;
+  for (const [n, b] of r.hits.entries()) {
+    if (n < many - 22) continue;
+    const plain = n < full,
+      age = t - b.time,
       u = Math.min(1, age / C.hitDuration),
       clip = clips[b.skill];
-    g.globalAlpha = Math.max(0, 1 - u * 0.75);
+    g.globalAlpha = Math.max(0, 1 - u * 0.75) * (many > 9 ? 0.72 : 1);
+    if (plain) {
+      g.globalAlpha *= 0.5;
+      sprite(g, "effects", clip, b.x, b.y, age);
+      g.globalAlpha = 1;
+      continue;
+    }
     if (b.line) {
-      g.strokeStyle = "#c4794266";
+      g.strokeStyle = "#b9a87866";
       g.lineWidth = Math.min(16, b.radius * 0.5);
       g.beginPath();
       g.moveTo(b.from.x, b.from.y);
@@ -1009,7 +1554,7 @@ export function actors(ctx: Pen, r: Run) {
       // The brush head sweeps the edge it can reach.
       for (let i = 0; i < 4; i++) {
         const a = u * 5 + (i * Math.PI) / 2;
-        ring(b.x, b.y, b.radius * 0.8, "#c4794255", 8);
+        ring(b.x, b.y, b.radius * 0.8, "#b9a87855", 8);
         sprite(
           g,
           "effects",

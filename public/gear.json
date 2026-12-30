@@ -1,0 +1,147 @@
+{
+  "image": "gear.png",
+  "cell": [
+    24,
+    24
+  ],
+  "columns": 9,
+  "anchor": [
+    12,
+    12
+  ],
+  "clips": {
+    "tool0": {
+      "frames": [
+        0
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "tool1": {
+      "frames": [
+        1
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "tool2": {
+      "frames": [
+        2
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "coat0": {
+      "frames": [
+        3
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "coat1": {
+      "frames": [
+        4
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "coat2": {
+      "frames": [
+        5
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "charm0": {
+      "frames": [
+        6
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "charm1": {
+      "frames": [
+        7
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "charm2": {
+      "frames": [
+        8
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "own0": {
+      "frames": [
+        9
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "own1": {
+      "frames": [
+        10
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "own2": {
+      "frames": [
+        11
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "own3": {
+      "frames": [
+        12
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "own4": {
+      "frames": [
+        13
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "own5": {
+      "frames": [
+        14
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "coin": {
+      "frames": [
+        15
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "scrap": {
+      "frames": [
+        16
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "anvil": {
+      "frames": [
+        17
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "memory": {
+      "frames": [
+        18
+      ],
+      "ms": 0,
+      "loop": false
+    }
+  }
+}

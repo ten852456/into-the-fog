@@ -17,6 +17,7 @@ import {
   MARK,
 } from "./rules.ts";
 import { C } from "./config.ts";
+import { T } from "./words.ts";
 import * as saves from "./save.ts";
 import { answer, dodge } from "./pilot.mjs";
 const quiet = (path = 0) => {
@@ -203,13 +204,13 @@ test("sparks merge under a cap and every point of EXP is kept", () => {
 test("several drops can grant multiple cards with exact overflow and no double claim", () => {
   const r = new Run();
   r.next = 100;
-  r.sparks = [4, 2].map((id) => ({ id, x: 0, y: 0 }));
+  r.sparks = [4, 3].map((id) => ({ id, x: 0, y: 0 }));
   r.step(0.01, 0, 0);
   assert.equal(r.level, 3);
   assert.equal(r.queued, 2);
   assert.equal(
     r.xp,
-    C.xp.values[4] + C.xp.values[2] - C.xp.curve[0] - C.xp.curve[1],
+    C.xp.values[4] + C.xp.values[3] - C.xp.curve[0] - C.xp.curve[1],
   );
   assert.ok(r.claim());
   assert.equal(r.decision, "level");
@@ -296,15 +297,15 @@ test("the clock opens slot five and one of two branches, once", () => {
 });
 test("every skill takes exactly two runes and refuses the rest with a reason", () => {
   for (const [id] of C.skills.entries()) {
-    const fits = C.runes
+    const fits = T.runes
       .map((_, i) => i)
       .filter((i) => compatible(skill(id), i));
     assert.equal(fits.length, 2);
-    for (const [i] of C.runes.entries()) {
+    for (const [i] of T.runes.entries()) {
       const s = skill(id);
       assert.equal(refusal(s, i) === "", fits.includes(i));
       assert.equal(socket(s, i), fits.includes(i));
-      if (fits.includes(i)) assert.ok(C.fits[id][i].length > 8);
+      if (fits.includes(i)) assert.ok(T.fits[id][i].length > 8);
       else assert.ok(refusal(s, i).length > 8);
     }
     const s = skill(id);
@@ -312,7 +313,7 @@ test("every skill takes exactly two runes and refuses the rest with a reason", (
     assert.equal(socket(s, fits[1]), false);
     assert.equal(s.r.length, 1);
   }
-  const lines = C.fits.flatMap((f) => Object.values(f));
+  const lines = T.fits.flatMap((f) => Object.values(f));
   assert.equal(new Set(lines).size, lines.length);
 });
 test("each rune changes where, when or how often a skill lands", () => {
@@ -397,7 +398,7 @@ test("level III adds behaviour, not only damage", () => {
         r.mobs.map((m) => m.hp < 90000),
       ]);
     });
-    assert.notEqual(out[0], out[1], C.skills[id][0]);
+    assert.notEqual(out[0], out[1], T.skills[id][0]);
   }
 });
 test("states react by the written rules", () => {
@@ -545,7 +546,7 @@ test("one level III skill with a rune awakens after its hour, and acts different
     assert.equal(r.decision, "");
     s.l = 3;
     assert.equal(r.wakeSkill(s), false);
-    socket(s, Number(Object.keys(C.fits[id])[0]));
+    socket(s, C.fits[id][0]);
     r.t = C.awaken - 1;
     assert.equal(r.wakeSkill(s), false);
     r.t = C.awaken;
@@ -573,7 +574,7 @@ test("one level III skill with a rune awakens after its hour, and acts different
         q.mobs.map((m) => Math.round(m.hp)),
       ]);
     };
-    if (id !== 4) assert.notEqual(trace(true), trace(false), C.skills[id][0]);
+    if (id !== 4) assert.notEqual(trace(true), trace(false), T.skills[id][0]);
     assert.ok(r.wakeSkill(s));
     assert.equal(r.decision, "");
     if (id === 4) {
@@ -596,9 +597,7 @@ test("runes come from bosses, carriers and map gifts, never from level cards", (
   r.gain(5000);
   for (let i = 0; i < 40; i++)
     for (const c of r.cards())
-      assert.ok(
-        ["new", "up", "stat", "heal", "coins", "shield"].includes(c.kind),
-      );
+      assert.ok(["new", "up", "stat", "heal", "coins"].includes(c.kind));
   r.queued = 0;
   r.mobs = [{ ...mob(0, 300, 0, 0), elite: true }];
   r.step(0.02, 0, 0);
@@ -606,12 +605,13 @@ test("runes come from bosses, carriers and map gifts, never from level cards", (
   assert.equal(r.decision, "rune");
   const cards = r.runeCards();
   assert.equal(new Set(cards.slice(0, 2).map((c) => c.s)).size, 2);
-  assert.ok(r.engrave(cards[0].s, cards[0].i));
+  // One choice gives two different skills a rune that suits each.
+  assert.notEqual(cards[0].s, cards[0].also.s);
+  assert.ok(r.engrave(cards[0].s, cards[0].i, cards[0].also));
+  assert.equal(r.runed, 2);
   assert.equal(r.runes, 0);
   assert.equal(r.engrave(cards[1].s, cards[1].i), false);
   // With nothing left to engrave a rune waits, or pays coins once all five are done.
-  r.award();
-  r.engrave(...Object.values(r.runeCards()[0]).slice(0, 2));
   r.award();
   assert.equal(r.decision, "");
   r.skills = [3, 0, 1, 2, 9].map((id) => ({ ...skill(id), r: [0] }));
@@ -620,50 +620,54 @@ test("runes come from bosses, carriers and map gifts, never from level cards", (
   assert.equal(r.coins, coins + C.coins.rune);
   assert.equal(r.runes, 0);
 });
-test("skills and stats have a cap, then levels give health, coins or a shield", () => {
+test("few strong cards fill a build, then levels pay without a screen", () => {
   const r = quiet(0);
   r.open = true;
   r.branch = 0;
   r.t = C.awaken - 60;
-  r.gain(1e6);
   let n = 0;
   for (; r.unfinished && n < 60; n++) {
-    const c = r.cards();
-    assert.equal(c.length, 3);
+    r.queued = 1;
+    r.treat();
     if (r.waiting) {
       // The last level is not on offer before its hour.
-      assert.ok(!c.some((v) => v.kind === "up" || v.kind === "new"));
+      assert.ok(!r.cards().some((v) => v.kind === "up" || v.kind === "new"));
       r.t = C.awaken;
       continue;
     }
-    r.take(c.find((v) => v.kind !== "stat" || Math.random() < 0.3) ?? c[0]);
+    if (r.decision !== "level") continue;
+    const c = r.cards();
+    assert.equal(c.length, 3);
+    const before = r.skills.reduce((s, v) => s + v.l, 0),
+      one = c.find((v) => v.kind !== "stat" || Math.random() < 0.3) ?? c[0],
+      pair = one.kind === "up" && !!r.partner(one.id);
+    r.take(one);
+    const now = r.skills.reduce((s, v) => s + v.l, 0);
+    if (one.kind === "up") assert.equal(now - before, pair ? 2 : 1);
+    if (one.kind === "new") assert.equal(now - before, C.freshLevel);
+    if (one.kind === "stat") assert.equal(r.stats[one.id], C.statCap);
   }
+  assert.ok(n <= 14, "cards: " + n);
   assert.ok(r.skills.every((s) => s.l === C.maxLevel));
   assert.equal(r.skills.length, C.slots);
   assert.ok(r.spikes.cap >= C.awaken);
-  assert.deepEqual(
-    r.cards().map((c) => c.kind),
-    ["heal", "coins", "shield"],
-  );
-  for (let i = 0; i < 9; i++) {
-    r.queued = 1;
-    r.take({ kind: "stat", id: 0 });
-  }
-  assert.equal(r.stats[0], C.statCap);
-  r.queued = 3;
+  r.stats = [2, 2, 2];
+  // Hurt levels heal, healthy ones pay coins, and neither opens a screen.
+  r.queued = 1;
   r.hp = 40;
-  const coins = r.coins;
-  r.take({ kind: "heal", id: 0 });
+  r.treat();
   assert.equal(r.hp, 40 + C.spare.heal + C.heal);
-  r.take({ kind: "coins", id: 0 });
-  assert.equal(r.coins, coins + C.spare.coins);
-  r.take({ kind: "shield", id: 0 });
-  const hp = r.hp;
-  r.hurt(0, mob(0, 5));
-  assert.equal(r.hp, hp);
-  r.t += C.spare.shield + 0.1;
-  r.hurt(0, mob(0, 5));
-  assert.ok(r.hp < hp);
+  r.hp = r.full;
+  const coins = r.coins;
+  r.queued = 2;
+  r.treat();
+  assert.equal(r.coins, coins + C.spare.coins * 2);
+  assert.equal(r.decision, "");
+  // One thing left to choose is no choice, so it is simply given.
+  r.stats = [2, 2, 0];
+  r.queued = 1;
+  r.treat();
+  assert.deepEqual([r.stats[2], r.queued], [C.statCap, 0]);
   assert.equal(r.take({ kind: "coins", id: 0 }), false);
 });
 test("the last boss hides behind doors that reactions break", () => {
@@ -697,7 +701,7 @@ test("rune carriers are tough, cannot be shoved and return when outrun", () => {
   const r = quiet(1);
   r.spawn(0, true);
   const [m] = r.mobs;
-  assert.ok(m.hp > C.enemies[0][1] * 6);
+  assert.ok(m.hp > C.enemies[0][0] * 6);
   Object.assign(m, { x: 80, y: 0 });
   r.cast(skill(1));
   assert.equal(m.x, 80);
@@ -727,42 +731,44 @@ test("the bargain is optional, happens once and cannot kill", () => {
 test("every night has a drawback and a reward that the rules really apply", () => {
   assert.ok(C.nights.filter((n) => !n.cost).length >= 5);
   const at = (name) => {
-    const i = C.nights.findIndex((n) => n.name === name);
+    const i = T.nights.findIndex((n) => n.name === name);
     const r = new Run(0, 3, i);
     Object.assign(r, { next: 999, nextSteam: 999, t: 60, hp: 50 });
     return r;
   };
-  for (const n of C.nights)
-    assert.ok(n.bad && n.good && Object.keys(n).length >= 5, n.name);
-  const market = at("ตลาดมืดเปิด");
+  for (const [i, n] of C.nights.entries())
+    assert.ok(
+      T.nights[i].bad && T.nights[i].good && Object.keys(n).length >= 2,
+    );
+  const market = at(T.nights[3].name);
   market.mend(20);
   assert.equal(market.hp, 60);
   market.coins = 10;
   assert.equal(market.purse, 20);
-  const oil = at("น้ำมันนองถนน");
+  const oil = at(T.nights[4].name);
   const m = mob(0, 50);
   oil.ignite(m, 5);
   assert.equal(m.burn, 60 + C.burn.seconds * 2);
-  const steam = at("ท่อไอน้ำรั่ว");
+  const steam = at(T.nights[2].name);
   steam.mobs = [mob(0, 60, 0, 900)];
   steam.steam = { x: 60, y: 0, at: 60 };
   steam.step(0.02, 0, 0);
   assert.ok(steam.mobs[0].hp < 900);
-  const heavy = at("คืนรองเท้าหนัก");
+  const heavy = at(T.nights[7].name);
   heavy.award();
   assert.ok(heavy.ward > heavy.t);
-  const fog = at("หมอกหนาทึบ");
+  const fog = at(T.nights[0].name);
   fog.spawn(0);
   assert.ok(dist(fog.mobs[0], fog.p) < C.spawnRadius * 0.9);
-  const pull = at("กรรไกรรวมพล");
+  const pull = at(T.nights[1].name);
   pull.sparks = [{ id: 0, x: C.xp.pull * 1.4, y: 0 }];
   pull.step(0.02, 0, 0);
   assert.ok(pull.sparks[0].pulling);
-  const moon = at("พระจันทร์ร้าว");
+  const moon = at(T.nights[5].name);
   for (let i = 0; i < 80; i++) moon.spawn(0);
   const cracked = moon.mobs.filter((m) => m.crack > 60).length;
   assert.ok(cracked > 5 && cracked < 60);
-  const crowd = at("เทศกาลฝูงชน");
+  const crowd = at(T.nights[6].name);
   crowd.mobs = [{ ...mob(0, 300, 0, 0), elite: true }];
   crowd.step(0.02, 0, 0);
   assert.equal(crowd.coins, C.coins.elite * 4);

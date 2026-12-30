@@ -1,0 +1,169 @@
+﻿<!doctype html>
+<html lang="en">
+  <link rel="icon" href="data:," />
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>ฝ่าหมอก • Night workshop</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #e0e5db;
+      background: #0c151b;
+      font: 14px system-ui;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 344px;
+      height: 100dvh;
+    }
+    section {
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    header,
+    footer {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      text-shadow: 0 2px 3px black;
+    }
+    header {
+      top: 14px;
+    }
+    footer {
+      bottom: 14px;
+    }
+    aside {
+      background: #15232a;
+      padding: 20px;
+      overflow: auto;
+      border-left: 1px solid #415053;
+    }
+    h1 {
+      font: 26px Georgia;
+      margin: 0 0 15px;
+      color: #f4dfac;
+    }
+    div {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+      margin: 10px 0;
+    }
+    button,
+    select {
+      font: inherit;
+      border: 1px solid #506360;
+      background: #20353a;
+      color: inherit;
+      border-radius: 5px;
+      padding: 9px;
+      min-width: 0;
+    }
+    select {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:first-child {
+      background: #ead5a1;
+      color: #14242a;
+    }
+    input {
+      accent-color: #83d9c9;
+      vertical-align: middle;
+    }
+    input[type="range"] {
+      width: 100%;
+      margin: 3px 0;
+    }
+    label {
+      min-width: 0;
+      font-size: 13px;
+    }
+    output {
+      float: right;
+      color: #9bd9cd;
+    }
+    small {
+      color: #b6c5c1;
+    }
+    #answer {
+      position: absolute;
+      bottom: 24px;
+      left: 10%;
+      width: 80%;
+    }
+    [hidden] {
+      display: none;
+    }
+    @media (max-width: 680px) {
+      main {
+        display: block;
+        height: auto;
+      }
+      section {
+        height: 48dvh;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      aside {
+        padding: 10px 14px;
+      }
+      h1 {
+        display: none;
+      }
+      div {
+        margin: 6px 0;
+        gap: 6px;
+      }
+      button,
+      select {
+        padding: 6px;
+      }
+    }
+  </style>
+  <main>
+    <section>
+      <canvas aria-label="Tap to strike, drag to walk"></canvas>
+      <header><b>ฝ่าหมอก　 /　 01</b><span id="fps"></span></header>
+      <footer><span id="status"></span><span id="count"></span></footer>
+      <div id="answer" hidden><button>Ours</button><button>Dodge</button></div>
+    </section>
+    <aside>
+      <h1>Night workshop</h1>
+      <small>Tap to strike · drag or use WASD to walk</small>
+      <div>
+        <button id="hit">Strike</button><button id="auto">Fight · 30 s</button>
+      </div>
+      <div id="choices"></div>
+      <div id="checks"></div>
+      <div id="sliders"></div>
+      <div>
+        <button id="compare">Three weights</button
+        ><button id="quiz">Quiz · 10 clips</button>
+      </div>
+      <div id="listen"></div>
+      <small id="result">Audio starts on tap. Gear pitch follows rarity.</small>
+    </aside>
+  </main>
+  <script type="module" src="./lab.js"></script>
+</html>

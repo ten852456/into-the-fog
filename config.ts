@@ -1,8 +1,5 @@
 // Balance desk. Seconds, world pixels, HP. Slot cap includes the boss reward.
 export type Night = {
-  name: string;
-  bad: string;
-  good: string;
   cost?: number;
 } & {
   [
@@ -26,7 +23,6 @@ export type Night = {
   ]?: number;
 };
 export const C = {
-  title: { th: "ฝ่าหมอก", en: "Into the Fog" },
   // The last slot opens when the clock falls.
   slots: 5,
   // Timed stops are optional. Positions and radii use world pixels.
@@ -42,9 +38,9 @@ export const C = {
     heal: 38,
     blast: 310,
     stops: [
-      { name: "หอนาฬิกา", x: -420, y: -370, start: 30 },
-      { name: "โรงหม้อไอน้ำ", x: 515, y: 280, start: 102 },
-      { name: "ที่ทำการไปรษณีย์", x: -350, y: 560, start: 193 },
+      { x: -420, y: -370, start: 30 },
+      { x: 515, y: 280, start: 102 },
+      { x: -350, y: 560, start: 193 },
     ],
   },
   firstUse: 2,
@@ -63,16 +59,16 @@ export const C = {
   wake: 75,
   // Also the earliest time the very last skill level can be taken.
   awaken: 225,
-  // XP per cup, scissors, pot, clock and cabinet. Last curve step repeats with growth.
+  // XP per enemy, in the order of `enemies`. Last curve step repeats with growth.
   xp: {
-    values: [2, 3, 5, 45, 75],
+    values: [2, 3, 5, 45, 75, 4, 4, 6, 75],
     // Half-width of a spark: base + root * sqrt(its EXP), up to most.
     size: { base: 2.5, root: 0.95, most: 12 },
     // A drop joins a waiting spark this close. Past the cap, the closest two join.
     merge: 60,
     most: 26,
-    curve: [16, 38, 52, 64, 78, 90, 104, 118, 130, 144, 158, 174, 190],
-    growth: 20,
+    curve: [16, 72, 110, 155, 205, 255, 310, 365, 425, 490],
+    growth: 60,
     pull: 136,
     grab: 16,
     velocity: 440,
@@ -86,8 +82,11 @@ export const C = {
   mini: 150,
   final: 270,
   hp: 120,
-  // Each stat stops here. Later levels turn into health, coins or a shield.
+  // Each stat has two steps and one card gives both.
   statCap: 2,
+  // Fewer, stronger cards: a new skill arrives at this level, and an upgrade
+  // also lifts the weakest other skill.
+  freshLevel: 2,
   speed: 146,
   powerStep: 0.24,
   speedStep: 0.14,
@@ -108,56 +107,31 @@ export const C = {
   growth: 0.002,
   // From `late` on, every second adds health, harder hits and faster walking.
   late: 150,
-  tough: 0.1,
+  tough: 0.112,
   // Object and reaction damage follows enemy health by this power.
   keep: 0.75,
-  bite: 0.05,
+  bite: 0.058,
   bossBite: 0.006,
   haste: 0.022,
   // Fastest walking multiplier.
   hasteMost: 2.8,
-  // Monster name, health, speed, contact damage, radius, tint
+  // Health, speed, contact damage, radius, tint
   enemies: [
-    ["ถ้วยร้าว", 16, 44, 7, 12, "#c0daea"],
-    ["กรรไกรหลงทาง", 12, 84, 6, 11, "#ed968e"],
-    ["หม้อคลั่ง", 42, 36, 7, 17, "#aa91dd"],
-    ["นาฬิกากินคืน", 390, 70, 19, 30, "#ff9153"],
-    ["ตู้กลืนเมือง", 850, 77, 23, 39, "#eb6991"],
+    [16, 44, 7, 12, "#c0daea"],
+    [12, 84, 6, 11, "#ed968e"],
+    [42, 36, 7, 17, "#aa91dd"],
+    [390, 70, 19, 30, "#ff9153"],
+    [850, 77, 23, 39, "#eb6991"],
+    [30, 46, 7, 13, "#c298cc"],
+    [34, 62, 7, 14, "#ff7952"],
+    [58, 40, 8, 17, "#c47942"],
+    [900, 62, 22, 34, "#88b6ab"],
   ] as const,
   warning: 1.45,
   blast: 94,
   pulse: 5,
   bossSpawn: 180,
   bossHeal: 20,
-  deck: ["แปรงเหล็ก", "กระจกร้าว", "ซองไร้ชื่อ"],
-  paths: ["คนกวาดปล่องไฟ", "ช่างกระจก", "คนส่งจดหมาย"],
-  playstyle: [
-    "ประชิด · กวาดฝูงแล้วระเบิดเขม่า",
-    "ตั้งรับ · ปล่อยให้เงาฟาดแทนคุณ",
-    "ระยะไกล · ตีตราแล้วล่าทีละตัว",
-  ],
-  stats: ["พลัง", "ความเร็ว", "ความอึด"],
-  // Object carried by the main trade. Times in seconds, distances in world pixels.
-  relics: [
-    {
-      name: "เตาเขม่า",
-      line: "กำจัดศัตรูใกล้ตัวจนเตาเต็ม แล้วระเบิดเขม่าชะลอรอบตัว",
-      woke: "ระเบิดสองระลอก วงนอกกว้างขึ้น",
-      first: "เตาเต็มแล้วระเบิดเอง · ศัตรูรอบตัวช้าลง",
-    },
-    {
-      name: "กระจกผิดเวลา",
-      line: "เงาที่มาช้าฟาดวงกว้างเอง กันได้ 1 ครั้ง แล้วฟาดกลับแรงขึ้น",
-      woke: "เงาฟาดทั้งข้างหน้าและข้างหลัง",
-      first: "เงาที่มาช้าฟาดเอง · ถ้ากระจกกันให้ เงาจะแรงขึ้น",
-    },
-    {
-      name: "ตราไร้ชื่อ",
-      line: "ตีตราตัวอึดสุดใกล้ตัว ตัวนั้นตายแล้วตราย้ายและแรงขึ้น",
-      woke: "ตรากว้างขึ้นและตีถี่ขึ้น",
-      first: "ตราเลือกตัวอึดสุดเอง · ตัวนั้นตายแล้วตราแรงขึ้น",
-    },
-  ],
   furnace: {
     near: 240,
     need: 12,
@@ -222,100 +196,32 @@ export const C = {
   },
   // Fastest turn (radians per second) that those two can read ahead.
   foresight: 0.5,
-  // Name, description, level III, damage, interval, aim range, impact radius, tint
+  // Damage, interval, aim range, impact radius, tint
   skills: [
-    ["ไส้ไฟ", "ยิงประกายใส่ตัวใกล้", "ยิงคู่", 21, 0.95, 265, 29, "#ffc566"],
-    [
-      "ระฆังลม",
-      "ผลักฝูงรอบตัวให้ถอย ยกเว้นบอส",
-      "สั่นสองครั้ง ครั้งแรกทำให้ร้าว",
-      32,
-      1.29,
-      0,
-      157,
-      "#7cebd5",
-    ],
-    ["ฝนขี้เถ้า", "โปรยเถ้าใส่ตัวไกล", "เถ้าติดไฟซ้ำ", 34, 1.84, 290, 76, "#ddb5fa"],
-    [
-      "แปรงกวาดราตรี",
-      "ประชิด · กวาดแปรงรอบตัว",
-      "เกี่ยวศัตรูเข้าหา",
-      54,
-      1.05,
-      0,
-      203,
-      "#ff906b",
-    ],
-    ["ม่านเขม่า", "พ่นเขม่าชะลอศัตรู", "ค้างเป็นเมฆเขม่า", 62, 1.43, 149, 84, "#ffc16a"],
-    ["ถ่านคุ", "ลากไฟผ่านศัตรู", "เผาสองทาง", 38, 0.65, 158, 30, "#ffe2ad"],
-    [
-      "เศษแก้วพราว",
-      "เวท · สาดเศษแก้วเป็นวง",
-      "แตกซ้ำอีกระลอก",
-      42,
-      1.18,
-      260,
-      99,
-      "#82ece6",
-    ],
-    [
-      "กระจกหักแสง",
-      "สะท้อนกระสุนไปอีกเป้า",
-      "แยกเงาสองทาง",
-      26,
-      0.86,
-      300,
-      35,
-      "#abafff",
-    ],
-    ["เงาค้าง", "เงาโจมตีตามหลัง", "สะท้อนซ้ำอีกครั้ง", 30, 1.32, 250, 67, "#ff9bbe"],
-    [
-      "ซองบิน",
-      "ยิงไกล · ปาจดหมายทะลุเป้า",
-      "ชิ่งหาเป้าใหม่",
-      37,
-      1.13,
-      295,
-      23,
-      "#91e2ad",
-    ],
-    ["ครั่งผนึก", "ประทับตราสองเป้าหมาย", "ระเบิดกว้าง", 23, 0.62, 315, 28, "#e1ed96"],
-    [
-      "จดหมายตีกลับ",
-      "วกกลับหาเป้าที่มีตรา",
-      "แยกเป็นสองซอง",
-      48,
-      1.55,
-      345,
-      86,
-      "#ffa976",
-    ],
+    [21, 0.95, 265, 29, "#fff1ba"],
+    [32, 1.29, 0, 157, "#86eee0"],
+    [34, 1.84, 290, 76, "#c9e8d8"],
+    [54, 1.05, 0, 203, "#f3e3ae"],
+    [62, 1.43, 149, 84, "#a9cfc9"],
+    [38, 0.65, 158, 30, "#ffe9b0"],
+    [42, 1.18, 260, 99, "#86eee0"],
+    [26, 0.86, 300, 35, "#a6efe6"],
+    [30, 1.32, 250, 67, "#cfe9df"],
+    [37, 1.13, 295, 23, "#fff1ba"],
+    [23, 0.62, 315, 28, "#9fe6cf"],
+    [48, 1.55, 345, 86, "#e8e2b4"],
   ] as const,
   levelGain: 0.32,
   // Pulling stops this far from the walker so a crowd never lands on top.
   pullStop: 110,
   chain: 190,
   // The four visible states. Times in seconds.
-  states: [
-    { name: "ติดไฟ", line: "เสียชีวิตต่อเนื่อง" },
-    { name: "เขม่า", line: "เดินช้าลง" },
-    { name: "ตรา", line: "จดหมายตีกลับตามหา" },
-    { name: "ร้าว", line: "รอระฆังทุบให้แตก" },
-  ],
   burn: { seconds: 2.4, every: 0.4, share: 0.13 },
   soot: { seconds: 2.4, speed: 0.6 },
   mark: { seconds: 6 },
   crack: { seconds: 6 },
   // Meetings of two states. Each enemy rests `rest` seconds between reactions and
   // reaction damage never starts another one, so chains always end.
-  reactions: [
-    { name: "ระเบิดเขม่า", line: "เขม่า + ไฟ · ระเบิดใส่ตัวรอบข้าง" },
-    { name: "ตีซ้ำรอยตรา", line: "ตรา + เศษแก้ว · โดนซ้ำอีกครั้ง" },
-    { name: "แตกกระจาย", line: "ร้าว + ระฆัง · แบ่งความเสียหายให้ตัวข้างๆ" },
-    { name: "เมฆเขม่า", line: "เขม่า + ดูด · รวมเป็นเมฆก้อนเดียว ไฟจุดแล้วระเบิด" },
-    { name: "แก้วติดไฟ", line: "ไฟ + เศษแก้ว · ไฟลามไปตัวข้างๆ" },
-    { name: "ครั่งแตก", line: "ตรา + เขม่า · เขม่าฟุ้งใส่ตัวรอบข้าง" },
-  ],
   react: {
     rest: 1.1,
     // Most reactions in any tenth of a second.
@@ -330,39 +236,21 @@ export const C = {
   cloud: { seconds: 3.4, radius: 92, most: 150, grow: 6, burst: 66 },
   // Which state each skill brings. 0 fire, 1 bell, 2 soot, 3 shard, 4 mark, 5 none.
   touch: [0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5],
-  runes: ["แยกยิง", "ชิ่ง", "วงกว้าง", "ทิ้งไฟ", "ร่ายซ้ำ", "ดูดเข้า"],
-  effects: [
-    "ยิงออกสามทิศพร้อมกัน เหมาะตอนโดนล้อม",
-    "เด้งต่อ 3 ครั้ง แรงขึ้นทุกครั้ง เหมาะกับฝูงแน่น",
-    "เดินสะสมพลังก่อนปล่อย ยิ่งเดินไกลวงยิ่งใหญ่",
-    "พื้นตรงที่โดนลุกไหม้ ล่อศัตรูให้เดินผ่าน",
-    "ทิ้งเงาไว้ตรงที่ยืน เงาร่ายซ้ำจากที่เดิม",
-    "ดูดฝูงมารวมก่อนตี เขม่าจะรวมเป็นเมฆ",
-  ],
-  // Reason shown for every pairing that is not in `fits`.
-  refuse: [
-    "ต้องเป็นสกิลที่พุ่งออกไปหาเป้า",
-    "ต้องเป็นสกิลที่ชนเป้าแล้วไปต่อได้",
-    "ต้องเป็นสกิลที่ปล่อยเป็นวง",
-    "ไฟจะทับผลเดิมของสกิลนี้",
-    "สกิลนี้ร่ายซ้ำแล้วไม่ต่างจากเดิม",
-    "สกิลนี้ไม่มีจุดรวมฝูง",
-  ],
-  // Two good runes for each skill, with what the pair does. Everything else is blocked.
+  // The two runes that suit each skill. What each pair does is in the text.
   fits: [
-    { 0: "ประกายพุ่งสามทิศ", 1: "ประกายกระโดดจุดไฟต่อกัน" },
-    { 2: "เดินให้ไกล แล้วระฆังดังทั้งถนน", 5: "ระฆังกลับด้าน ดูดฝูงเข้าแทนผลัก" },
-    { 3: "เถ้าตกแล้วพื้นคุแดง", 5: "พายุเถ้าหมุนฝูงมารวมกัน" },
-    { 3: "รอยแปรงลุกเป็นวงรอบที่ยืน", 4: "เงาแปรงกวาดซ้ำที่เดิม" },
-    { 2: "เดินสะสมเขม่า แล้วพ่นม่านยักษ์", 5: "ม่านสูบฝูงเข้าเมฆ" },
-    { 0: "ลากไฟสามแฉก", 3: "ทางไฟค้างบนพื้น" },
-    { 1: "วงแก้วกระโดดไปแตกต่อ", 5: "แก้วดูดเข้ากลางวงก่อนแตก" },
-    { 0: "แสงหักออกสามทิศ", 1: "แสงสะท้อนต่ออีกสามเป้า" },
-    { 2: "เงาโตตามระยะที่เดิน", 4: "เงาค้างอีกตนที่เดิม" },
-    { 1: "จดหมายพับมุมหาคนถัดไป", 4: "ตู้จดหมายเงายิงจากที่เดิม" },
-    { 0: "ประทับตราสามทิศ", 3: "ครั่งหยดเป็นแอ่งไฟ" },
-    { 4: "จดหมายอีกฉบับออกจากที่เดิม", 5: "ซองห่อฝูงมากองรวม" },
-  ] as Record<number, string>[],
+    [0, 1],
+    [2, 5],
+    [3, 5],
+    [3, 4],
+    [2, 5],
+    [0, 3],
+    [1, 5],
+    [0, 1],
+    [2, 4],
+    [1, 4],
+    [0, 3],
+    [4, 5],
+  ],
   rune: {
     split: 0.8,
     fan: 0.75,
@@ -381,60 +269,6 @@ export const C = {
     pull: 1.7,
     drag: 0.68,
   },
-  // One level III skill with a rune wakes up once per run.
-  awakenings: [
-    ["ดาวตะเกียง", "ประกายแตกออกแปดทิศรอบตัว"],
-    ["ระฆังหยุดเวลา", "ศัตรูที่โดนหยุดนิ่ง 0.8 วิ"],
-    ["พายุเถ้า", "เถ้าตกอีกสามจุดรอบตัว"],
-    ["กวาดทั้งถนน", "คลื่นแปรงวงใหญ่ตามออกไป"],
-    ["เมฆเดินตาม", "เมฆเขม่าห่อรอบตัวคุณตลอด"],
-    ["ล้อไฟ", "กองไฟสามกองหมุนรอบตัว"],
-    ["แก้วย้อนกลับ", "เศษแก้วพุ่งกลับมาหาคุณอีกรอบ"],
-    ["ลำแสงทะลุ", "แสงผ่าทุกตัวที่ขวางทาง"],
-    ["เงาคู่", "เงาอีกตนระเบิดรอบตัวคุณ"],
-    ["ฝูงซอง", "ปาจดหมายห้าฉบับพร้อมกัน"],
-    ["ตราหลวง", "ทุกตัวที่มีตราระเบิดพร้อมกัน"],
-    ["ไปรษณีย์วน", "จดหมายวนหาทุกตัวที่มีตรา"],
-  ],
-  // Two ways for each trade to grow after the clock falls.
-  branches: [
-    [
-      {
-        name: "เตาแดง",
-        line: "แปรงและเตาติดไฟ · ใกล้ตัวแรงขึ้น",
-        gain: "ยืนชิดฝูงได้ · เตาเต็มเร็วขึ้นแต่วงแคบลง",
-      },
-      {
-        name: "เจ้าเขม่า",
-        line: "เตาทิ้งเมฆเขม่าก้อนใหญ่ · ไฟจุดเมฆแล้วระเบิด",
-        gain: "ฝูงช้าทั้งกลุ่ม · เตาเต็มช้าลง",
-      },
-    ],
-    [
-      {
-        name: "โล่สะท้อน",
-        line: "กันได้บ่อยขึ้น · เงาแรงฟาดรอบทิศ",
-        gain: "อึดขึ้น · ปล่อยให้ศัตรูชนแล้วสวนกลับ",
-      },
-      {
-        name: "พันเศษ",
-        line: "เงาฟาดแล้วเศษแก้วพุ่งใส่อีกหลายตัว",
-        gain: "สกิลแก้วยิงเพิ่มอีกเป้า · ทำให้ร้าวทั้งฝูง",
-      },
-    ],
-    [
-      {
-        name: "ล่าหมายหัว",
-        line: "ตัวที่มีตราใหญ่โดนแรงขึ้นจากทุกสกิล",
-        gain: "ตัวนั้นตายแล้วระเบิด · เหมาะกับบอสและตัวอึด",
-      },
-      {
-        name: "จดหมายลูกโซ่",
-        line: "ตราลามไปอีกสามตัวทุกครั้งที่ตี",
-        gain: "ซองบินและครั่งโดนเพิ่มอีกเป้า · เหมาะกับฝูง",
-      },
-    ],
-  ],
   branch: {
     ember: { need: 8, radius: 190, damage: 1.35, near: 170, bonus: 0.38 },
     sooty: { need: 26, radius: 240, cloud: 88 },
@@ -455,8 +289,19 @@ export const C = {
     [0.24, 0.2],
     [0.3, 0.14],
   ],
-  // Stronger object from `wake` on.
+  // In story stages before the branch is known, so no trade starts behind.
+  storyArmor: [0, 0.08, 0.34],
+  // Stronger object from `wake` on. A startled crowd arrives `before` seconds
+  // ahead, then one wave of light hits everything within `reach`.
   woken: {
+    before: 3,
+    crowd: 14,
+    // A second crowd follows, and the object works twice as fast for a while.
+    again: 5,
+    rush: 11,
+    reach: 330,
+    blast: 70,
+    power: 1.5,
     furnace: { delay: 0.35, wider: 1.3, share: 0.7 },
     mirror: { share: 0.75 },
     stamp: { every: 0.8, wider: 1.6 },
@@ -471,7 +316,6 @@ export const C = {
   },
   // One optional bargain on the map.
   risk: {
-    name: "แท่นต่อรอง",
     x: 380,
     y: -420,
     start: 66,
@@ -480,77 +324,145 @@ export const C = {
   },
   // The last boss closes its doors. Each reaction breaks one, or time does.
   doors: { count: 3, guard: 0.45, seconds: 15 },
-  // Leftover levels.
-  spare: { heal: 30, coins: 12, shield: 6 },
+  // Levels with nothing left to choose are paid at once without a screen:
+  // health below this share, coins otherwise.
+  spare: { heal: 30, coins: 12, hurt: 0.7 },
   coins: { kill: 0.03, elite: 5, boss: 15, win: 30, rune: 8 },
   // One of these happens each run. Unlisted numbers stay at 1.
   nights: [
     {
-      name: "หมอกหนาทึบ",
-      bad: "ศัตรูโผล่ใกล้ตัวขึ้น",
-      good: "EXP เพิ่ม 10%",
       near: 0.84,
       exp: 1.1,
     },
     {
-      name: "กรรไกรรวมพล",
-      bad: "กรรไกรพุ่งถี่ขึ้น",
-      good: "ดูดประกายได้ไกลขึ้น 60%",
       dash: 0.7,
       pull: 1.6,
     },
     {
-      name: "ท่อไอน้ำรั่ว",
-      bad: "ท่อระเบิดถี่ขึ้น",
-      good: "ไอน้ำทำร้ายศัตรูด้วย",
       steam: 0.55,
       scald: 90,
     },
     {
-      name: "ตลาดมืดเปิด",
-      bad: "ฟื้นชีวิตได้ครึ่งเดียว",
-      good: "ได้เหรียญสองเท่า",
       heal: 0.5,
       coins: 2,
     },
     {
-      name: "น้ำมันนองถนน",
-      bad: "ศัตรูเร็วขึ้น 6%",
-      good: "ไฟลุกนานสองเท่า",
       speed: 1.06,
       burn: 2,
     },
     {
-      name: "พระจันทร์ร้าว",
-      bad: "ศัตรูทนขึ้น 14%",
-      good: "ศัตรูบางตัวร้าวมาก่อน",
       health: 1.14,
       cracked: 0.3,
       cost: 60,
     },
     {
-      name: "เทศกาลฝูงชน",
-      bad: "ฝูงใหญ่ขึ้น 40%",
-      good: "ตัวถือรูนให้เหรียญสี่เท่า",
       pack: 1.4,
       bounty: 4,
       cost: 60,
     },
     {
-      name: "คืนรองเท้าหนัก",
-      bad: "คุณเดินช้าลง 6%",
-      good: "ได้รูนแล้วมีโล่ 6 วิ",
       walk: 0.94,
       ward: 6,
       cost: 60,
     },
   ] as Night[],
+  // Umbrellas open for a while and shelter whoever stands under them.
+  canopy: { every: 6, seconds: 2.2, radius: 74, guard: 0.3 },
+  // Irons leave hot patches behind them while you are near.
+  press: {
+    near: 340,
+    every: 0.75,
+    seconds: 2.4,
+    radius: 25,
+    most: 26,
+    damage: 5,
+  },
+  // Things that fall out of a broken suitcase.
+  inside: { count: 2, types: [0, 1] },
+  // The driverless tram charges along a marked lane.
+  // What comes with the higher ranks: a second carrier this close behind, a
+  // faster street, and how much health the visiting boss keeps.
+  rank: { twin: 60, street: 0.5, guest: 0.3 },
+  rail: {
+    start: 0,
+    windup: 1.15,
+    speed: 620,
+    near: 520,
+    min: 0,
+    past: 210,
+    rest: 5.5,
+    most: 1,
+    each: 999,
+    damage: 17,
+  },
+  // One rule for each district.
+  rules: {
+    lamps: {
+      spots: [
+        [-300, -150],
+        [280, 190],
+        [-120, 430],
+        [380, -390],
+        [-560, 330],
+        [560, 560],
+        [-520, -560],
+      ],
+      radius: 150,
+      reach: 62,
+      hold: 0.7,
+      seconds: 20,
+      rest: 18,
+      slow: 0.55,
+      heal: 1.6,
+    },
+    vents: {
+      start: 14,
+      every: 8,
+      warning: 1.4,
+      radius: 78,
+      damage: 12,
+      scald: 60,
+    },
+    trams: {
+      start: 16,
+      every: 19,
+      warning: 2.1,
+      tracks: [-430, 40, 520],
+      speed: 1150,
+      wide: 44,
+      damage: 18,
+      crush: 420,
+    },
+  },
+  // Extra pieces from plain enemies, and how close loot starts to fly in.
+  finds: { chance: 0.0035, pull: 120 },
+  // Marks at +4 and +7, option lines and memory cards. Damage follows enemy
+  // health like the objects do.
+  worn: {
+    slash: { every: 4, reach: 165, damage: 30 },
+    guard: [30, 18],
+    wisp: 12,
+    flame: { radius: 150, damage: 26 },
+    shard: 8,
+    canopy: 12,
+    tea: { radius: 90, seconds: 5 },
+    cut: { rest: 4.5, speed: 620, length: 330, damage: 34 },
+    soup: { every: 7, radius: 84, damage: 38 },
+    jaws: 46,
+    trail: { seconds: 2.6, damage: 6 },
+    bag: { each: 12, damage: 34 },
+    ghostTram: 70,
+  },
   // Price of starting with one of a trade's other two skills.
   startCost: 40,
 };
 
-// Same game squeezed or stretched to another length, for comparing run lengths.
+// Same game squeezed or stretched to another length. Always starts again from
+// the numbers above, so stages of different lengths can follow each other.
+let base: typeof C | undefined;
 export function setMinutes(minutes: number) {
+  base ??= structuredClone(C);
+  Object.assign(C, structuredClone(base));
   const k = (minutes * 60) / C.duration,
     scale = (o: object, keys: string[], by: number) => {
       for (const key of keys) (o as Record<string, number>)[key] *= by;

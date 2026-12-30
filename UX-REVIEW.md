@@ -1,3 +1,489 @@
+# Into the Fog · Round 9, finishing
+
+## Simulated careers
+
+`node career.mjs 40` plays 40 saves from empty for each kind of player, all trades and both paths. Cells read win rate per run / mean tries / most tries. A loss gives no hidden help. "Cards" are level choices, "all" adds runes, paths, awakening and gear compared in the street.
+
+| Stage | Weak | Average | Strong | Asks | Power | From gear | Cards | All |
+|---|---|---|---|---:|---|---:|---:|---:|
+| 1-1 | 89% / 1.1 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 100 | 100/100/100 | 10% | 7.0 | 10.0 |
+| 1-2 | 87% / 1.1 / 4 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 112 | 119/119/120 | 15% | 8.4 | 9.9 |
+| 1-3 | 91% / 1.1 / 2 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 120 | 126/125/127 | 18% | 9.2 | 10.4 |
+| 1-4 | 77% / 1.3 / 3 | 98% / 1.0 / 2 | 100% / 1.0 / 1 | 134 | 145/141/143 | 23% | 9.1 | 9.4 |
+| 1-5 | 78% / 1.3 / 4 | 100% / 1.0 / 1 | 98% / 1.0 / 2 | 148 | 157/156/155 | 24% | 9.0 | 9.5 |
+| 2-1 | 80% / 1.3 / 3 | 95% / 1.1 / 3 | 100% / 1.0 / 1 | 158 | 166/165/165 | 26% | 9.3 | 9.5 |
+| 2-2 | 91% / 1.1 / 2 | 100% / 1.0 / 1 | 95% / 1.1 / 2 | 166 | 173/171/172 | 25% | 9.3 | 13.6 |
+| 2-3 | 93% / 1.1 / 2 | 98% / 1.0 / 2 | 98% / 1.0 / 2 | 171 | 178/177/177 | 26% | 9.2 | 14.4 |
+| 2-4 | 89% / 1.1 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 176 | 182/181/181 | 26% | 9.7 | 15.0 |
+| 2-5 | 85% / 1.2 / 3 | 98% / 1.0 / 2 | 98% / 1.0 / 2 | 182 | 189/188/187 | 28% | 9.0 | 14.4 |
+| 3-1 | 85% / 1.2 / 3 | 95% / 1.1 / 2 | 100% / 1.0 / 1 | 189 | 200/200/200 | 32% | 9.3 | 14.5 |
+| 3-2 | 74% / 1.4 / 4 | 91% / 1.1 / 2 | 95% / 1.1 / 2 | 196 | 207/205/206 | 33% | 9.2 | 14.3 |
+| 3-3 | 91% / 1.1 / 2 | 95% / 1.1 / 2 | 98% / 1.0 / 2 | 204 | 212/211/212 | 33% | 9.2 | 14.3 |
+| 3-4 | 85% / 1.2 / 3 | 100% / 1.0 / 1 | 98% / 1.0 / 2 | 212 | 216/219/217 | 34% | 9.2 | 14.3 |
+| 3-5 | 85% / 1.2 / 3 | 93% / 1.1 / 2 | 93% / 1.1 / 2 | 219 | 222/225/219 | 34% | 9.1 | 14.2 |
+
+- No save gets stuck. Nobody needs more than 4 tries.
+- 2-1 against 1-4: weak 80% and 77%, average 95% and 98%, strong 100% and 100%. It is no longer clearly easier, but it is not clearly harder either.
+- For average and strong players the bosses are not a wall. Keeping the weakest player at 4 tries without help leaves the others winning 91-100%. Difficulty for them starts at the fog levels.
+- A typical lost run gives 79 coins, 4 scrap and 5.6 pieces of gear after 3.2 minutes.
+- First +4 after about 10 minutes, first +7 after 31-35, first memory after 12-13.
+- Level cards per stage fell from 14-25 to 7-10. All choices together are 9-15 once runes, paths and awakening are open.
+
+### Fog levels 1 to 5
+
+`CLIMB=1 node career.mjs 4 0`, 4 saves for each player, so read these as rough. Cells read win rate / mean tries / share needing over 4 / share not beaten in 8.
+
+| Level | Weak | Average | Strong | Coins, win | Coins, loss | Asks |
+|---|---|---|---|---:|---:|---:|
+| 1 | 78% / 1.3 / 0% / 0% | 94% / 1.1 / 0% / 0% | 100% / 1.0 / 0% / 0% | 179 | 76 | 171 |
+| 2 | 86% / 1.2 / 0% / 0% | 92% / 1.1 / 0% / 0% | 98% / 1.0 / 0% / 0% | 257 | 151 | 192 |
+| 3 | 55% / 1.8 / 5% / 3% | 85% / 1.2 / 0% / 0% | 82% / 1.2 / 0% / 0% | 304 | 147 | 215 |
+| 4 | 38% / 2.5 / 17% / 3% | 69% / 1.4 / 2% / 2% | 88% / 1.1 / 0% / 0% | 368 | 157 | 243 |
+| 5 | 34% / 2.8 / 25% / 4% | 63% / 1.6 / 3% / 0% | 61% / 1.6 / 3% / 3% | 439 | 194 | 274 |
+
+One direct try at fog level 3 on 3-5 right after the story, the old thick fog: strong 46%, average 42%, weak 8% (24 saves each).
+
+A wanted trade piece takes about 6 runs or 19 minutes on level 1, 2-3 runs on level 3 and under 2 on level 5. Win rate by trade and stage on levels 2-5, favourites marked:
+
+- Chimney Sweep 1-1* 100%, 1-2 100%, 1-3 100%, 1-4* 92%, 1-5 92%, 2-1* 100%, 2-2 67%, 2-3 75%, 2-4 60%, 2-5 60%, 3-1* 63%, 3-2 46%, 3-3 75%, 3-4 63%, 3-5* 39%
+- Mirror Maker 1-1 100%, 1-2* 96%, 1-3 96%, 1-4 69%, 1-5* 32%, 2-1 59%, 2-2* 68%, 2-3 57%, 2-4* 63%, 2-5 61%, 3-1 53%, 3-2* 50%, 3-3 53%, 3-4 62%, 3-5 34%
+- Letter Carrier 1-1 92%, 1-2 100%, 1-3* 92%, 1-4 100%, 1-5 75%, 2-1 44%, 2-2 86%, 2-3* 75%, 2-4 71%, 2-5* 71%, 3-1 67%, 3-2 50%, 3-3* 75%, 3-4* 67%, 3-5 80%
+
+worn at ranks 3-5, win rate against 58% Ten Minutes Slow 70% (63), Running Hot 61% (696), Heavy Load 60% (563), Twice Over 59% (537), Hold Still 59% (621), Tea, Still Warm 58% (897), A Dress, Finished 58% (598), Smells of Sunlight 58% (448), Flying Shards 58% (746), Soup for the Lane 58% (456), Next in Line 58% (370), One Umbrella 57% (229), Passed Mark 56% (642), Lingering Soot 55% (615), Spark Fire 55% (723), Steam Jolt 53% (391). Nothing dominates. An early version of Smells of Sunlight won 85% against 65% and was cut back.
+
+### Coins and scrap
+
+| | Comes from | Goes to |
+|---|---|---|
+| Coins | Stages (double on each first clear, up to 2.8 times by fog level), enemies, giants, bosses, spare levels, 80% of forging returned, tasks, memory sets, Free Night | Forge, reroll, build, first skills, nights |
+| Scrap | Stages, scrapping gear (deeper gear gives more), repeated memories, 80% of forging returned | Forge, reroll, build |
+
+Building now costs more scrap and fewer coins. Average players hold 326 coins and 96 scrap after the story and 449 and 823 after climbing every level. Weak players still end the whole climb with about 3,100 spare scrap.
+
+## Free Night
+
+Dodger 76-77%, walking in circles about 30%, standing still 0%. About 9 level cards and 3 rune cards instead of 19 and 5.
+
+## Feel and danger
+
+- Sound, weights and timing come from `feel/` through `feel.ts`. Pauses, pushes and the lunge move only the picture, so walking and balance are untouched.
+- Our effects are teal and pale gold on one sheet under the enemies. Danger alone is red-orange with a toothed edge, drawn last. Within 70 steps of danger our sheet fades to 42%. The setting offers 100, 70 and 40%.
+- Offline render with boss music and 96 requests every 50 ms at full volume: peak 0.75, no clipped samples.
+
+## First-time and returning players
+
+| Severity | Found | Now |
+|---|---|---|
+| 3 | Thai said burning enemies "die continuously" | Loses health over time |
+| 3 | Pause in a stage told players to choose a path after a clock that never comes | Says when the path comes, or nothing |
+| 2 | Power on the map and gear screens looked like two numbers | One "Your power", with what the stage asks beside it |
+| 2 | The gauge word EXP was never explained | Sparks everywhere |
+| 2 | A first losing try was called a new best | Only after an earlier try |
+| 2 | Settings could only be reached during a run | Also on the title |
+| 2 | Mixed panels, switches and back buttons | One style |
+
+## Text
+
+English is the default, Thai is on the title and in settings and is kept in the save. All text is in `text/en.ts` and `text/th.ts`. Tests fail on a missing line or on words left in the code. The typeface is IBM Plex Sans Thai Looped (SIL Open Font License, 61 KB).
+
+### The 20 Thai lines changed most
+
+| | Before | Now |
+|---|---|---|
+| 1 | เสียชีวิตต่อเนื่อง | ชีวิตลดลงเรื่อยๆ |
+| 2 | ร่ายซ้ำทุกครั้งที่ 6 แต่ทุกสกิลช้าลง 5% | ใช้สกิลครบ 6 ครั้ง แถมฟรี 1 ครั้ง แต่ทุกสกิลช้าลง 5% |
+| 3 | แพ้ · แสงดับลง | ตะเกียงดับแล้ว |
+| 4 | คืนนี้คุณเป็นใคร | คืนนี้เป็นใครดี |
+| 5 | ของประจำอาชีพทำงานแล้ว ทุกสกิลพร้อมเร็วขึ้น 0.3 วิ | ของประจำตัวทำงานทีไร ทุกสกิลพร้อมเร็วขึ้น 0.3 วิ |
+| 6 | นาฬิกากินคืน | นาฬิกาหิวโซ |
+| 7 | ตู้กลืนเมือง | ตู้กลืนคน |
+| 8 | กระเป๋าหลงทาง | กระเป๋าไม่มีคนมารับ |
+| 9 | ชีวิตลด 30 ทันที และตัวถือรูนโผล่มา 1 ตัว | ชีวิตหายทันที 30 และตัวยักษ์โผล่มา |
+| 10 | เดินสะสมพลังก่อนปล่อย ยิ่งเดินไกลวงยิ่งใหญ่ | ยิ่งเดินไกลก่อนปล่อย วงยิ่งใหญ่ |
+| 11 | พลังเกินด่าน รางวัลเหลือ 60% | คุณเก่งเกินด่านนี้ รางวัลเหลือ 60% |
+| 12 | ยังไม่ติด · ของไม่พัง ระดับไม่ลด โอกาสเพิ่มเป็น 95% | ยังไม่ติด แต่ของไม่พัง ครั้งหน้าโอกาส 95% |
+| 13 | กำจัดแล้ว 300/1000 ตัว · ครบแล้วได้แน่ | ล้มไปแล้ว 300/1000 ครบเมื่อไรได้แน่ |
+| 14 | กระจกกันไว้ให้ · เงาจะฟาดกลับแรงขึ้น | กระจกกันให้แล้ว เดี๋ยวเงาเอาคืน |
+| 15 | ร่มกางบังตัวรอบข้าง · รอหุบหรือจับคู่สถานะ | ร่มกางอยู่ ตัวข้างในแทบไม่เจ็บ รอหุบ หรือทำให้สถานะเจอกัน |
+| 16 | ตัวใหญ่ถือรูนมาแล้ว · กำจัดเพื่อรับรูน | ตัวยักษ์ถือรูนมาแล้ว ล้มมันเพื่อเอารูน |
+| 17 | คนขับรอเธอที่ป้ายสุดท้ายทุกคืน จนลืมทางกลับอู่ | คนขับจอดรอเธอที่ป้ายสุดท้ายทุกคืน จนลืมทางกลับ |
+| 18 | คืนนั้นฝนตกหนัก ร่มกลับมาถึงบ้านคันเดียว | คืนนั้นออกไปกันสองคน มีแต่ร่มที่กลับบ้าน |
+| 19 | จัดของเสร็จตั้งแต่เมื่อคืน แล้วลืมว่าจะไปไหน | จัดกระเป๋าเสร็จตั้งแต่เมื่อคืน พอเช้ามาไม่มีใครรู้ว่าจะไปไหน |
+| 20 | จบรอบตอนนี้ | ออกตอนนี้เลยไหม |
+
+### Glossary
+
+**Core terms**
+
+| English | ไทย |
+|---|---|
+| Trade | อาชีพ |
+| Skill | สกิล |
+| Level | เลเวล / ระดับ |
+| Spark | ประกาย |
+| Rune | รูน |
+| Path | เส้นทาง |
+| Awakening | ปลุกสกิล |
+| State | สถานะ |
+| Reaction | ผลจากสถานะ |
+| Object (each trade's own) | ของประจำตัว |
+| Giant | ตัวยักษ์ |
+| Gear | ของสวมใส่ |
+| Trait | ออปชัน |
+| Forge | ตีเหล็ก |
+| Reroll | สุ่มออปชัน |
+| Scrap | เศษ |
+| Coin | เหรียญ |
+| Power | พลัง |
+| Memory | ความทรงจำ |
+| Fog level | ระดับหมอก |
+| Free Night | คืนอิสระ |
+| The Fog Below | หมอกลึก |
+
+**Trades**
+
+| English | ไทย |
+|---|---|
+| Chimney Sweep | คนกวาดปล่องไฟ |
+| Mirror Maker | ช่างกระจก |
+| Letter Carrier | คนส่งจดหมาย |
+
+**Objects**
+
+| English | ไทย |
+|---|---|
+| Soot Stove | เตาเขม่า |
+| Late Mirror | กระจกผิดเวลา |
+| Nameless Stamp | ตราไร้ชื่อ |
+
+**Enemies and bosses**
+
+| English | ไทย |
+|---|---|
+| Cracked Cup | ถ้วยร้าว |
+| Stray Scissors | กรรไกรหลงทาง |
+| Boiling Pot | หม้อเดือด |
+| The Hungry Clock | นาฬิกาหิวโซ |
+| The Swallowing Cabinet | ตู้กลืนคน |
+| Lost Umbrella | ร่มไม่มีเจ้าของ |
+| Walking Iron | เตารีดเดินได้ |
+| Unclaimed Suitcase | กระเป๋าไม่มีคนมารับ |
+| The Driverless Tram | รถรางไร้คนขับ |
+
+**Districts**
+
+| English | ไทย |
+|---|---|
+| Tea Lane | ตรอกน้ำชา |
+| Laundry Row | ย่านซักรีด |
+| Last Station | สถานีสุดท้าย |
+
+**Skills**
+
+| English | ไทย |
+|---|---|
+| Wick Shot | ไส้ตะเกียง |
+| Wind Bell | ระฆังลม |
+| Ash Rain | ฝนขี้เถ้า |
+| Night Brush | แปรงยามดึก |
+| Soot Veil | ม่านเขม่า |
+| Live Coal | ถ่านแดง |
+| Glass Burst | แก้วแตก |
+| Bent Light | แสงหัก |
+| Late Shadow | เงามาช้า |
+| Flying Letter | ซองบิน |
+| Wax Seal | ตราครั่ง |
+| Returned Mail | จดหมายตีกลับ |
+
+**Awakened skills**
+
+| English | ไทย |
+|---|---|
+| Lamp Star | ดาวตะเกียง |
+| Stopped Bell | ระฆังหยุดเวลา |
+| Ash on Ash | พายุขี้เถ้า |
+| Whole Street | กวาดทั้งถนน |
+| Walking Cloud | เมฆเดินตาม |
+| Wheel of Coal | ล้อถ่าน |
+| Glass Comes Back | แก้วคืนกลับ |
+| Straight Through | ทะลุหมด |
+| Two Shadows | เงาสองตน |
+| Five Letters | ห้าฉบับรวด |
+| Every Seal | ตราทุกดวง |
+| Round Trip | ส่งให้ครบ |
+
+**States**
+
+| English | ไทย |
+|---|---|
+| Burning | ติดไฟ |
+| Sooty | เปื้อนเขม่า |
+| Marked | มีตรา |
+| Cracked | ร้าว |
+
+**Reactions**
+
+| English | ไทย |
+|---|---|
+| Soot Blast | เขม่าระเบิด |
+| Second Cut | ซ้ำแผลเดิม |
+| Shatter | แตกละเอียด |
+| Soot Cloud | เมฆเขม่า |
+| Hot Glass | แก้วร้อน |
+| Broken Wax | ครั่งแตก |
+
+**Runes**
+
+| English | ไทย |
+|---|---|
+| Split | แยกยิง |
+| Bounce | ชิ่ง |
+| Wide | วงกว้าง |
+| Embers | ทิ้งไฟ |
+| Echo | เงาซ้ำ |
+| Pull | ดูดเข้า |
+
+**Paths**
+
+| English | ไทย |
+|---|---|
+| Red Stove | เตาแดง |
+| Soot Keeper | เจ้าเขม่า |
+| Guard Glass | กระจกคุ้มกัน |
+| Scattered Glass | เศษแก้วกระจาย |
+| Last Reminder | ฉบับสุดท้าย |
+| Chain Letter | จดหมายลูกโซ่ |
+
+**Gear slots**
+
+| English | ไทย |
+|---|---|
+| Tool | เครื่องมือ |
+| Coat | เสื้อคลุม |
+| Charm | ของพก |
+
+**Rarities**
+
+| English | ไทย |
+|---|---|
+| Discarded | ของทิ้ง |
+| Scratched | มีรอย |
+| Named | มีชื่อ |
+| Haunted | มีผีสิง |
+
+**Pieces**
+
+| English | ไทย |
+|---|---|
+| Burnt Wire Brush | แปรงลวดไหม้ |
+| Pipe Hammer | ค้อนเคาะท่อ |
+| Wick Trimmer | กรรไกรตัดไส้ตะเกียง |
+| Night Shift Coat | เสื้อกะดึก |
+| Soot Cloak | ผ้าคลุมเขม่า |
+| Someone's Raincoat | เสื้อกันฝนของใครไม่รู้ |
+| Stopped Watch | นาฬิกาตาย |
+| Doorless Key | กุญแจไม่มีประตู |
+| Two-Faced Coin | เหรียญสองหน้า |
+
+**Trade pieces**
+
+| English | ไทย |
+|---|---|
+| Big Brush | แปรงหัวโต |
+| Double Stove | เตาสองชั้น |
+| Glazier's Glove | ถุงมือช่างแก้ว |
+| Cracked Hand Mirror | กระจกพกร้าว |
+| Mail Cape | ผ้าคลุมกันฝนไปรษณีย์ |
+| Long Stamp | ตราด้ามยาว |
+
+**Traits**
+
+| English | ไทย |
+|---|---|
+| Lingering Soot | เขม่าติดค้าง |
+| Flying Shards | เศษกระเด็น |
+| Passed Mark | ส่งตราต่อ |
+| Spark Fire | ไฟประกาย |
+| Hold Still | ยืนปักหลัก |
+| Running Hot | เลือดร้อน |
+| Steam Jolt | ไอสะดุ้ง |
+| Next in Line | มือไว |
+| Twice Over | แถมให้อีกที |
+| Heavy Load | แบกของหนัก |
+
+**+4 and +7 marks**
+
+| English | ไทย |
+|---|---|
+| Keen Edge | คมจัด |
+| Breath of Fog | โล่หมอก |
+| Follow Flame | ไฟตามตัว |
+
+**Memories**
+
+| English | ไทย |
+|---|---|
+| Tea, Still Warm | ชายังอุ่นอยู่ |
+| A Dress, Finished | ตัดครั้งสุดท้าย |
+| Soup for the Lane | ซุปของคนทั้งตรอก |
+| Ten Minutes Slow | ช้าไปสิบนาที |
+| Small Coats | เสื้อตัวเล็ก |
+| One Umbrella | ร่มคันเดียว |
+| Smells of Sunlight | กลิ่นแดด |
+| No Address | ไม่ได้เขียนที่อยู่ |
+| The Only Passenger | ผู้โดยสารคนเดียว |
+
+**Nights**
+
+| English | ไทย |
+|---|---|
+| Close Fog | หมอกประชิด |
+| Scissors Night | คืนกรรไกร |
+| Leaking Pipes | ท่อรั่วทั้งเมือง |
+| Back-Door Market | ตลาดหลังร้าน |
+| Oil on the Street | น้ำมันหกทั้งถนน |
+| Cracked Moon | พระจันทร์ร้าว |
+| Crowded Night | คืนคนแน่น |
+| Heavy Boots | รองเท้าหนัก |
+
+**Map places**
+
+| English | ไทย |
+|---|---|
+| Clock Tower | หอนาฬิกา |
+| Boiler House | โรงต้มไอน้ำ |
+| Post Office | ที่ทำการไปรษณีย์ |
+| The Bargain | โต๊ะต่อรอง |
+
+
+## Checks
+
+- 67 tests, type check and build pass.
+- All 15 stages, The Fog Below floors 1 and 5, both sizes, each trade in gear normal for the stage: 102 runs finish with no console errors. The Mirror Maker's third runs in Thai. Twelve more runs cover fog levels 2 to 5.
+- 12 full Free Nights, every menu in both languages at both sizes, and the production build from a nested folder.
+- Saves written by the code of all four published formats load with nothing lost.
+- First load 639 KB. On simulated 4G with a slow processor the title shows after 1.7 s and play starts at 2.6 s. Portraits follow in the background, 1.2 MB in all.
+- The build holds no names, emails or local paths. Screenshots are in `round9/`, earlier ones in `round9/before/`.
+- 96 enemies with a full build: 56.6 FPS at 390x844 and 56.7 at 1440x900.
+
+## Weak, or for a person to judge
+
+- Nobody has played this on a real phone, and I cannot hear the sound. Listen for tiring glass and stamp sounds, the loop seam and boss bass on phone speakers.
+- The title Into the Fog is already used by several small games on itch.io and a tabletop starter booklet. Keeping it is the owner's decision.
+- Web searches covered about a dozen of the riskiest names. Seven were changed: Deep Fog, Final Notice, Quick Hands, Fog Shield, The Last Cut, Hot Blood, Ash Storm. The first five were found in other works. The remaining names were not searched one by one.
+- The Thai needs a native reader. The glossary above is the place to correct names.
+- The Mirror Maker on 1-5 is the weakest pair on high fog levels (32%).
+- The first run on a slow phone may stutter once for about 0.2 seconds while the town is painted.
+
+---
+
+# ฝ่าหมอก · รอบ 8 ด่าน ของติดตัว และการเติบโต
+
+## ผลจำลองทั้งอาชีพผู้เล่น
+
+`node career.mjs 40` เล่นตั้งแต่เซฟว่าง 40 เซฟต่อผู้เล่น 1 แบบ ครบ 3 อาชีพ 2 ทาง สวมของที่ดีกว่า ตีเหล็ก สุ่มออปชัน และใส่การ์ดเอง ผู้เล่นอ่อนเห็นศัตรูใกล้ เห็นคำเตือนช้า 0.6 วิ และเลือกการ์ดสุ่ม 60% ผู้เล่นกลางคือตัวหลบที่ชนะโหมดอิสระ 76%
+
+ช่องผู้เล่นคือ อัตราผ่านต่อรอบ / จำนวนครั้งเฉลี่ย / มากสุดของ 40 เซฟ ช่องพลังคือ อ่อน/กลาง/เก่ง ตอนเข้าด่านครั้งแรก พลังติดตัวคือส่วนของความเสียหายที่จะหายไปถ้าไม่มีของและขั้นอาชีพ
+
+| ด่าน | อ่อน | กลาง | เก่ง | แนะนำ | พลังจริง | พลังติดตัว |
+|---|---|---|---|---:|---|---:|
+| 1-1 | 87% / 1.1 / 3 | 100% / 1.0 / 1 | 100% / 1.0 / 1 | 100 | 100/100/100 | 10% |
+| 1-2 | 91% / 1.1 / 2 | 93% / 1.1 / 3 | 100% / 1.0 / 1 | 112 | 119/118/119 | 14% |
+| 1-3 | 85% / 1.2 / 3 | 98% / 1.0 / 2 | 100% / 1.0 / 1 | 120 | 127/124/124 | 16% |
+| 1-4 | 74% / 1.4 / 4 | 87% / 1.1 / 2 | 93% / 1.1 / 2 | 132 | 141/137/139 | 22% |
+| 1-5 | 61% / 1.6 / 4 | 87% / 1.1 / 3 | 98% / 1.0 / 2 | 148 | 155/151/154 | 26% |
+| 2-1 | 68% / 1.5 / 4 | 91% / 1.1 / 3 | 95% / 1.1 / 2 | 160 | 168/165/165 | 27% |
+| 2-2 | 74% / 1.4 / 3 | 82% / 1.2 / 3 | 95% / 1.1 / 2 | 166 | 173/171/170 | 26% |
+| 2-3 | 83% / 1.2 / 3 | 85% / 1.2 / 2 | 89% / 1.1 / 2 | 172 | 176/175/176 | 27% |
+| 2-4 | 71% / 1.4 / 2 | 87% / 1.1 / 3 | 87% / 1.1 / 2 | 178 | 180/178/179 | 28% |
+| 2-5 | 51% / 1.9 / 4 | 82% / 1.2 / 4 | 89% / 1.1 / 2 | 184 | 187/183/183 | 31% |
+| 3-1 | 53% / 1.9 / 5 | 80% / 1.3 / 3 | 85% / 1.2 / 3 | 190 | 197/195/192 | 35% |
+| 3-2 | 55% / 1.8 / 3 | 73% / 1.4 / 3 | 85% / 1.2 / 2 | 195 | 202/202/198 | 36% |
+| 3-3 | 44% / 2.3 / 5 | 61% / 1.6 / 4 | 71% / 1.4 / 3 | 202 | 208/207/205 | 39% |
+| 3-4 | 48% / 2.1 / 4 | 71% / 1.4 / 3 | 82% / 1.2 / 3 | 210 | 216/212/211 | 39% |
+| 3-5 | 41% / 2.5 / 5 | 63% / 1.6 / 4 | 66% / 1.5 / 4 | 217 | 221/219/218 | 41% |
+
+ไม่มีเซฟใดติดค้าง ผู้เล่นกลางและเก่งไม่เกิน 4 ครั้งทุกด่าน ผู้เล่นอ่อนเกิน 4 ครั้งใน 3-1, 3-3 และ 3-5 (มากสุด 5) บอสแต่ละย่านยากสุดหรือเกือบสุดของย่านสำหรับผู้เล่นอ่อน ผู้เล่นกลางเจอ 3-3 ยากใกล้เคียงบอส 3-5 ด่านแรกหลังบอสของผู้เล่นเก่งยากเท่าหรือยากกว่าด่านต้นของย่านก่อน แต่ง่ายกว่าบอสที่เพิ่งผ่าน
+
+| ผู้เล่น | ผ่าน 3-5 | +4 แรก | +7 แรก | การ์ดแรก | เหรียญเข้า | ใช้ตีเหล็ก | เหลือ เหรียญ/เศษ | การ์ด |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| อ่อน | 79 นาที | 11 นาที | 54 นาที | 13 นาที | 3,296 | 3,941 | 298 / 452 | 7/9 |
+| กลาง | 61 นาที | 10 นาที | 44 นาที | 12 นาที | 3,052 | 3,942 | 248 / 268 | 7/9 |
+| เก่ง | 56 นาที | 10 นาที | 41 นาที | 12 นาที | 3,040 | 3,807 | 262 / 239 | 7/9 |
+
+เป็นเวลาเล่นในด่าน ไม่รวมหน้าจอ ใช้ตีเหล็กมากกว่าเหรียญเข้าเพราะแยกชิ้นเก่าได้คืน 80%
+
+### หมอกลึกและหมอกหนา
+
+`node career.mjs 5 20` (5 เซฟต่อแบบ ตัวเลขจึงหยาบ)
+
+| ชั้น | อ่อน | กลาง | เก่ง |
+|---|---|---|---|
+| e1 | 45% / 2.2 / 3 | 56% / 1.8 / 3 | 83% / 1.2 / 2 |
+| e5 | 56% / 1.8 / 2 | 83% / 1.2 / 2 | 100% / 1.0 / 1 |
+| e10 | 33% / 3.0 / 4 | 100% / 1.0 / 1 | 83% / 1.2 / 2 |
+| e15 | 20% / 5.0 / 6 | 38% / 2.6 / 5 | 50% / 2.0 / 3 |
+| e20 | 13% / 6.4 / 99 | 23% / 4.4 / 7 | 29% / 3.4 / 5 |
+
+หมอกหนา ลอง 1 ครั้งหลังผ่านทุกด่าน (12 เซฟ) ผู้เล่นกลางผ่านย่านแรก 67-100% ย่านสอง 42-100% ย่านสาม 0-67% บอส 3-5 หมอกหนายังแทบไม่มีใครผ่าน (เก่ง 17%) เป็นความยากที่เลือกเอง
+
+### เหรียญและเศษ
+
+| | ได้จาก | ใช้กับ |
+|---|---|---|
+| เหรียญ | จบด่าน (ผ่านครั้งแรก 2 เท่า หมอกหนา 1.6 เท่า) · ศัตรู ตัวใหญ่ บอส · การ์ดของแถม · คืนจากการแยก · ครบชุดความทรงจำ 750 ครั้งเดียว · โหมดอิสระ | ตีเหล็ก 562 ต่อชิ้นถ้าไม่พลาด · สุ่มออปชัน 20 หรือล็อกชนิด 55 · ประกอบของใหม่ 90 ขึ้นไป · สกิลเริ่มต้น 40 · เหตุประจำคืน 60 |
+| เศษ | จบด่าน · แยกของ 2-12 · คืนจากการแยก · การ์ดซ้ำ 6 หรือ 15 | ตีเหล็ก 91 ต่อชิ้น · สุ่มออปชัน 3 หรือ 8 · ประกอบของใหม่ 40 ขึ้นไป |
+
+เหรียญคงเหลือเฉลี่ยตลอดทาง (ผู้เล่นกลาง): 1-5 54, 2-5 94, 3-5 256, ชั้น 5 231, ชั้น 10 263, ชั้น 15 334, ชั้น 20 294 ไม่กองและไม่ติด ผู้เล่นอ่อนมีเศษเหลือสะสมถึงราว 1,000 ที่ชั้น 20 เพราะเหรียญหมดก่อน
+
+## ของตื่นที่ 1:15
+
+ความเสียหายต่อวินาทีเฉลี่ย 48 รอบ โหมดอิสระ
+
+| ช่วง | รวม ก่อนแก้ | รวม หลังแก้ | ของประจำอาชีพ ก่อนแก้ | หลังแก้ |
+|---|---:|---:|---:|---:|
+| 15 วิก่อนตื่น | 49 | 69 | 4 | 10 |
+| 5 วิแรก | 99 | 125 | 13 | 49 |
+| 10 วิถัดมา | 58 | 90 | 7 | 21 |
+
+ฝูงแตกตื่นวิ่งเข้ามาก่อน 3 วิ แล้วคลื่นแสงฟาดทั้งวง ของทำงานเร็วสองเท่า 11 วิ และแรงขึ้น 50% ถาวร โหมดอิสระยังอยู่ในเป้า หลบชนะ 76% เดินวน 23% ยืนนิ่ง 0%
+
+เอฟเฟกต์ช่วงท้าย: วาดผลสถานะเต็มรูปเฉพาะ 5 อันล่าสุด การโจมตี 9 อันล่าสุด ที่เหลือเป็นภาพเล็กจาง ขอบวงแดงและเส้นแดงวาดทับทุกอย่างเสมอ
+
+## ภาพ
+
+- เริ่ม [หน้าแรก](../fog-progress/round8/390-home.png) · [แผนที่เมือง](../fog-progress/round8/390-map-first.png) · [หมอกหนา](../fog-progress/round8/390-map-thick.png) · [เดสก์ท็อป](../fog-progress/round8/1440-map-3-1.png)
+- ย่าน [ตรอกน้ำชา](../fog-progress/round8/390-stage-1-2.png) · [ย่านซักรีด](../fog-progress/round8/390-stage-2-4.png) · [สถานี](../fog-progress/round8/390-stage-3-3.png) · [หมอกลึก](../fog-progress/round8/390-stage-e2.png)
+- บอส [นาฬิกา](../fog-progress/round8/390-stage-1-5.png) · [ตู้](../fog-progress/round8/390-stage-2-5.png) · [รถราง](../fog-progress/round8/390-stage-3-5.png)
+- ของ [เจอของกลางด่าน](../fog-progress/round8/390-find.png) · [ของสวมใส่](../fog-progress/round8/390-gear.png) · [ตีเหล็ก](../fog-progress/round8/390-forge.png) · [ได้ +4](../fog-progress/round8/390-plus4.png) · [เลือกออปชัน](../fog-progress/round8/390-reroll-choice.png) · [ความทรงจำ](../fog-progress/round8/390-memories.png)
+- จบ [ผ่านด่าน](../fog-progress/round8/390-end-1-1.png) · [แพ้](../fog-progress/round8/390-loss.png) · [ข้อมูลเกม](../fog-progress/round8/390-saves.png) · [ฝูง 96 ตัว](../fog-progress/round8/390-crowd.png)
+
+## สิ่งที่พบและแก้ระหว่างตรวจ
+
+| ระดับ | สิ่งที่พบ | แก้เป็น |
+|---|---|---|
+| 3 | กระเป๋าหลงทางแตกแล้วไม่มีของหลุดออกมา | ออกมาในจังหวะถัดไป แล้วปรับย่าน 3 ใหม่ |
+| 3 | คนส่งจดหมายผ่านด่านต้นได้น้อยกว่าอาชีพอื่นมาก เพราะยังไม่มีเกราะจากทาง | ได้เกราะตั้งแต่เริ่มด่าน |
+| 3 | ผู้เล่นอ่อนบางเซฟแพ้ด่านเดิม 12 ครั้ง | แสงสำรองหลังแพ้ แสดงไว้ในหน้าด่าน |
+| 2 | หมอกลึกมีเหรียญกองกว่า 2,500 | ประกอบของใหม่ และชั้นลึกให้ของที่แรงขึ้นต่อ |
+| 2 | หน้าของสวมใส่บนจอเล็กบีบกล่องรายละเอียดจนข้อความถูกทับ | ให้เฉพาะรายการของเลื่อนได้ และเพิ่มการตรวจ |
+
+## ผลตรวจ
+
+- `npm test` ผ่าน 57 รายการ `npm run build` ผ่าน
+- ทุกด่าน 1-1 ถึง 3-5 และชั้น 1, 2, 5 เล่นจบผ่านหน้าจอจริงแบบเร่งเวลาทั้งสองขนาด 36 ชุด ไม่มีข้อผิดพลาดในคอนโซล ชุดนี้ใส่ของ +7 เพื่อให้จบ ความยากดูจากตารางด้านบน
+- โหมดอิสระ 12 ชุด หน้าจอระหว่างรอบ และรุ่น production ผ่านทั้งสองขนาด
+- ศัตรู 96 ตัว ของ +7 ครบ การ์ด 3 ใบ สกิลเต็ม ชั้นที่รวมกฎ: 56.6 FPS ที่ 390×844 และ 56.7 FPS ที่ 1440×900
+- โหลดแรก 603 KB จนเห็นหน้าแรก รวม 1,145 KB ที่จำลอง 4G 9 Mbps และ CPU ช้าลง 4 เท่า เห็นหน้าแรก 1.6 วิ เริ่มเล่นได้ 2.4 วิ
+
+## ยังไม่ได้ทำหรือยังไม่ได้ตรวจ
+
+- เป้าหมายย่อยของด่าน และของที่ช่วยเลือกการ์ดสกิล ยกไปรอบหน้า
+- ยังไม่ได้ลองกับคนจริงหรือโทรศัพท์จริง
+- การ์ดเลเวลราว 14-25 ใบต่อด่านยังขัดจังหวะบ่อย
+
+---
+
 # ฝ่าหมอก · รอบ 7 หนึ่งอาชีพต่อรอบ สถานะ รูน และจังหวะแรงขึ้น
 
 ## เทียบกับเป้าหมาย

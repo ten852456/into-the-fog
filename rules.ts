@@ -1,4 +1,16 @@
 import { C, type Night } from "./config.ts";
+import { T } from "./words.ts";
+import {
+  knows,
+  star,
+  LAMPS,
+  VENTS,
+  TRAMS,
+  type Idea,
+  type Stage,
+  type Task,
+} from "./stages.ts";
+import { bare, change, find, memories, type Item, type Kit } from "./gear.ts";
 export type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const skill = (id: number) => ({
@@ -22,9 +34,9 @@ export const FIRE = 0,
   NONE = 5;
 // Empty when the rune fits, otherwise the reason it does not.
 export function refusal(s: Skill, r: number) {
-  if (!C.runes[r]) return "ไม่มีรูนนี้";
-  if (!(r in C.fits[s.id])) return C.refuse[r];
-  if (s.r.length >= C.sockets) return "ช่องรูนเต็มแล้ว";
+  if (!T.runes[r]) return T.noRune;
+  if (!C.fits[s.id].includes(r)) return T.refuse[r];
+  if (s.r.length >= C.sockets) return T.runeFull;
   return "";
 }
 export const compatible = (s: Skill, r: number) => !refusal(s, r);
@@ -35,7 +47,7 @@ export function socket(s: Skill, r: number) {
 }
 // Numbers and level III traits of a skill. Runes act in cast(), not here.
 export function profile(s: Skill) {
-  const [, , , damage, delay, range, radius, color] = C.skills[s.id],
+  const [damage, delay, range, radius, color] = C.skills[s.id],
     top = s.l === C.maxLevel,
     has = (r: number) => s.r.includes(r);
   return {
@@ -59,12 +71,16 @@ export function profile(s: Skill) {
   };
 }
 export type Card = {
-  kind: "new" | "up" | "stat" | "heal" | "coins" | "shield";
+  kind: "new" | "up" | "stat" | "heal" | "coins";
   id: number;
 };
-type Mob = Point & {
+export type Mob = Point & {
+  // Where the picture is pushed to. Never changes where the enemy stands.
+  kick?: { x: number; y: number; at: number; hold: number; squash: number };
   id: number;
   hp: number;
+  // Health it walked in with.
+  most?: number;
   flash: number;
   // The four states, each the time it ends.
   burn?: number;
@@ -82,12 +98,18 @@ type Mob = Point & {
   born?: number;
   rest?: number;
   relic?: boolean;
+  // Umbrellas: open until this time. Suitcase contents: no more suitcases.
+  shut?: number;
+  inner?: boolean;
+  // A boss from another district. The stage does not end with it.
+  guest?: boolean;
   dash?: { from: Point; to: Point; at: number; end: number };
 };
+export const boss = (id: number) => id === 3 || id === 4 || id === 8;
 export const bulk = (m: { id: number; elite?: boolean }) =>
-  C.enemies[m.id][4] * (m.elite ? C.elites.size : 1);
+  C.enemies[m.id][3] * (m.elite ? C.elites.size : 1);
 // Bosses and rune carriers are never pushed, pulled or stopped.
-const heavy = (m: Mob) => m.id >= 3 || !!m.elite;
+const heavy = (m: Mob) => boss(m.id) || !!m.elite;
 type Spark = Point & {
   id: number;
   // EXP held. Left out means the plain value for that enemy.
@@ -95,6 +117,14 @@ type Spark = Point & {
   pulling?: boolean;
 };
 export const worth = (s: Spark) => s.worth ?? C.xp.values[s.id];
+// Something found, lying in the street until walked over.
+export type Loot = Point & {
+  item?: Item;
+  card?: number;
+  at: number;
+  pulling?: boolean;
+};
+export type Lamp = Point & { lit: number; hold: number; rest: number };
 export type Face = "south" | "north" | "east" | "west";
 type Hit = Point & {
   skill: number;
@@ -116,9 +146,7 @@ export type Zone = Point & {
   until: number;
   damage: number;
 };
-export function reward(i: number) {
-  return ["ฟื้นชีวิต " + C.map.heal, "ไอน้ำกำจัดศัตรูรอบตัว", "เลือกรูนฟรี 1 ชิ้น"][i];
-}
+export const reward = (i: number) => T.gifts[i](C.map.heal);
 export function mapPoint(p: Point, size: number) {
   return {
     x: ((p.x / C.arena + 1) * size) / 2,
@@ -129,15 +157,23 @@ const clamp = (a: number) => Math.max(-C.arena, Math.min(C.arena, a));
 const bound = (p: Point) => ({ x: clamp(p.x), y: clamp(p.y) });
 export class Run {
   fallAt = 0;
-  source = "";
-  attack = "";
-  direction = "";
+  // Enemy number, or below 0 for the street: pipe, grate, tram. -9 is nothing.
+  source = -9;
+  attack: keyof typeof T.attacks | "" = "";
+  // Eight ways clockwise from the right, then under your feet.
+  direction = 8;
   moving = false;
   face: Face = "south";
   // Smoothed walking velocity and turning rate, read by scissors and pots.
   velocity = { x: 0, y: 0 };
   turn = 0;
-  pools: (Point & { from: Point; at: number; until: number })[] = [];
+  // Boiling water, and the small hot patches irons leave (`hot`).
+  pools: (Point & {
+    from: Point;
+    at: number;
+    until: number;
+    hot?: boolean;
+  })[] = [];
   // Main trade object. Only the fields of the chosen trade ever change.
   nextPool = 0;
   charge = 0;
@@ -211,7 +247,12 @@ export class Run {
     touch: number,
     angle?: number,
   ) {
-    this.explain("relic", C.relics[this.path].first);
+    this.explain("relic", T.relics[this.path].first);
+    const quick = this.kit.lines[7];
+    if (quick && this.t >= this.hurried) {
+      this.hurried = this.t + 2;
+      for (const s of this.skills) s.next -= quick;
+    }
     this.bursts.push({
       x: q.x,
       y: q.y,
@@ -236,6 +277,7 @@ export class Run {
     }
     return total;
   }
+  hurried = 0;
   touchRelic(m: Mob, damage: number, touch: number) {
     const d = this.deal(m, damage * this.keep, "relic");
     m.relic = m.hp <= 0;
@@ -243,21 +285,55 @@ export class Run {
     return d;
   }
   // Every point of damage in the game passes through here.
-  deal(m: Mob, amount: number, by: Skill | "relic" | "react") {
-    const b = C.branch;
-    let d = amount * (1 + this.stats[0] * C.powerStep);
+  // `by` is a skill, "relic", "react", or the name of something worn or found.
+  deal(m: Mob, amount: number, by: Skill | string) {
+    const b = C.branch,
+      own = by === "relic" || by === "react",
+      worn = typeof by === "string" && !own;
+    let boost = own ? this.kit.object : this.kit.damage;
+    if (by === "relic") {
+      boost *= 1 + this.kit.lines[9] / 100;
+      if (this.woken) amount *= C.woken.power;
+    }
+    let d = amount * (1 + this.stats[0] * C.powerStep) * boost;
+    if (this.sheltered(m)) d *= C.canopy.guard;
+    // The clock's card: what stands still takes heavy soot blows harder.
+    if (
+      typeof by !== "string" &&
+      (by.id === 2 || by.id === 3) &&
+      this.has(m.still) &&
+      this.worn(3)
+    )
+      d *= 1.4;
     if (this.is(0, 0) && dist(m, this.p) < b.ember.near) d *= 1 + b.ember.bonus;
     if (this.is(2, 0) && m === this.marked) d *= 1 + b.hunt.bonus;
     if (m.doors) d *= C.doors.guard;
     const real = Math.max(0, Math.min(m.hp, d));
     if (by === "relic") this.relicDamage += real;
     else if (by === "react") this.reactDamage += real;
+    else if (typeof by === "string")
+      this.extra[by] = (this.extra[by] ?? 0) + real;
     else by.damage += real;
+    this.total += real;
+    // Part of it that only lasting gear and levels brought.
+    if (by !== street) this.lasting += worn ? real : real * (1 - 1 / boost);
     this.numbers.push({ x: m.x, y: m.y, value: Math.round(d), at: this.t });
     m.hp -= d;
     m.flash = this.t + C.flash;
+    this.blows.push({ m, by, real });
     return real;
   }
+  // This step's blows and swings, for sound and picture only.
+  blows: { m: Mob; by: Skill | string; real: number }[] = [];
+  swings: { skill: number; angle: number; at: number }[] = [];
+  extra: Record<string, number> = {};
+  total = 0;
+  lasting = 0;
+  // Under an open umbrella, its own or a neighbour's.
+  sheltered(m: Mob) {
+    return this.canopies.some((u) => u.hp > 0 && dist(u, m) <= C.canopy.radius);
+  }
+  canopies: Mob[] = [];
   has(until?: number) {
     return (until ?? 0) > this.t;
   }
@@ -286,19 +362,19 @@ export class Run {
     m.burnHit = Math.max(this.has(m.burn) ? (m.burnHit ?? 0) : 0, damage);
     m.burnBy = by;
     m.burn = this.t + C.burn.seconds * this.night("burn");
-    this.name(C.states[0].name, m);
+    this.name(T.states[0].name, m);
   }
   smear(m: Mob) {
     m.soot = this.t + C.soot.seconds;
-    this.name(C.states[1].name, m);
+    this.name(T.states[1].name, m);
   }
   seal(m: Mob) {
     m.mark = this.t + C.mark.seconds;
-    this.name(C.states[2].name, m);
+    this.name(T.states[2].name, m);
   }
   split(m: Mob) {
     m.crack = this.t + C.crack.seconds;
-    this.name(C.states[3].name, m);
+    this.name(T.states[3].name, m);
   }
   // A hit brings a state. If it meets another state the two react, once.
   affect(m: Mob, touch: number, damage: number, by?: Skill) {
@@ -359,7 +435,7 @@ export class Run {
     m.calm = this.t + C.react.rest;
     this.recent++;
     this.reactions++;
-    this.name(C.reactions[kind].name, m);
+    this.name(T.reactions[kind].name, m);
     this.bursts.push({
       x: m.x,
       y: m.y,
@@ -369,10 +445,12 @@ export class Run {
       radius,
     });
     if (m.doors && !--m.doors) this.opened(m);
+    // A reaction also blows an umbrella shut.
+    if (this.has(m.shut)) m.shut = 0;
   }
   opened(m: Mob) {
     m.doors = 0;
-    this.explain("open", "บานตู้พังแล้ว · โจมตีได้เต็มแรง");
+    this.explain("open", T.tips.open);
   }
   // There is only ever one soot cloud. New soot makes it larger and moves it.
   cloud?: Point & { until: number; radius: number };
@@ -383,7 +461,7 @@ export class Run {
       until: this.t + C.cloud.seconds,
       radius: Math.min(C.cloud.most, old ? old.radius + C.cloud.grow : radius),
     };
-    this.name(C.reactions[3].name, q);
+    this.name(T.reactions[3].name, q);
   }
   // Fire touching the cloud sets all of it off.
   light(q: Point) {
@@ -392,7 +470,7 @@ export class Run {
     this.cloud = undefined;
     this.recent++;
     this.reactions++;
-    this.name(C.reactions[0].name, c);
+    this.name(T.reactions[0].name, c);
     this.bursts.push({
       x: c.x,
       y: c.y,
@@ -490,15 +568,25 @@ export class Run {
     return best;
   }
   get woken() {
-    return this.path >= 0 && this.t >= C.wake;
+    return this.path >= 0 && this.t >= C.wake && this.can("wake");
   }
   // Current numbers of the object, after waking and the branch.
   get furnaceNeed() {
-    if (this.path !== 0 || this.branch < 0) return C.furnace.need;
-    return C.branch[this.branch ? "sooty" : "ember"].need;
+    if (this.rushing) return C.furnace.need / 2;
+    const k = this.own(1) ? 0.7 : 1;
+    if (this.path !== 0 || this.branch < 0)
+      return Math.ceil(C.furnace.need * k);
+    return Math.ceil(C.branch[this.branch ? "sooty" : "ember"].need * k);
+  }
+  // Wearing the trade's own piece number i.
+  own(i: number) {
+    return this.kit.owns.includes(i);
   }
   get blockEvery() {
-    return this.is(1, 0) ? C.branch.guard.every : C.mirror.every;
+    return (
+      (this.is(1, 0) ? C.branch.guard.every : C.mirror.every) *
+      (this.own(3) ? 0.65 : 1)
+    );
   }
   get rankCap() {
     return this.is(2, 0) ? C.branch.hunt.cap : C.stamp.cap;
@@ -512,11 +600,12 @@ export class Run {
         const ember = this.is(0, 0),
           sooty = this.is(0, 1),
           touch = ember ? FIRE : SOOT,
-          radius = ember
-            ? branch.ember.radius
-            : sooty
-              ? branch.sooty.radius
-              : furnace.radius,
+          radius =
+            (ember
+              ? branch.ember.radius
+              : sooty
+                ? branch.sooty.radius
+                : furnace.radius) * (this.own(1) ? 0.85 : 1),
           damage = furnace.damage * (ember ? branch.ember.damage : 1);
         this.release(this.p, this.p, radius, damage, touch);
         if (this.woken)
@@ -539,7 +628,7 @@ export class Run {
     if (this.path === 1 && !this.echo && this.t >= this.swingAt) {
       const foe = this.nearest(this.p, mirror.near);
       if (foe) {
-        this.swingAt = this.t + mirror.swing;
+        this.swingAt = this.t + mirror.swing * (this.rushing ? 0.5 : 1);
         this.echo = {
           ...this.p,
           at: this.t + mirror.lag,
@@ -559,6 +648,7 @@ export class Run {
         angle = Math.atan2(aim.y - e.y, aim.x - e.x),
         damage =
           mirror.damage *
+          (this.own(3) ? 0.85 : 1) *
           (1 + (this.level - 1) * mirror.level) *
           (e.strong ? (this.is(1, 0) ? branch.guard.block : mirror.block) : 1);
       let value = 0;
@@ -588,7 +678,7 @@ export class Run {
             from: { x: e.x, y: e.y },
             line: false,
             time: this.t,
-            color: C.skills[7][7],
+            color: C.skills[7][4],
             radius: 26,
             skill: 7,
             rune: -1,
@@ -619,13 +709,19 @@ export class Run {
         const m = this.marked,
           damage = stamp.damage * (1 + this.rank * stamp.grow);
         this.stampAt =
-          this.t + stamp.every * (this.woken ? woken.stamp.every : 1);
+          this.t +
+          stamp.every *
+            (this.woken ? woken.stamp.every : 1) *
+            (this.rushing ? 0.5 : 1) *
+            (this.own(5) ? 1.15 : 1);
         this.pressed = this.t;
         this.presses++;
         this.release(
           m,
           this.p,
-          stamp.radius * (this.woken ? woken.stamp.wider : 1),
+          stamp.radius *
+            (this.woken ? woken.stamp.wider : 1) *
+            (this.own(5) ? 1.6 : 1),
           damage,
           MARK,
         );
@@ -642,7 +738,7 @@ export class Run {
               from: { x: m.x, y: m.y },
               line: false,
               time: this.t,
-              color: C.skills[10][7],
+              color: C.skills[10][4],
               radius: 24,
               skill: 9,
               rune: -1,
@@ -653,6 +749,7 @@ export class Run {
   }
   presses = 0;
   died(m: Mob) {
+    this.wornDeath(m);
     if (
       this.path === 0 &&
       !m.relic &&
@@ -688,9 +785,12 @@ export class Run {
   most(c: { start: number; each: number; most: number }) {
     return Math.min(c.most, 1 + Math.floor((this.t - c.start) / c.each));
   }
+  // Whether this stage already taught an idea. The free mode has them all.
+  can(idea: Idea) {
+    return !this.stage || this.veteran || knows(this.stage.level, idea);
+  }
   // Returns true while a scissors aims or dashes and must not walk normally.
-  dashStep(m: Mob, d: number) {
-    const c = C.dash;
+  dashStep(m: Mob, d: number, c: typeof C.dash = C.dash) {
     if (!m.dash) {
       if (
         this.t < c.start ||
@@ -709,7 +809,7 @@ export class Run {
         at: this.t + c.windup,
         end: this.t + c.windup + (length + c.past) / c.speed,
       };
-      this.explain("dash", "กรรไกรเล็งเส้นแดง · ก้าวออกด้านข้าง");
+      this.explain("dash", T.tips.dash(T.enemies[m.id]));
     }
     const { from, to, at, end } = m.dash,
       k = Math.max(0, Math.min(1, (this.t - at) / (end - at)));
@@ -730,7 +830,7 @@ export class Run {
       d > c.near ||
       d < c.min ||
       this.t < this.nextPool ||
-      this.pools.length >= this.most(c)
+      this.pools.filter((q) => !q.hot).length >= this.most(c)
     )
       return;
     const q = this.ahead(c.windup),
@@ -748,7 +848,7 @@ export class Run {
       at: this.t + c.windup,
       until: this.t + c.windup + c.seconds,
     });
-    this.explain("pool", "หม้อสาดน้ำเดือดดักหน้า · เปลี่ยนทิศเดิน");
+    this.explain("pool", T.tips.pool);
   }
   sparks: Spark[] = [];
   level = 1;
@@ -779,17 +879,29 @@ export class Run {
     return true;
   }
   mend(amount: number) {
-    this.hp = Math.min(C.hp, this.hp + amount * this.night("heal"));
+    const less = this.kit.lines[5] ? 0.7 : 1;
+    this.hp = Math.min(this.full, this.hp + amount * this.night("heal") * less);
+  }
+  // Most health this walker can have.
+  get full() {
+    return C.hp * this.kit.hp;
   }
   // Number from tonight's event, or 1 when it does not touch this.
   night(k: Exclude<keyof Night, "name" | "bad" | "good" | "cost">, none = 1) {
     return C.nights[this.tonight]?.[k] ?? none;
   }
   get decision() {
-    if (this.open && this.branch < 0 && this.path >= 0) return "branch";
+    if (this.finds.length) return "gear";
+    if (this.open && this.branch < 0 && this.path >= 0 && this.can("branch"))
+      return "branch";
     if (this.bargain) return "risk";
     if (this.runes && this.runed < this.skills.length) return "rune";
-    if (this.t >= C.awaken && !this.awakened && this.sleepers.length)
+    if (
+      this.t >= C.awaken &&
+      !this.awakened &&
+      this.sleepers.length &&
+      this.can("awaken")
+    )
       return "awaken";
     if (this.queued) return "level";
     return "";
@@ -802,12 +914,21 @@ export class Run {
     this.flare = { key, at: this.t };
   }
   flare?: { key: string; at: number };
-  // Steps left before all five skills are level III.
-  get unfinished() {
+  // Skill levels still missing, and those plus the skills still to be met.
+  get missing() {
     return (
-      (C.slots - this.skills.length) * C.maxLevel +
+      (C.slots - this.skills.length) * (C.maxLevel - C.freshLevel) +
       this.skills.reduce((n, s) => n + C.maxLevel - s.l, 0)
     );
+  }
+  get unfinished() {
+    return C.slots - this.skills.length + this.missing;
+  }
+  // The other skill an upgrade lifts along: the weakest one below the top.
+  partner(id: number) {
+    return this.skills
+      .filter((s) => s.id !== id && s.l < C.maxLevel)
+      .sort((a, b) => a.l - b.l)[0];
   }
   get runed() {
     return this.skills.filter((s) => s.r.length).length;
@@ -817,7 +938,12 @@ export class Run {
   }
   // The very last level waits for the late hour, so no build is done too soon.
   get waiting() {
-    return this.unfinished === 1 && this.t < C.awaken;
+    return (
+      this.skills.length === C.slots &&
+      this.missing > 0 &&
+      this.missing <= 2 &&
+      this.t < C.awaken
+    );
   }
   // Three things to choose from at a level.
   cards(): Card[] {
@@ -840,11 +966,10 @@ export class Run {
       .filter((i) => this.stats[i] < C.statCap)
       .sort((a, b) => this.stats[a] - this.stats[b])
       .map((id): Card => ({ kind: "stat", id }));
-    const spare = (["heal", "coins", "shield"] as const).map((kind): Card => ({
+    const spare = (["heal", "coins"] as const).map((kind): Card => ({
       kind,
       id: 0,
     }));
-    if (!this.unfinished) return spare;
     // One new skill at least while a slot is empty, and a stat every other level.
     const first = [...fresh.splice(0, 1), ...ups.splice(0, 1)],
       rest = shuffle([...fresh, ...ups]);
@@ -860,37 +985,45 @@ export class Run {
     if (!this.claim()) return false;
     if (c.kind === "new") this.learn(c.id);
     if (c.kind === "up") {
-      const s = this.skills.find((s) => s.id === c.id);
-      if (s) s.l = Math.min(C.maxLevel, s.l + 1);
+      const also = this.partner(c.id);
+      for (const s of [this.skills.find((s) => s.id === c.id), also])
+        if (s) s.l = Math.min(C.maxLevel, s.l + 1);
     }
-    if (c.kind === "stat")
-      this.stats[c.id] = Math.min(C.statCap, this.stats[c.id] + 1);
+    if (c.kind === "stat") this.stats[c.id] = C.statCap;
     if (c.kind === "heal") this.mend(C.spare.heal);
     if (c.kind === "coins") this.coins += C.spare.coins;
-    if (c.kind === "shield") this.ward = this.t + C.spare.shield;
     if (!this.unfinished) this.spike("cap");
     return true;
   }
-  // Rune and skill pairs to choose from. Different skills first.
-  runeCards(): { s: Skill; i: number }[] {
+  // Rune and skill pairs to choose from, different skills first. Each choice
+  // also gives a second bare skill a rune that suits it.
+  runeCards(): { s: Skill; i: number; also?: { s: Skill; i: number } }[] {
     const open = this.skills
-      .flatMap((s) => C.runes.map((_, i) => ({ s, i, k: Math.random() })))
+      .flatMap((s) => T.runes.map((_, i) => ({ s, i, k: Math.random() })))
       .filter(({ s, i }) => compatible(s, i))
       .sort((a, b) => a.k - b.k);
     const first = open.filter(
       (o, n) => open.findIndex((v) => v.s === o.s) === n,
     );
-    return [...first, ...open.filter((o) => !first.includes(o))].slice(0, 3);
+    return [...first, ...open.filter((o) => !first.includes(o))]
+      .slice(0, 3)
+      .map(({ s, i }, n) => {
+        const rest = first.filter((o) => o.s !== s),
+          also = rest[n % Math.max(1, rest.length)];
+        return { s, i, also: also && { s: also.s, i: also.i } };
+      });
   }
   // Runes come from bosses, rune carriers, the post office and the bargain.
   award() {
+    if (!this.can("rune")) return;
     this.runes++;
     this.cashRunes();
     const ward = this.night("ward", 0);
     if (ward) this.ward = Math.max(this.ward, this.t + ward);
   }
-  engrave(s: Skill, i: number) {
+  engrave(s: Skill, i: number, also?: { s: Skill; i: number }) {
     if (!this.runes || !socket(s, i)) return false;
+    if (also) socket(also.s, also.i);
     this.runes--;
     this.cashRunes();
     return true;
@@ -901,7 +1034,7 @@ export class Run {
     const coins = this.runes * C.coins.rune;
     this.runes = 0;
     this.coins += coins;
-    this.say("รูนครบแล้ว · ได้ " + coins + " เหรียญ");
+    this.say(T.say.runesDone(coins));
   }
   say(text: string) {
     this.message = text;
@@ -916,7 +1049,7 @@ export class Run {
     return true;
   }
   choosePath(branch: number) {
-    if (!this.open || this.branch >= 0 || !C.branches[this.path]?.[branch])
+    if (!this.open || this.branch >= 0 || !T.branches[this.path]?.[branch])
       return false;
     this.branch = branch;
     this.spike("branch");
@@ -929,10 +1062,11 @@ export class Run {
     this.hp = Math.max(1, this.hp - C.risk.pain);
     this.coins += C.risk.coins;
     this.spawn(2, true);
-    this.say("ตัวถือรูนมาแล้ว · กำจัดเพื่อรับรูน");
+    this.say(T.say.bargain);
   }
   // Coins to keep once the run is over.
   get purse() {
+    if (this.stage) return this.coins + this.kills * C.coins.kill;
     return Math.round(
       (this.coins +
         this.kills * C.coins.kill +
@@ -957,6 +1091,7 @@ export class Run {
   labels: (Point & { text: string; until: number })[] = [];
   defeated: (Point & { id: number; at: number })[] = [];
   get event() {
+    if (this.stage) return -1;
     return C.map.stops.findIndex(
       (s, i) =>
         !this.claimed.has(i) &&
@@ -967,6 +1102,7 @@ export class Run {
   // The bargain is separate from the three gifts and is offered once.
   get risky() {
     return (
+      !this.stage &&
       !this.settled &&
       this.t >= C.risk.start &&
       this.t < C.risk.start + C.map.duration
@@ -996,7 +1132,7 @@ export class Run {
     if (i === 0) this.mend(C.map.heal);
     if (i === 1) {
       for (const m of this.mobs)
-        if (m.id < 3 && dist(m, this.p) < C.map.blast && !m.elite) m.hp = 0;
+        if (!boss(m.id) && dist(m, this.p) < C.map.blast && !m.elite) m.hp = 0;
       this.hits.push({
         ...this.p,
         from: { ...this.p },
@@ -1010,27 +1146,6 @@ export class Run {
     }
     if (i === 2) this.award();
   }
-  advice() {
-    const best = [...this.skills].sort((a, b) => b.damage - a.damage)[0];
-    const name = C.skills[best.id][0];
-    if (this.cause && this.stats[2] === 0)
-      return "เก็บ " + name + " ไว้ แล้วเพิ่มความอึดก่อนเจอบอส";
-    if (best.l < C.maxLevel)
-      return (
-        "เร่ง " + name + " ถึงระดับ " + C.maxLevel + " · " + C.skills[best.id][2]
-      );
-    if (!best.r.length) return "กำจัดตัวถือรูนให้ทัน แล้วใส่รูนให้ " + name;
-    if (this.reactions < 60) return "ลองจับคู่สถานะให้มากขึ้น · ดูได้ในสมุดคำ";
-    return (
-      "ใช้ " +
-      name +
-      " คู่กับ" +
-      (this.stats[0] <= this.stats[1]
-        ? "พลังที่สูงขึ้นเพื่อเร่งกำจัดบอส"
-        : "ความเร็วที่สูงขึ้นเพื่อหลบวงแดง")
-    );
-  }
-
   p = { x: 0, y: 0 };
   hp = C.hp;
   t = 0;
@@ -1039,14 +1154,48 @@ export class Run {
   skills: Skill[];
   path: number;
   tonight: number;
-  constructor(path = -1, start = path < 0 ? 0 : 3 + path * 3, night = -1) {
+  stage?: Stage;
+  kit: Kit;
+  // Knows every idea already, from the free mode or an older save.
+  veteran = false;
+  constructor(
+    path = -1,
+    start = path < 0 ? 0 : 3 + path * 3,
+    night = -1,
+    stage?: Stage,
+    kit: Kit = bare,
+  ) {
     this.path = path;
     this.skills = [skill(start)];
     this.tonight = night;
+    this.stage = stage;
+    this.kit = kit;
+    this.hp = this.full;
+    if (stage?.rules.includes(LAMPS))
+      this.lamps = C.rules.lamps.spots.map(([x, y]) => ({
+        x,
+        y,
+        lit: 0,
+        hold: 0,
+        rest: 0,
+      }));
+  }
+  // Put on something found during the run.
+  wear(kit: Kit) {
+    const before = this.full;
+    this.kit = kit;
+    this.hp = Math.min(this.full, this.hp + Math.max(0, this.full - before));
   }
   open = false;
   won = false;
-  cause = "";
+  wonAt = 0;
+  // A story stage ends when its boss falls, others when time runs out.
+  get done() {
+    if (this.stage && this.stage.boss >= 0)
+      return this.won && this.t >= this.wonAt + 2.4;
+    return this.t >= C.duration;
+  }
+  cause: "" | "hit" | "fog" | "left" = "";
   choice = 0;
   mobs: Mob[] = [];
   hits: Hit[] = [];
@@ -1065,24 +1214,72 @@ export class Run {
       this.skills.length < this.limit &&
       !this.skills.some((s) => s.id === id)
     )
-      this.skills.push(skill(id));
+      this.skills.push({ ...skill(id), l: C.freshLevel });
+  }
+  // What a level could bring now, leaving out ready-made extras. Two skills
+  // left to raise are one choice, because one card lifts both.
+  get options(): Card[] {
+    const low = this.waiting ? [] : this.skills.filter((s) => s.l < C.maxLevel),
+      fresh =
+        this.skills.length < this.limit
+          ? this.pool.filter((i) => !this.skills.some((s) => s.id === i))
+          : [];
+    return [
+      ...fresh.map((id): Card => ({ kind: "new", id })),
+      ...low
+        .slice(low.length <= 2 ? low.length - 1 : 0)
+        .map((s): Card => ({ kind: "up", id: s.id })),
+      ...this.stats.flatMap((n, id): Card[] =>
+        n < C.statCap ? [{ kind: "stat", id }] : [],
+      ),
+    ];
+  }
+  // Levels with one thing left, or nothing, are paid without stopping the run.
+  treats = 0;
+  treat() {
+    while (this.queued) {
+      const [only, more] = this.options;
+      if (more) return;
+      const hurt = this.hp < this.full * C.spare.hurt,
+        card = only ?? { kind: hurt ? "heal" : "coins", id: 0 };
+      this.say(
+        card.kind === "heal"
+          ? T.say.healed(C.spare.heal)
+          : card.kind === "coins"
+            ? T.say.paid(C.spare.coins)
+            : T.say.maxed(
+                card.kind === "stat" ? T.stats[card.id] : T.skills[card.id][0],
+              ),
+      );
+      this.take(card);
+      this.treats++;
+    }
   }
   carriers = 0;
+  // Which enemy walks in next, among those that have appeared so far.
+  newcomer() {
+    const open = this.stage
+      ? this.stage.foes
+          .filter(([, from]) => from * C.duration <= this.t)
+          .map(([id]) => id)
+      : C.unlockTypes.flatMap((t, i) => (t <= this.t ? [i] : []));
+    return open[Math.floor(Math.random() * open.length)];
+  }
   spawn(id: number, elite = false) {
     const a = Math.random() * Math.PI * 2,
-      r =
-        id >= 3
-          ? C.bossSpawn
-          : this.t < C.xp.opening
-            ? C.xp.openingRadius
-            : C.spawnRadius * this.night("near");
+      r = boss(id)
+        ? C.bossSpawn
+        : this.t < C.xp.opening
+          ? C.xp.openingRadius
+          : C.spawnRadius * this.night("near");
     this.mobs.push({
       id,
       x: this.p.x + Math.cos(a) * r,
       y: this.p.y + Math.sin(a) * r,
       hp:
-        C.enemies[id][1] *
-        (id >= 3 ? 1 : this.toughness) *
+        C.enemies[id][0] *
+        (boss(id) ? (this.stage?.bossHealth ?? 1) : this.toughness) *
+        (this.stage?.health ?? 1) *
         (elite ? C.elites.health : 1),
       elite,
       doors: id === 4 ? C.doors.count : 0,
@@ -1092,21 +1289,32 @@ export class Run {
       born: this.t,
       rest: this.t + 1.2,
     });
+    const m = this.mobs.at(-1)!;
+    if (elite) this.tally.bigs++;
+    m.most = m.hp;
+    return m;
   }
   hurt(
     id: number,
     m: Point = this.p,
     blast = false,
-    attack = blast ? "ระเบิดวงแดง" : "ชน",
-    damage: number = id < 0 ? C.steam.damage : C.enemies[id][3],
+    attack: keyof typeof T.attacks = blast ? "blast" : "bump",
+    damage: number = id < 0 ? C.steam.damage : C.enemies[id][2],
   ) {
     // Aimed attacks keep a flat cost. Bumping into things gets worse after dusk.
-    const telegraphed = id < 0 || attack !== "ชน";
-    if (this.immune > this.t || this.ward > this.t || this.cause) return;
+    const telegraphed = id < 0 || attack !== "bump";
+    if (
+      this.immune > this.t ||
+      this.ward > this.t ||
+      this.cause ||
+      (this.won && this.stage)
+    )
+      return;
+    if (this.wornGuard()) return;
     if (this.path === 1 && this.t >= this.readyAt) {
       this.immune = this.t + C.iframes;
       this.readyAt = this.t + this.blockEvery;
-      this.explain("relic", C.relics[1].first);
+      this.explain("relic", T.relics[1].first);
       this.echo = {
         ...this.p,
         at: this.t + C.mirror.lag,
@@ -1116,27 +1324,42 @@ export class Run {
       };
       return;
     }
-    this.source = id < 0 ? "ท่อไอน้ำ" : C.enemies[id][0];
+    this.source = id;
     this.attack = attack;
     this.direction = blast
-      ? "ใต้เท้า"
-      : ["ขวา", "ขวาล่าง", "ล่าง", "ซ้ายล่าง", "ซ้าย", "ซ้ายบน", "บน", "ขวาบน"][
-          (Math.round(
-            (Math.atan2(m.y - this.p.y, m.x - this.p.x) * 4) / Math.PI,
-          ) +
-            8) %
-            8
-        ];
+      ? 8
+      : (Math.round(
+          (Math.atan2(m.y - this.p.y, m.x - this.p.x) * 4) / Math.PI,
+        ) +
+          8) %
+        8;
     this.immune = this.t + C.iframes;
+    if (id === -2) this.tally.vent++;
+    if (attack === "boil") this.tally.boil++;
     this.hp -=
       (damage *
-        (telegraphed ? 1 : 1 + this.dusk * (id < 3 ? C.bite : C.bossBite))) /
+        (this.stage?.bite ?? 1) *
+        (this.kit.lines[4] && this.still >= 1
+          ? 1 - this.kit.lines[4] / 100
+          : 1) *
+        (telegraphed ? 1 : 1 + this.dusk * (boss(id) ? C.bossBite : C.bite))) /
       (1 + C.armorStep * this.stats[2]) /
-      (1 + (C.branchArmor[this.path]?.[this.branch] ?? 0));
-    if (this.hp <= 0) this.cause = this.source;
+      (1 +
+        (C.branchArmor[this.path]?.[this.branch] ??
+          (this.stage && C.storyArmor[this.path]) ??
+          0));
+    this.wornHurt();
+    if (this.hp <= 0) this.cause = "hit";
   }
   interval(s: Skill) {
-    return C.skills[s.id][4];
+    const { lines } = this.kit,
+      hot = lines[5] && this.hp < this.full / 2 ? 1 - lines[5] / 100 : 1;
+    return (
+      C.skills[s.id][1] *
+      hot *
+      (lines[8] ? 1.05 : 1) *
+      (s.id === 3 && this.own(0) ? 1.15 : 1)
+    );
   }
   // `from` is where a repeat starts. Repeats never repeat again.
   cast(s: Skill, from?: Point, scale = 1) {
@@ -1150,6 +1373,11 @@ export class Run {
       f.damage *= 0.9 + full * x.heavy;
     }
     f.damage *= scale;
+    if (s.id === 3 && this.own(0)) f.radius *= 1.35;
+    if (s.id === 6 && this.own(2)) {
+      f.damage *= 0.8;
+      f.repeat++;
+    }
     const targets = this.mobs
       .filter((m) => m.hp > 0 && dist(m, p) <= f.range + (m.elite ? 20 : 0))
       .sort((a, b) => dist(a, p) - dist(b, p));
@@ -1158,6 +1386,17 @@ export class Run {
     if (!from) {
       s.next = this.t + this.interval(s);
       s.casts++;
+      this.swings.push({
+        skill: s.id,
+        angle: targets[0]
+          ? Math.atan2(targets[0].y - p.y, targets[0].x - p.x)
+          : this.facing,
+        at: this.t,
+      });
+      if (s.id === 1 && this.worn(0)) this.tea();
+      const again = this.kit.lines[8];
+      if (again && s.casts % again === 0)
+        this.pending.push({ at: this.t + 0.4, fn: () => this.cast(s, p, 0.7) });
       for (let i = 1; i <= f.repeat; i++)
         this.pending.push({
           at: this.t + i * 0.26,
@@ -1262,6 +1501,7 @@ export class Run {
       const more =
         Number(this.is(1, 1) && [6, 7].includes(s.id)) +
         Number(this.is(2, 1) && [9, 10].includes(s.id)) +
+        Number(s.id === 9 && this.own(4)) +
         (s.awake && s.id === 9 ? 4 : 0);
       const angle = (m: Point) => Math.atan2(m.y - p.y, m.x - p.x);
       let aims: Mob[] = [];
@@ -1384,8 +1624,15 @@ export class Run {
   }
   step(dt: number, x: number, y: number) {
     this.t += dt;
+    this.blows = [];
+    this.swings = [];
     const v =
-      (C.speed * this.night("walk") * (1 + C.speedStep * this.stats[1]) * dt) /
+      (C.speed *
+        this.night("walk") *
+        (this.kit.lines[9] ? 0.96 : 1) *
+        (this.own(4) ? 0.95 : 1) *
+        (1 + C.speedStep * this.stats[1]) *
+        dt) /
       Math.max(1, Math.hypot(x, y));
     const old = { ...this.p },
       heading = Math.atan2(this.velocity.y, this.velocity.x),
@@ -1394,7 +1641,10 @@ export class Run {
     this.moving = !!(x || y);
     for (const s of this.skills)
       s.walked = Math.min(C.rune.walk, s.walked + dist(old, this.p));
-    if (this.woken) this.spike("wake");
+    this.still = this.moving ? 0 : this.still + dt;
+    if (this.path >= 0 && this.can("wake")) this.wakeStep();
+    if (this.stage) this.streetStep(dt);
+    this.wornStep(dt);
     this.velocity = {
       x: (this.p.x - old.x) / dt,
       y: (this.p.y - old.y) / dt,
@@ -1417,8 +1667,17 @@ export class Run {
     this.ghosts = this.ghosts.filter((g) => this.t < g.until);
     this.pools = this.pools.filter((q) => this.t < q.until);
     for (const q of this.pools)
-      if (this.t >= q.at && dist(q, this.p) < C.pool.radius)
-        this.hurt(2, q, true, "น้ำเดือด", C.pool.damage);
+      if (
+        this.t >= q.at &&
+        dist(q, this.p) < (q.hot ? C.press.radius : C.pool.radius)
+      )
+        this.hurt(
+          q.hot ? 6 : 2,
+          q,
+          true,
+          q.hot ? "trail" : "boil",
+          q.hot ? C.press.damage : C.pool.damage,
+        );
     this.numbers = this.numbers.filter((v) => this.t - v.at < 0.53);
     this.sparks = this.sparks.filter((s) => {
       const d = dist(s, this.p);
@@ -1429,12 +1688,14 @@ export class Run {
       s.y += (this.p.y - s.y) * k;
       if (d * (1 - k) > C.xp.grab) return true;
       this.collected++;
+      if (this.kit.lines[3] && this.collected % this.kit.lines[3] === 0)
+        this.flame();
       this.gain(worth(s) * this.night("exp"));
       return false;
     });
     if (this.t >= this.nextSteam) {
       this.nextSteam += C.steam.interval * this.night("steam");
-      if (!this.mobs.some((m) => m.id >= 3))
+      if (!this.mobs.some((m) => boss(m.id)))
         this.steam = { ...this.p, at: this.t + C.warning };
     }
     if (this.steam && this.t >= this.steam.at) {
@@ -1445,36 +1706,63 @@ export class Run {
           this.deal(m, scald * this.keep, "react");
       this.steam = undefined;
     }
+    this.treat();
     this.eventStep(dt);
     this.labels = this.labels.filter((n) => this.t < n.until);
     this.defeated = this.defeated.filter((n) => this.t - n.at < 0.44);
     if (this.t >= C.mini && !this.mini) {
-      this.spawn(3);
       this.mini = true;
+      if (this.stage) {
+        // Halfway through a story stage: slot five, a rune and the branch.
+        this.open = true;
+        this.award();
+        if (this.stage.guest >= 0) {
+          const m = this.spawn(this.stage.guest);
+          m.guest = true;
+          // As tough as the district's own, cut down to a visit.
+          m.hp = m.most =
+            C.enemies[m.id][0] * this.stage.guestHealth * C.rank.guest;
+        }
+      } else this.spawn(3);
     }
-    if (this.t >= C.final && !this.final) {
-      this.spawn(4);
+    const last = this.stage ? this.stage.boss : 4;
+    if (this.t >= C.final && !this.final && last >= 0) {
+      this.spawn(last);
       this.final = true;
-      this.explain("doors", "ตู้ปิดบานกันไว้ · จับคู่สถานะเพื่อพังบาน");
+      if (last === 4) this.explain("doors", T.tips.doors);
     }
     if (this.t >= (C.elites.at[this.carriers] ?? Infinity)) {
-      this.spawn(C.elites.types[this.carriers++ % C.elites.types.length], true);
-      this.explain("elite", "ตัวใหญ่ถือรูนมาแล้ว · กำจัดเพื่อรับรูน");
+      const n = this.carriers++;
+      this.spawn(
+        this.stage
+          ? this.stage.foes[n % this.stage.foes.length][0]
+          : C.elites.types[n % C.elites.types.length],
+        true,
+      );
+      if (this.stage && this.stage.rank > 1) {
+        const a = this.mobs.at(-1)!,
+          b = this.spawn(a.id, true);
+        b.x = a.x + C.rank.twin;
+        b.y = a.y + 20;
+      }
+      this.explain("elite", this.can("rune") ? T.tips.rune : T.tips.gear);
     }
     if (this.next <= this.t) {
       const pack =
         this.t >= this.wave * C.wave
-          ? Math.floor((C.pack + this.dusk * C.packGrowth) * this.night("pack"))
+          ? Math.floor(
+              (C.pack + this.dusk * C.packGrowth) *
+                this.night("pack") *
+                (this.stage?.crowd ?? 1),
+            )
           : 1;
       if (pack > 1) this.wave++;
       for (let i = 0; i < pack && this.mobs.length < C.cap; i++)
-        this.spawn(
-          Math.floor(
-            Math.random() * C.unlockTypes.filter((t) => t <= this.t).length,
-          ),
-        );
+        this.spawn(this.newcomer());
       this.next =
-        this.t + Math.max(C.minimumDelay, C.spawnDelay - this.t * C.ramp);
+        this.t +
+        Math.max(C.minimumDelay, C.spawnDelay - this.t * C.ramp) /
+          (this.stage?.crowd ?? 1);
     }
     this.hits = this.hits.filter((h) => this.t - h.time < C.hitDuration);
     for (const h of this.pending.filter((h) => h.at <= this.t)) h.fn();
@@ -1506,24 +1794,34 @@ export class Run {
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key)!.push(m);
     }
+    this.canopies = this.mobs.filter((m) => m.id === 5 && this.has(m.shut));
     this.mobs = this.mobs.filter((m) => {
       if (m.hp <= 0) {
         this.kills++;
         this.died(m);
         this.drop({ ...bound(m), id: m.id });
         this.defeated.push({ x: m.x, y: m.y, id: m.id, at: this.t });
-        if (m.id >= 3) this.warning = undefined;
+        if (boss(m.id)) this.warning = undefined;
         if (m.elite) {
+          this.tally.big++;
           this.coins += C.coins.elite * this.night("bounty");
           this.award();
         }
-        if (m.id >= 3) this.coins += C.coins.boss;
-        if (m.id === 3) {
+        if (boss(m.id)) this.coins += C.coins.boss;
+        if (this.stage) this.spill(m);
+        if (this.stage && boss(m.id)) this.bossTook = this.t - (m.born ?? 0);
+        if (this.stage && boss(m.id) && !m.guest) {
+          this.won = true;
+          this.wonAt = this.t;
+          this.pools = [];
+          for (const n of this.mobs) if (!boss(n.id)) n.hp = 0;
+        }
+        if (m.id === 3 && !this.stage) {
           this.open = true;
           this.mend(C.bossHeal);
           this.award();
         }
-        if (m.id === 4) this.won = true;
+        if (m.id === 4 && !this.stage) this.won = true;
         return false;
       }
       const d = dist(m, this.p) || 1,
@@ -1543,26 +1841,39 @@ export class Run {
           this.t >= m.dash.at &&
           dist(m, this.p) < bulk(m) + C.playerRadius
         )
-          this.hurt(1, m, false, "พุ่งตัด", C.dash.damage);
+          this.hurt(1, m, false, "dash", C.dash.damage);
+        return true;
+      }
+      if (m.id === 8 && this.dashStep(m, d, C.rail)) {
+        if (
+          m.dash &&
+          this.t >= m.dash.at &&
+          dist(m, this.p) < bulk(m) + C.playerRadius
+        )
+          this.hurt(8, m, false, "dash", C.rail.damage);
         return true;
       }
       if (m.id === 2) this.poolStep(m, d);
+      if (m.id === 6) this.pressStep(m, d);
+      if (m.id === 5) this.canopyStep(m, d);
       const k = Math.min(
         1,
         (dt *
-          info[2] *
-          (m.id < 3 ? Math.min(C.hasteMost, 1 + this.dusk * C.haste) : 1) *
+          info[1] *
+          (!boss(m.id) ? Math.min(C.hasteMost, 1 + this.dusk * C.haste) : 1) *
           this.night("speed") *
-          (this.has(m.soot) ? C.soot.speed : 1)) /
+          (this.has(m.soot) ? C.soot.speed : 1) *
+          (this.has(m.shut) ? 0.35 : 1) *
+          this.drag(m)) /
           d,
       );
       m.x += (this.p.x - m.x) * k;
       m.y += (this.p.y - m.y) * k;
       if (d < bulk(m) + C.playerRadius) this.hurt(m.id, m);
-      if (m.id >= 3 && (!this.warning || this.t > this.warning.at + C.pulse))
+      if (boss(m.id) && (!this.warning || this.t > this.warning.at + C.pulse))
         this.warning = { ...this.p, at: this.t + C.warning };
       if (
-        m.id >= 3 &&
+        boss(m.id) &&
         this.warning &&
         this.t >= this.warning.at &&
         this.t - dt < this.warning.at &&
@@ -1571,9 +1882,546 @@ export class Run {
         this.hurt(m.id, m, true);
       return true;
     });
+    if (
+      this.stage &&
+      this.stage.boss < 0 &&
+      this.t >= C.duration &&
+      !this.cause
+    )
+      this.won = true;
     if (this.t >= C.duration && !this.won && !this.cause) {
-      this.cause = "หมอกกลืนตะเกียง";
+      this.cause = "fog";
       this.attack = "";
     }
   }
+
+  // Seconds without moving.
+  still = 0;
+  startled = 0;
+  // Fresh out of its sleep the object works twice as fast.
+  get rushing() {
+    return this.woken && this.t < C.wake + C.woken.rush;
+  }
+  // Just before the object wakes a crowd rushes in, then one wave answers it.
+  wakeStep() {
+    const w = C.woken;
+    const due = [C.wake - w.before, C.wake + w.again][this.startled];
+    if (this.t >= due && this.t < due + 1) {
+      this.startled++;
+      for (let i = 0; i < w.crowd && this.mobs.length < C.cap; i++) {
+        const m = this.spawn(this.newcomer()),
+          k = (0.62 + Math.random() * 0.25) * C.spawnRadius,
+          d = dist(m, this.p) || 1;
+        m.x = this.p.x + ((m.x - this.p.x) * k) / d;
+        m.y = this.p.y + ((m.y - this.p.y) * k) / d;
+      }
+    }
+    if (this.t < C.wake || "wake" in this.spikes) return;
+    this.spike("wake");
+    if (this.t > C.wake + 1) return;
+    this.swingAt = this.stampAt = this.t;
+    this.bursts.push({
+      ...this.p,
+      from: { ...this.p },
+      kind: this.path,
+      at: this.t,
+      radius: w.reach,
+    });
+    for (const m of this.around(this.p, w.reach)) {
+      this.deal(m, w.blast * this.keep, "relic");
+      this.shove(m, 60);
+    }
+  }
+  shove(m: Mob, by: number, from: Point = this.p) {
+    if (heavy(m)) return;
+    const k = by / (dist(m, from) || 1);
+    m.x += (m.x - from.x) * k;
+    m.y += (m.y - from.y) * k;
+    if (m.dash && this.t < m.dash.at) {
+      m.dash = undefined;
+      m.rest = this.t + C.dash.rest / 2;
+    }
+  }
+  // Umbrellas stop and open, irons leave a hot trail.
+  canopyStep(m: Mob, d: number) {
+    const c = C.canopy;
+    if (this.has(m.shut) || this.t < (m.rest ?? 0) || d > 380) return;
+    m.shut = this.t + c.seconds;
+    m.rest = this.t + c.every * (0.85 + Math.random() * 0.3);
+    this.explain("canopy", T.tips.canopy);
+  }
+  pressStep(m: Mob, d: number) {
+    const c = C.press;
+    if (this.t < (m.rest ?? 0) || d > c.near) return;
+    if (this.pools.filter((q) => q.hot).length >= c.most) return;
+    m.rest = this.t + c.every;
+    this.pools.push({
+      x: m.x,
+      y: m.y,
+      from: { x: m.x, y: m.y },
+      at: this.t + 0.25,
+      until: this.t + c.seconds,
+      hot: true,
+    });
+    this.explain("press", T.tips.press);
+  }
+  // The street's own rule in each district.
+  lamps: Lamp[] = [];
+  vents: (Point & { at: number })[] = [];
+  nextVent = C.rules.vents.start;
+  tram?: { y: number; way: number; at: number; end: number; hit: Set<Mob> };
+  nextTram = C.rules.trams.start;
+  // How much light and spilled tea slow an enemy.
+  drag(m: Mob) {
+    const c = C.rules.lamps;
+    if (this.spills.some((q) => dist(q, m) < q.r + bulk(m))) return 0.5;
+    return this.lamps.some((l) => this.t < l.lit && dist(l, m) < c.radius)
+      ? c.slow
+      : 1;
+  }
+  get pace() {
+    return (this.stage?.rank ?? 1) > 2 ? C.rank.street : 1;
+  }
+  // Counts for the stage's small tasks.
+  tally = { lamp: 0, crush: 0, vent: 0, boil: 0, big: 0, bigs: 0 };
+  bossTook = Infinity;
+  fulfilled(t: Task) {
+    const n = this.tally;
+    return {
+      whole: this.hp >= this.full / 2,
+      big: n.big > 0 && n.big === n.bigs,
+      meet: this.reactions >= 60,
+      lamp: n.lamp >= 3,
+      vent: !n.vent,
+      crush: n.crush >= 15,
+      boil: !n.boil,
+      swift: this.bossTook <= 45,
+    }[t];
+  }
+  streetStep(dt: number) {
+    const { rules } = this.stage!,
+      c = C.rules;
+    if (rules.includes(LAMPS))
+      for (const l of this.lamps) {
+        if (this.t < l.lit) {
+          if (dist(l, this.p) < c.lamps.radius) this.mend(c.lamps.heal * dt);
+          continue;
+        }
+        if (this.t < l.rest || dist(l, this.p) > c.lamps.reach) {
+          l.hold = 0;
+          continue;
+        }
+        l.hold += dt;
+        if (l.hold < c.lamps.hold) continue;
+        l.hold = 0;
+        l.lit = this.t + c.lamps.seconds * this.pace;
+        this.tally.lamp++;
+        l.rest = l.lit + c.lamps.rest;
+        this.explain("lamp", T.tips.lamp);
+      }
+    if (rules.includes(VENTS)) {
+      const v = c.vents;
+      if (this.t >= this.nextVent) {
+        this.nextVent = this.t + v.every * this.pace;
+        this.vents = grates
+          .map((g) => ({ ...g, k: dist(g, this.p) + Math.random() * 160 }))
+          .sort((a, b) => a.k - b.k)
+          .slice(0, 4)
+          .map(({ x, y }) => ({ x, y, at: this.t + v.warning }));
+      }
+      for (const q of this.vents) {
+        if (this.t < q.at) continue;
+        for (const m of this.around(q, v.radius)) {
+          this.deal(m, v.scald * this.keep * this.stage!.health, street);
+          this.shove(m, 30, q);
+        }
+        if (dist(q, this.p) < v.radius) this.hurt(-2, q, true, "jet", v.damage);
+        this.steamed.push({ x: q.x, y: q.y, at: this.t });
+      }
+      this.vents = this.vents.filter((q) => this.t < q.at);
+    }
+    if (rules.includes(TRAMS)) {
+      const v = c.trams,
+        length = C.arena * 2 + 400;
+      if (!this.tram && this.t >= this.nextTram) {
+        this.nextTram = this.t + v.every * this.pace;
+        const y = [...v.tracks].sort(
+          (a, b) => Math.abs(a - this.p.y) - Math.abs(b - this.p.y),
+        )[Math.random() < 0.75 ? 0 : 1];
+        this.tram = {
+          y,
+          way: Math.random() < 0.5 ? 1 : -1,
+          at: this.t + v.warning,
+          end: this.t + v.warning + length / v.speed,
+          hit: new Set(),
+        };
+      }
+      const a = this.tram;
+      if (a && this.t >= a.at) {
+        const q = this.tramAt(a);
+        for (const m of this.mobs)
+          if (
+            m.hp > 0 &&
+            !a.hit.has(m) &&
+            Math.abs(m.x - q.x) < 80 &&
+            Math.abs(m.y - q.y) < v.wide + bulk(m)
+          ) {
+            a.hit.add(m);
+            this.tally.crush++;
+            this.deal(
+              m,
+              v.crush * this.keep * this.stage!.health * (heavy(m) ? 0.35 : 1),
+              street,
+            );
+          }
+        if (
+          Math.abs(this.p.x - q.x) < 74 &&
+          Math.abs(this.p.y - q.y) < v.wide + C.playerRadius
+        )
+          this.hurt(-3, q, false, "rails", v.damage);
+        if (this.t >= a.end) this.tram = undefined;
+      }
+    }
+  }
+  steamed: (Point & { at: number })[] = [];
+  tramAt(a: { y: number; way: number; at: number }) {
+    return {
+      x: a.way * (-C.arena - 200 + (this.t - a.at) * C.rules.trams.speed),
+      y: a.y,
+    };
+  }
+  // Loot: found pieces and memory cards.
+  loot: Loot[] = [];
+  // Better pieces waiting to be compared, and everything picked up so far.
+  finds: Item[] = [];
+  found: Item[] = [];
+  memos: number[] = [];
+  // Kills of each monster since its last card.
+  pity: number[] = [];
+  spill(m: Mob) {
+    const { level, lv, luck, rank } = this.stage!,
+      known = star(level),
+      drop = (more: Partial<Loot>) =>
+        this.loot.push({
+          ...bound({
+            x: m.x + Math.random() * 30 - 15,
+            y: m.y + Math.random() * 30 - 15,
+          }),
+          at: this.t,
+          ...more,
+        });
+    if (m.elite || boss(m.id) || Math.random() < C.finds.chance)
+      drop({ item: find(lv, luck, boss(m.id) ? 2 : 0, known, rank) });
+    if (boss(m.id)) drop({ item: find(lv, luck, 1, known, rank) });
+    // Counted from the first stage, so nothing is wasted before cards arrive.
+    const n = (this.pity[m.id] = (this.pity[m.id] ?? 0) + 1),
+      card = memories[m.id];
+    if (
+      this.can("memory") &&
+      (n >= card.pity || Math.random() < (1 + (rank - 1) * 0.25) / card.odds)
+    ) {
+      this.pity[m.id] = 0;
+      drop({ card: m.id });
+    }
+  }
+  lootStep(dt: number, all = false) {
+    this.loot = this.loot.filter((s) => {
+      const d = dist(s, this.p);
+      if (!all) {
+        if (!s.pulling && (d > C.finds.pull || this.t < s.at + 0.35))
+          return true;
+        s.pulling = true;
+        const k = Math.min(1, (dt * C.xp.velocity) / (d || 1));
+        s.x += (this.p.x - s.x) * k;
+        s.y += (this.p.y - s.y) * k;
+        if (d * (1 - k) > C.xp.grab) return true;
+      }
+      if (s.item) {
+        this.found.push(s.item);
+        if (!all && change(this.kit, s.item) > 0) this.finds.push(s.item);
+      }
+      if (s.card !== undefined) {
+        this.memos.push(s.card);
+        if (!all) this.say(T.say.memory(T.memories[s.card].name));
+      }
+      return false;
+    });
+  }
+  // What worn pieces, their marks and memory cards do.
+  spills: (Point & { r: number; until: number })[] = [];
+  trail: (Point & { at: number })[] = [];
+  slashes: (Point & { angle: number; at: number; reach: number })[] = [];
+  jaws?: Point & { at: number };
+  wraith?: Point & { angle: number; at: number; hit: Set<Mob> };
+  guardAt = 0;
+  canopyAt = 0;
+  clocks: number[] = [];
+  straight = 0;
+  deaths = 0;
+  // Fires at most once in `every` seconds. `slot` is any free number.
+  due(slot: number, every: number) {
+    if (this.t < (this.clocks[slot] ??= this.t + every * 0.5)) return false;
+    this.clocks[slot] = this.t + every;
+    return true;
+  }
+  worn(card: number) {
+    return this.kit.cards.includes(card);
+  }
+  flame() {
+    const b = C.worn.flame;
+    this.bursts.push({
+      ...this.p,
+      from: { ...this.p },
+      kind: 3,
+      at: this.t,
+      radius: b.radius,
+    });
+    for (const m of this.around(this.p, b.radius)) {
+      this.deal(m, b.damage * this.keep, "k3");
+      this.ignite(m, b.damage * C.burn.share);
+    }
+  }
+  wornDeath(m: Mob) {
+    const { lines } = this.kit;
+    const near = (n: number, reach: number) =>
+      this.around(m, reach, m)
+        .sort((a, b) => dist(a, m) - dist(b, m))
+        .slice(0, n);
+    if (lines[0] && this.has(m.burn))
+      for (const n of near(lines[0], 130)) this.smear(n);
+    if (lines[1] && this.has(m.crack))
+      for (const n of near(lines[1], 190)) {
+        this.deal(n, C.worn.shard * this.keep, "k1");
+        this.hits.push({
+          x: n.x,
+          y: n.y,
+          from: { x: m.x, y: m.y },
+          line: false,
+          time: this.t,
+          color: C.skills[7][4],
+          radius: 14,
+          skill: 7,
+          rune: -1,
+        });
+      }
+    if (lines[2] && this.has(m.mark))
+      for (const n of near(lines[2], 190)) this.seal(n);
+    if (this.worn(7) && ++this.deaths % C.worn.bag.each === 0)
+      for (const n of near(3, 280)) {
+        this.deal(n, C.worn.bag.damage * this.keep, "c7");
+        this.seal(n);
+        this.shove(n, 40, m);
+        this.slashes.push({
+          x: m.x,
+          y: m.y,
+          angle: Math.atan2(n.y - m.y, n.x - m.x),
+          at: this.t,
+          reach: -dist(n, m),
+        });
+      }
+    // Next step, because the crowd is being sorted right now.
+    if (m.id === 7 && !m.inner)
+      this.pending.push({
+        at: this.t,
+        fn: () => {
+          for (let i = 0; i < C.inside.count && this.mobs.length < C.cap; i++) {
+            const n = this.spawn(C.inside.types[i]);
+            n.hp *= 0.6;
+            Object.assign(n, {
+              x: m.x + (i ? 24 : -24),
+              y: m.y,
+              inner: true,
+              most: n.hp,
+              born: this.t - 0.4,
+            });
+          }
+        },
+      });
+  }
+  // Shields from worn pieces. True when one took the hit.
+  wornGuard() {
+    const g = this.kit.marks[1],
+      take = (text: string) => {
+        this.immune = this.t + C.iframes;
+        this.guarded = this.t;
+        this.source = -9;
+        this.explain("guard" + text, text);
+        return true;
+      };
+    if (this.worn(5) && this.still >= 1.2 && this.t >= this.canopyAt) {
+      this.canopyAt = this.t + C.worn.canopy;
+      for (const m of this.around(this.p, 150)) this.split(m);
+      return take(T.tips.brolly);
+    }
+    if (g && this.t >= this.guardAt) {
+      this.guardAt = this.t + C.worn.guard[g - 1];
+      return take(T.tips.guard);
+    }
+    return false;
+  }
+  guarded = -9;
+  wornHurt() {
+    if (this.kit.lines[6]) {
+      for (const m of this.around(this.p, 170))
+        this.shove(m, this.kit.lines[6]);
+      this.steamed.push({ ...this.p, at: this.t });
+    }
+    if (this.worn(0)) this.tea();
+  }
+  tea() {
+    this.spills = [
+      ...this.spills.slice(-2),
+      { ...this.p, r: C.worn.tea.radius, until: this.t + C.worn.tea.seconds },
+    ];
+  }
+  slash(angle: number, reach: number, damage: number, by: string) {
+    this.slashes.push({ ...this.p, angle, at: this.t, reach });
+    for (const m of this.around(this.p, reach)) {
+      const off = Math.atan2(m.y - this.p.y, m.x - this.p.x) - angle;
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.75)
+        this.deal(m, damage * this.keep, by);
+    }
+  }
+  get facing() {
+    return { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 }[
+      this.face
+    ];
+  }
+  wornStep(dt: number) {
+    if (this.loot.length) this.lootStep(dt);
+    if (this.steamed.length)
+      this.steamed = this.steamed.filter((q) => this.t - q.at < 0.6);
+    const { marks, cards } = this.kit,
+      w = C.worn;
+    if (!marks[0] && !marks[2] && !cards.length) return;
+    this.slashes = this.slashes.filter((s) => this.t - s.at < 0.3);
+    if (
+      marks[0] &&
+      this.nearest(this.p, w.slash.reach) &&
+      this.due(0, w.slash.every)
+    ) {
+      this.slash(this.facing, w.slash.reach, w.slash.damage, "m0");
+      if (marks[0] > 1)
+        this.slash(this.facing + Math.PI, w.slash.reach, w.slash.damage, "m0");
+    }
+    if (marks[2] && this.due(1, 0.45))
+      for (const q of this.wisps)
+        for (const m of this.around(q, 26)) {
+          this.deal(m, w.wisp * this.keep, "m2");
+          this.ignite(m, w.wisp * C.burn.share);
+        }
+    if (cards.includes(1)) {
+      this.straight =
+        this.moving && Math.abs(this.turn) < 0.25 ? this.straight + dt : 0;
+      if (this.straight >= 1.5 && this.due(2, w.cut.rest)) {
+        this.straight = 0;
+        const a = Math.atan2(this.velocity.y, this.velocity.x);
+        this.wraith = { ...this.p, angle: a, at: this.t, hit: new Set() };
+      }
+      const b = this.wraith;
+      if (b) {
+        const u = (this.t - b.at) * w.cut.speed,
+          q = {
+            x: b.x + Math.cos(b.angle) * u,
+            y: b.y + Math.sin(b.angle) * u,
+          };
+        for (const m of this.around(q, 30))
+          if (!b.hit.has(m)) {
+            b.hit.add(m);
+            this.deal(m, w.cut.damage * this.keep, "c1");
+            this.split(m);
+          }
+        if (u > w.cut.length) this.wraith = undefined;
+      }
+    }
+    if (cards.includes(2) && this.mobs.length && this.due(3, w.soup.every)) {
+      let best: Mob | undefined,
+        most = 0;
+      for (const m of this.around(this.p, 300)) {
+        const n = this.around(m, w.soup.radius).length;
+        if (n > most) [best, most] = [m, n];
+      }
+      if (best) {
+        const q = { x: best.x, y: best.y };
+        this.pending.push({
+          at: this.t + 0.4,
+          fn: () => {
+            this.steamed.push({ ...q, at: this.t });
+            for (const m of this.around(q, w.soup.radius)) {
+              this.deal(m, w.soup.damage * this.keep, "c2");
+              // Boiling water sets soot off like fire does.
+              if (this.has(m.soot)) this.affect(m, FIRE, 0);
+            }
+          },
+        });
+      }
+    }
+    if (cards.includes(3) && this.due(4, 16)) {
+      this.stopped = this.t;
+      for (const m of this.around(this.p, 210))
+        if (!heavy(m)) m.still = this.t + 1.4;
+    }
+    if (cards.includes(4) && this.nearest(this.p, 200) && this.due(5, 11)) {
+      const q = { ...this.p };
+      this.jaws = { ...q, at: this.t };
+      this.gather(q, 220, 60);
+      this.pending.push({
+        at: this.t + 0.35,
+        fn: () => {
+          for (const m of this.around(q, 130))
+            this.deal(m, w.jaws * this.keep, "c4");
+        },
+      });
+    }
+    if (cards.includes(6)) {
+      if (this.moving && this.due(6, 0.35))
+        this.trail.push({ ...this.p, at: this.t });
+      this.trail = this.trail.filter((q) => this.t - q.at < w.trail.seconds);
+      if (this.due(7, 0.6))
+        for (const m of this.mobs)
+          if (m.hp > 0 && this.trail.some((q) => dist(q, m) < 24 + bulk(m))) {
+            this.deal(m, w.trail.damage * this.keep, "c6");
+            if (this.has(m.soot)) this.affect(m, FIRE, 0);
+          }
+    }
+    if (cards.includes(8) && this.nearest(this.p, 260) && this.due(8, 13)) {
+      this.lastTram = { ...this.p, angle: this.facing, at: this.t };
+      for (const m of this.mobs) {
+        const x = m.x - this.p.x,
+          y = m.y - this.p.y,
+          c = Math.cos(this.facing),
+          s = Math.sin(this.facing);
+        if (
+          Math.abs(x * c + y * s) < 420 &&
+          Math.abs(y * c - x * s) < 44 + bulk(m)
+        )
+          this.deal(
+            m,
+            w.ghostTram * this.keep * (this.has(m.mark) ? 2 : 1),
+            "c8",
+          );
+      }
+    }
+    this.spills = this.spills.filter((q) => this.t < q.until);
+  }
+  stopped = -9;
+  lastTram?: Point & { angle: number; at: number };
+  // Small flames circling the walker from the charm's mark.
+  get wisps() {
+    const n = [0, 1, 3][this.kit.marks[2]];
+    return Array.from({ length: n }, (_, i) => {
+      const a = this.t * 2.6 + (i * Math.PI * 2) / n;
+      return {
+        x: this.p.x + Math.cos(a) * 74,
+        y: this.p.y + Math.sin(a) * 60,
+      };
+    });
+  }
 }
+// Damage from the street itself. Never counted as anyone's build.
+export const street = "street";
+// Fixed grates in the laundry quarter.
+export const grates: Point[] = Array.from({ length: 25 }, (_, i) => ({
+  x: ((i % 5) - 2) * 350 + Math.sin(i * 7.3) * 70,
+  y: (Math.floor(i / 5) - 2) * 350 + Math.cos(i * 4.1) * 70,
+}));

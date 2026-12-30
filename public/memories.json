@@ -1,0 +1,77 @@
+{
+  "image": "memories.png",
+  "cell": [
+    64,
+    80
+  ],
+  "columns": 9,
+  "anchor": [
+    32,
+    40
+  ],
+  "clips": {
+    "cup": {
+      "frames": [
+        0
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "scissors": {
+      "frames": [
+        1
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "pot": {
+      "frames": [
+        2
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "clock": {
+      "frames": [
+        3
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "cabinet": {
+      "frames": [
+        4
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "umbrella": {
+      "frames": [
+        5
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "iron": {
+      "frames": [
+        6
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "suitcase": {
+      "frames": [
+        7
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "tram": {
+      "frames": [
+        8
+      ],
+      "ms": 0,
+      "loop": false
+    }
+  }
+}

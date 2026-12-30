@@ -1,5 +1,5 @@
-// node check.mjs            every part: UI and full runs together, then frame rate alone
-// node check.mjs ui runs    only the named parts (ui, runs, fps, built)
+// node check.mjs              every part side by side, then frame rate alone
+// node check.mjs ui stages    only the named parts (ui, hub, back, stages, ranks, runs, built, fps)
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createServer } from "vite";
@@ -9,14 +9,19 @@ import { createServer as serve } from "node:http";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
+import { languages } from "./words.ts";
+const { en } = languages;
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round7/";
+const shots = "round9/";
 mkdirSync(shots, { recursive: true });
+const port = Number(process.env.PORT || 5227);
 const server = await createServer({
+  // Parts run side by side, so each keeps its own prepared files.
+  cacheDir: join(tmpdir(), "fog-vite-" + port),
   server: {
     host: "127.0.0.1",
-    port: Number(process.env.PORT || 5227),
+    port,
     hmr: false,
     watch: null,
   },
@@ -24,6 +29,7 @@ const server = await createServer({
 await server.listen();
 const dev = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: "chrome" });
+const born = new WeakMap();
 async function open(width, url = dev, brisk = false) {
   const mobile = width === 390;
   const context = await browser.newContext({
@@ -33,6 +39,7 @@ async function open(width, url = dev, brisk = false) {
     // Skips the pause before each card in the long runs.
     reducedMotion: brisk ? "reduce" : "no-preference",
   });
+  born.set(context, Date.now());
   const page = await context.newPage(),
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -41,9 +48,14 @@ async function open(width, url = dev, brisk = false) {
     "response",
     (r) => r.status() >= 400 && errors.push(r.status() + " " + r.url()),
   );
-  page.on("requestfailed", (r) => errors.push("failed " + r.url()));
+  // A reload cancels whatever was still loading. That is not a fault.
+  page.on("requestfailed", (r) => {
+    if (r.failure()?.errorText !== "net::ERR_ABORTED")
+      errors.push("failed " + r.url());
+  });
   await page.goto(url);
   await page.waitForSelector("footer button", { timeout: 15000 });
+  page.on("pageerror", (e) => console.log("page error", e.stack));
   const click = (s) => (mobile ? page.tap(s) : page.click(s));
   const snap = async (name, wait = 250) => {
     await page.waitForTimeout(wait);
@@ -51,12 +63,25 @@ async function open(width, url = dev, brisk = false) {
   };
   return { page, errors, click, snap, mobile };
 }
+// The home button for the free five-minute mode.
+const freely = (page, W = en) =>
+  page.locator("footer .menu button", { hasText: W.home.free }).click();
+// Puts the page into one language before anything else happens.
+async function speaking(page, code) {
+  if (code === "en") return;
+  await page.click("#lang");
+  await page.waitForFunction((c) => document.documentElement.lang === c, code);
+}
 const steerWell = async () => {
   const { dodge } = await import("/pilot.mjs");
   window.qa.steer = (r) => dodge(r);
 };
 const fits = () =>
-  [...document.querySelectorAll("article,button,.who,.about")]
+  [
+    ...document.querySelectorAll(
+      "article,button,.who,.about,.detail,.stage,.side,.kept,.go,.tools",
+    ),
+  ]
     .filter(
       (e) =>
         !e.closest(".scroll,#hud") &&
@@ -90,9 +115,9 @@ async function run(width, path, branch) {
   let tries = 0,
     won = false;
   const seen = new Set();
-  await click("footer button");
+  await freely(page);
   while (!won && tries < 6) {
-    if (tries++) await click(".end .main");
+    if (tries++) await page.locator(".end .go .sub").nth(1).click();
     await page.locator(".pickTrade").nth(path).click();
     assert.equal(await page.evaluate(sharp), names[path] + "-calm.png");
     assert.deepEqual(await page.evaluate(fits), []);
@@ -138,7 +163,7 @@ async function run(width, path, branch) {
         const at = await page.locator(".pick").evaluateAll((a) =>
           Math.max(
             0,
-            a.findIndex((b) => /สกิลใหม่|อัปเกรด/.test(b.textContent)),
+            a.findIndex((b) => /New skill|Upgrade/.test(b.textContent)),
           ),
         );
         await page.locator(".pick").nth(at).click();
@@ -191,18 +216,18 @@ async function ui(width) {
   await snap("title");
   await click("#credits");
   await click(".credits button");
-  await click("footer button");
+  await freely(page);
   assert.equal(await page.locator(".pickTrade").count(), 3);
   assert.ok(await page.locator(".night .bad").count());
   await snap("trade");
   // Tonight's event is settled before the run and survives a reload.
   const night = await page.textContent(".night strong");
   await page.reload();
-  await click("footer button");
+  await freely(page);
   assert.equal(await page.textContent(".night strong"), night);
   // Coins buy another starting skill and new nights.
   await page.locator(".starts button").nth(1).click();
-  assert.ok((await page.textContent(".note")).includes("ยังขาด"));
+  assert.ok((await page.textContent(".note")).includes("more coins"));
   await tidy();
   await set(() => {
     const s = JSON.parse(localStorage.fogSave);
@@ -217,7 +242,7 @@ async function ui(width) {
     });
   });
   await page.reload();
-  await click("footer button");
+  await freely(page);
   await page.locator(".starts button").nth(1).click();
   await tidy();
   await snap("trade-records");
@@ -259,20 +284,27 @@ async function ui(width) {
   assert.equal(await set(sharp), "sweep-calm.png");
   await tidy();
   await click(".go button:nth-of-type(2)");
-  for (const word of ["ติดไฟ", "เขม่า", "ตรา", "ร้าว", "ระเบิดเขม่า", "ดูดเข้า"])
+  for (const word of [
+    "Burning",
+    "Sooty",
+    "Marked",
+    "Cracked",
+    "Soot Blast",
+    "Pull",
+  ])
     assert.ok((await page.textContent(".words")).includes(word));
   await snap("words");
   await page.locator(".words button").last().click();
   await click(".go button:nth-of-type(4)");
   await page.locator('input[data-key="speed"]').press("ArrowLeft");
   await page.locator('input[data-key="large"]').check();
-  await click(".settings button");
+  await click(".settings .go button");
   await snap("pause-large");
   await tidy();
   await page.reload();
   await page.waitForSelector("footer button");
   assert.equal(await set(() => JSON.parse(localStorage.fogSettings).speed), 90);
-  await click("footer button");
+  await freely(page);
   await snap("trade-large");
   // Large text may scroll on a phone, but nothing is cut off sideways.
   if (mobile)
@@ -286,7 +318,7 @@ async function ui(width) {
   await set(() => localStorage.removeItem("fogSettings"));
   await page.reload();
   // Tutorial can be replayed and skipped, and does not come back by itself.
-  await click("footer button");
+  await freely(page);
   await click(".go .main");
   assert.equal(await page.locator("#guide button").count(), 0);
   await page.reload();
@@ -295,6 +327,11 @@ async function ui(width) {
   await click("#guide button");
   await page.waitForTimeout(120);
   assert.equal(await page.locator("#guide button").count(), 0);
+  // The lesson is the first stage. The scenes below need the free mode's clock.
+  assert.equal(await set(() => window.qa.run.stage.key), "1-1");
+  await page.reload();
+  await freely(page);
+  await click(".go .main");
   // Staged moments, each caught as it happens.
   const stage = async (name, path, prepare, ready) => {
     await set(
@@ -381,17 +418,27 @@ async function ui(width) {
       },
       [path, prepare],
     );
-    await page.waitForFunction(new Function("return " + ready), null, {
-      timeout: 8000,
-      polling: "raf",
-    });
+    await page
+      .waitForFunction(new Function("return " + ready), null, {
+        timeout: 8000,
+        polling: "raf",
+      })
+      .catch(async (e) => {
+        const now = await set(() => [
+          document.querySelector("main").className,
+          window.qa.run.decision,
+          window.qa.run.t,
+          window.qa.run.cause,
+        ]);
+        throw new Error(name + " never came: " + now, { cause: e });
+      });
     await page.screenshot({ path: shots + width + "-" + name + ".png" });
   };
   const after = (n) => `qa.run.t-120>${n}`;
   await stage(
     "states",
     0,
-    "place(0,-90,-90,{burn:999,burnHit:0});place(0,90,-90,{soot:999});place(2,-90,70,{mark:999});place(1,95,70,{crack:999});['ติดไฟ','เขม่า','ตรา','ร้าว'].forEach((n,i)=>r.mobs[i]&&(r.seen.add(n),r.labels.push({x:r.mobs[i].x,y:r.mobs[i].y,text:n,until:999})))",
+    "place(0,-90,-90,{burn:999,burnHit:0});place(0,90,-90,{soot:999});place(2,-90,70,{mark:999});place(1,95,70,{crack:999});['Burning','Sooty','Marked','Cracked'].forEach((n,i)=>r.mobs[i]&&(r.seen.add(n),r.labels.push({x:r.mobs[i].x,y:r.mobs[i].y,text:n,until:999})))",
     after(0.2),
   );
   await stage(
@@ -526,7 +573,16 @@ async function ui(width) {
     "awaken-offer",
     "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=[[1,0,2,3][i]]})",
   );
-  await screen("capped", "r.learn(8);r.skills.at(-1).l=3;r.gain(r.needed)");
+  // A finished build takes its levels without a screen.
+  await set(() => {
+    const r = window.qa.run;
+    r.learn(8);
+    r.skills.forEach((s) => (s.l = 3));
+    r.stats = [2, 2, 2];
+    r.gain(r.needed);
+  });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator("main.play").count(), 1);
   await click("nav button");
   await snap("skill");
   await tidy();
@@ -544,16 +600,390 @@ async function ui(width) {
   await snap("death");
   await tidy();
   await click(".end .main");
-  await click(".go .main");
   assert.ok(await set(() => window.qa.run.t < 1 && window.qa.run.hp === 120));
   console.log("ui", width, { errors });
   assert.deepEqual(errors, []);
   await page.context().close();
 }
+// A save with every stage before `level` cleared and strong gear on.
+const dress = async (page, level, plus, extra = {}) => {
+  // Leave any run first, or its last counts would be written over this save.
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await page.evaluate(
+    async ([level, plus, extra]) => {
+      const g = await import("/gear.ts"),
+        v = await import("/save.ts"),
+        st = await import("/stages.ts"),
+        s = window.qa.save;
+      Object.assign(s, v.read(null), { picked: true, lang: s.lang });
+      for (let i = 0; i < level; i++)
+        s.stages[st.stage(i).key] = { tries: 2, wins: 1, time: 180, left: 62 };
+      for (let slot = 0; slot < 3; slot++) {
+        const i = g.make(Math.max(4, level), 1, plus > 4 ? 3 : 1, slot);
+        v.stow(s, i);
+        v.wear(s, i.id);
+        i.plus = plus;
+      }
+      Object.assign(s, extra);
+      v.keep(s);
+    },
+    [level, plus, extra],
+  );
+  await page.reload();
+  await page.waitForSelector("footer button");
+};
+// Answers any screen that opens during a run, the way the buttons do it.
+const clearCards = (page) =>
+  page.evaluate(() => {
+    const b =
+      document.querySelector(".pick") ??
+      document.querySelector("main.versus .go .main");
+    b?.click();
+    return !!b;
+  });
+// One stage or endless floor from the town map to its end screen. With plain
+// gear it only has to finish cleanly, with strong gear it has to be won.
+async function story(width, level, trade, rank = 1) {
+  const { page, errors, snap } = await open(width, dev, true);
+  // The mirror maker's careers are played in Thai, so both get every stage.
+  await speaking(page, trade === 1 ? "th" : "en");
+  const strong = rank > 1,
+    tag = width + " " + ["sweep", "mirror", "carrier"][trade];
+  await dress(page, level, strong ? 7 : Math.min(4, Math.floor(level / 2)), {
+    last: trade,
+    memories: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  });
+  await page.evaluate(
+    async ([level, rank, trade]) => {
+      // Three different cards for each stage, so all nine get played.
+      const s = window.qa.save,
+        st = await import("/stages.ts");
+      s.items.forEach((i, n) => (i.card = (trade * 3 + level + n * 2) % 9));
+      for (let n = 1; n < rank; n++)
+        s.stages[st.stage(level, n).key] = {
+          tries: 1,
+          wins: 1,
+          time: 180,
+          left: 50,
+        };
+    },
+    [level, rank, trade],
+  );
+  await page.click("footer button");
+  await page.evaluate(async (n) => {
+    const st = await import("/stages.ts");
+    // The map opens on the newest district.
+    [...document.querySelectorAll(".tabs button")]
+      .at(Math.min(3, Math.floor(n / 5)))
+      .click();
+    const at = [...document.querySelectorAll(".node")].find(
+      (b) => b.getAttribute("aria-label") === st.nameOf(st.stage(n)),
+    );
+    at.click();
+  }, level);
+  const key = await page.evaluate(
+    async ([n, k]) => (await import("/stages.ts")).stage(n, k).key,
+    [level, rank],
+  );
+  assert.deepEqual(await page.evaluate(fits), []);
+  if (!trade && (level % 5 === 0 || rank > 1)) await snap("map-" + key);
+  await page.click(".city .main");
+  await page.evaluate(steerWell);
+  await page.evaluate(() => (window.qa.speed = 40));
+  const until = Date.now() + 100000;
+  let shot = trade !== level % 3 && !strong;
+  for (;;) {
+    assert.ok(Date.now() < until, key + " did not finish");
+    const at = await page.evaluate(() => ({
+      t: window.qa.run.t,
+      key: window.qa.run.stage?.key,
+      end: !!document.querySelector("main.end"),
+      party: !!document.querySelector("main.party"),
+    }));
+    assert.equal(at.key, key);
+    if (at.end) break;
+    if (at.party) {
+      await page.waitForTimeout(400);
+      await page.evaluate(() =>
+        document.querySelector("main.party button")?.click(),
+      );
+    } else if (await clearCards(page)) continue;
+    else if (!shot && at.t > (level % 5 === 4 ? (strong ? 152 : 213) : 100)) {
+      await page.evaluate(() => (window.qa.speed = 1));
+      await page.waitForTimeout(260);
+      if (!(await page.locator("article").count())) {
+        await snap("stage-" + key, 0);
+        shot = true;
+      }
+      await page.evaluate(() => (window.qa.speed = 40));
+    }
+    await page.waitForTimeout(20);
+  }
+  assert.deepEqual(await page.evaluate(fits), []);
+  await page.waitForTimeout(500);
+  const out = await page.evaluate(() => {
+    const s = JSON.parse(localStorage.fogSave),
+      r = window.qa.run;
+    return {
+      won: r.won && !r.cause,
+      found: r.found.length,
+      tries: s.stages[r.stage.key].tries,
+      live: s.live,
+      coins: s.coins,
+    };
+  });
+  if (out.won && !trade && level % 5 === 0) await snap("end-" + key, 0);
+  // One tap from here starts again or goes on.
+  await page.click(".end .main");
+  assert.equal(await page.locator("main.end").count(), 0);
+  console.log("stage", tag, key, { won: out.won, found: out.found, errors });
+  assert.ok(out.live === null && out.tries >= 1 && out.coins > 0);
+  assert.deepEqual(errors, []);
+  await page.context().close();
+}
+// Everything between runs: a new player, gear, forge, lines, cards and saves.
+async function hub(width, code = "en") {
+  const { page, errors, snap: shoot, mobile } = await open(width),
+    W = languages[code],
+    snap = (n, wait) => shoot(code === "en" ? n : n + "-" + code, wait);
+  await speaking(page, code);
+  const set = (f, a) => page.evaluate(f, a),
+    tidy = async () => assert.deepEqual(await set(fits), []),
+    button = (text) => page.locator("main button", { hasText: text }).first(),
+    stored = () => set(() => JSON.parse(localStorage.fogSave));
+  // First visit: home, one choice of trade, then playing.
+  assert.equal(await page.locator("footer .menu button").count(), 1);
+  await page.click("footer button");
+  await snap("first-trade");
+  await tidy();
+  await page.click(".go .main");
+  assert.equal(await set(() => window.qa.run.stage.key), "1-1");
+  assert.equal(await page.locator("#guide button").count(), 1);
+  // A piece found in the street asks once, shows both sides and is worn in one tap.
+  await set(async () => {
+    const g = await import("/gear.ts"),
+      r = window.qa.run;
+    r.loot.push({ x: r.p.x + 20, y: r.p.y, at: -9, item: g.make(0, 1, 2, 0) });
+  });
+  await page.waitForSelector("main.versus");
+  const t = await set(() => window.qa.run.t);
+  await snap("find");
+  await tidy();
+  assert.equal(await set(() => window.qa.run.t), t);
+  assert.ok((await page.textContent(".big")).includes("▲"));
+  await page.click(".go .main");
+  assert.equal((await stored()).worn[0], 1);
+  assert.ok(await set(() => window.qa.run.kit.damage > 1));
+  // A worse piece never interrupts, and both survive a closed tab.
+  await set(async () => {
+    const g = await import("/gear.ts"),
+      r = window.qa.run;
+    r.loot.push({
+      x: r.p.x + 20,
+      y: r.p.y,
+      at: -9,
+      item: { ...g.make(0, 1, 0, 0), lines: [], rarity: 0 },
+    });
+  });
+  await page.waitForFunction(() => window.qa.run.found.length === 2);
+  assert.equal(await page.locator("main.play").count(), 1);
+  // Hiding the tab pauses.
+  await set(() => {
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await page.locator("main.pause").count(), 1);
+  await tidy();
+  await snap("pause-stage");
+  await page.reload();
+  await page.waitForSelector("footer button");
+  assert.ok((await page.textContent("footer")).includes(W.home.rescued(0)));
+  assert.deepEqual(
+    [
+      (await stored()).items.length,
+      (await stored()).live,
+      (await stored()).stages["1-1"].tries,
+    ],
+    [2, null, 1],
+  );
+  // Losing from inside a stage: rewards first, one tap to play again.
+  await page.click("footer button");
+  await tidy();
+  await snap("map-first");
+  await page.click(".city .main");
+  await set(() => {
+    const r = window.qa.run;
+    r.t = 70;
+    r.hp = 1;
+    r.skills.forEach((v) => (v.next = 9999));
+    r.spawn(0);
+    Object.assign(r.mobs.at(-1), r.p);
+  });
+  await page.waitForSelector("main.end");
+  await page.waitForTimeout(600);
+  await snap("loss");
+  await tidy();
+  const text = await page.textContent("main.end");
+  assert.ok(text.includes(W.end.got));
+  await page.click(".end .main");
+  assert.ok(
+    await set(() => window.qa.run.t < 1 && window.qa.run.stage.key === "1-1"),
+  );
+  // A player with some history.
+  await dress(page, 8, 3, {
+    coins: 900,
+    scrap: 200,
+    memories: [0, 5],
+    pity: [300, 120, 640, 2, 0, 90, 0, 0, 0],
+  });
+  await page.waitForTimeout(400);
+  await snap("home");
+  await page.click("footer button");
+  await page.locator(".node").first().click();
+  // Cleared once, so rank 2 is open, chosen already and explained.
+  assert.equal(await page.locator(".ranks button:enabled").count(), 2);
+  assert.ok((await page.textContent(".law")).includes(W.ranks[1]));
+  assert.ok((await page.textContent(".star")).includes(W.map.star));
+  await tidy();
+  await snap("map-rank");
+  await page.locator(".ranks button").first().click();
+  assert.ok(!(await page.textContent(".law")).includes(W.ranks[1]));
+  await page.locator(".tabs button").first().click();
+  await tidy();
+  assert.equal(await page.locator(".tabs button:disabled").count(), 2);
+  await button(W.back).click();
+  await page.locator(".menu button", { hasText: W.home.gear }).click();
+  await set(async () => {
+    const g = await import("/gear.ts"),
+      v = await import("/save.ts");
+    for (let i = 0; i < 9; i++)
+      v.stow(window.qa.save, g.make(3 + i, 1, i % 4, i % 3));
+  });
+  await page.locator(".slot").first().click();
+  await snap("gear");
+  await tidy();
+  await page.locator(".card.loot").first().click();
+  await snap("compare");
+  await tidy();
+  await page.click(".go .sub");
+  // Forge to +4: the chance and the price are on screen, then one big moment.
+  await button(W.gear.forge).click();
+  assert.ok((await page.textContent("main")).includes(W.forge.chance(75)));
+  await snap("forge");
+  await tidy();
+  for (let i = 0; i < 9 && !(await page.locator("main.party").count()); i++) {
+    const before = await stored();
+    await page.click(".go .main");
+    const after = await stored();
+    assert.ok(after.coins < before.coins);
+    assert.ok(after.items[0].plus >= before.items[0].plus);
+  }
+  await snap("plus4", 500);
+  await page.mouse.click(8, 300);
+  await page.waitForSelector("main.smith");
+  await set(() => Object.assign(window.qa.save, { coins: 5, scrap: 1 }));
+  await page.click(".go .sub");
+  await button(W.gear.forge).click();
+  assert.ok((await page.textContent(".go")).includes(W.forge.lack("")));
+  assert.ok(await page.locator(".go .main").isDisabled());
+  await snap("forge-short");
+  await set(() => Object.assign(window.qa.save, { coins: 900, scrap: 200 }));
+  await page.click(".go .sub");
+  // A paid reroll waits for its answer even after a reload.
+  await button(W.gear.reroll).click();
+  await snap("reroll");
+  await tidy();
+  await page.locator(".card").first().click();
+  const offer = (await stored()).offer;
+  assert.ok(offer && (await page.locator(".card").count()) === 2);
+  await snap("reroll-choice");
+  await tidy();
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await page.locator(".menu button", { hasText: W.home.gear }).click();
+  await button(W.gear.reroll).click();
+  await page.locator(".card.new").click();
+  const line = (await stored()).items.find((i) => i.id === offer.id).lines[
+    offer.at
+  ];
+  assert.deepEqual(line, offer.line);
+  await page.locator(".lock").click();
+  assert.equal(await page.locator('.lock[aria-pressed="true"]').count(), 1);
+  await tidy();
+  await page.locator(".go .main").click();
+  await button(W.gear.build).click();
+  assert.ok((await page.textContent(".note")).includes(W.gear.got("")));
+  await tidy();
+  // Memory cards: found first, odds and pity in words, one tap into the socket.
+  await button(W.gear.memory).click();
+  await snap("memories");
+  await tidy();
+  assert.ok(
+    (await page.textContent("main")).includes(W.memory.beaten(300, 1000)),
+  );
+  await page.locator(".memo button").first().click();
+  assert.equal((await stored()).items.filter((i) => i.card >= 0).length, 1);
+  await page.locator(".go .main").click();
+  await snap("gear-card");
+  await page.locator(".bagHead button").last().click();
+  await tidy();
+  await page.locator(".go .main").click();
+  // Text export, a bad import, a good one, then reset with a second tap.
+  await page.click("#saves");
+  await snap("saves");
+  await tidy();
+  const packed = await page.inputValue("textarea");
+  await page.fill("textarea", "nonsense");
+  await page.locator(".go button").nth(1).click();
+  assert.ok((await page.textContent(".note")).includes(W.saves.bad));
+  await button(W.saves.reset).click();
+  assert.ok((await stored()).items.length > 0);
+  await tidy();
+  await button(W.saves.resetSure).click();
+  assert.deepEqual(
+    [(await stored()).items.length, (await stored()).coins],
+    [0, 0],
+  );
+  await page.click("#saves");
+  await page.fill("textarea", packed);
+  await page.locator(".go button").nth(1).click();
+  await button(W.saves.sure).click();
+  assert.ok((await stored()).items.length > 2);
+  await page.locator(".go .main").click();
+  // Large text may scroll on a phone, never sideways.
+  await set(() => (localStorage.fogSettings = JSON.stringify({ large: true })));
+  await page.reload();
+  await page.waitForSelector("footer button");
+  const wide = () =>
+    set(() => {
+      const a = document.querySelector("article");
+      return a.scrollWidth <= a.clientWidth + 1;
+    });
+  await page.click("footer button");
+  assert.ok(await wide());
+  await snap("map-large");
+  await page.locator(".go button", { hasText: W.back }).click();
+  await page.locator(".menu button", { hasText: W.home.gear }).click();
+  assert.ok(await wide());
+  await snap("gear-large");
+  console.log("hub", width, { mobile, errors });
+  assert.deepEqual(errors, []);
+  await page.context().close();
+}
 async function fps(width) {
-  const { page, errors, click, snap } = await open(width);
-  await click("footer button");
-  await click(".go .main");
+  const { page, errors, snap } = await open(width);
+  // The heaviest case: three forged pieces with cards, on an endless floor that
+  // mixes rules, with a finished build.
+  await dress(page, 19, 7, { memories: [2, 4, 6], last: 0 });
+  await page.evaluate(() =>
+    window.qa.save.items.forEach((i, n) => (i.card = [2, 4, 6][n])),
+  );
+  await page.click("footer button");
+  await page.click(".city .main");
   // Let a cold Chrome finish compiling its own shaders first.
   await page.waitForTimeout(1500);
   const result = await page.evaluate(async () => {
@@ -562,13 +992,17 @@ async function fps(width) {
     // A finished build: every rune, a branch and an awakened skill at once.
     Object.assign(r, {
       t: 240,
-      level: 14,
+      // Far from the next card.
+      level: 900,
       branch: 0,
       open: true,
       mini: true,
       carriers: 9,
       settled: true,
       nextSteam: 999,
+      final: true,
+      veteran: true,
+      startled: 9,
       spikes: { cap: 239 },
     });
     r.skills = [
@@ -587,19 +1021,25 @@ async function fps(width) {
     r.skills[0].awake = true;
     r.awakened = r.skills[0];
     let count = 0,
+      paused = 0,
       least = 99,
       worst = 0,
       last = performance.now();
     const start = last;
     while (performance.now() - start < 4000) {
       while (r.mobs.length < 96) {
-        r.spawn(r.mobs.length % 3);
+        r.spawn([0, 1, 2, 5, 6, 7][r.mobs.length % 6]);
         const m = r.mobs.at(-1);
         m.x = r.p.x + (m.x - r.p.x) * 0.55;
         m.y = r.p.y + (m.y - r.p.y) * 0.75;
       }
       r.hp = 120;
+      r.t = Math.min(r.t, 290);
       r.xp = 0;
+      // Nothing may open a screen: a paused game would measure too well.
+      r.loot = [];
+      r.runes = 0;
+      if (!document.querySelector("main.play")) paused++;
       least = Math.min(least, r.mobs.length);
       await new Promise(requestAnimationFrame);
       const now = performance.now();
@@ -610,14 +1050,42 @@ async function fps(width) {
     return {
       fps: +((count * 1000) / (last - start)).toFixed(1),
       least,
+      paused,
+      hits: r.hits.length,
       worst: Math.round(worst),
     };
   });
   await snap("crowd", 0);
   console.log("fps", width, result, errors);
-  assert.ok(result.fps >= 50 && result.least === 96);
+  assert.ok(result.fps >= 50 && result.least === 96 && !result.paused);
   assert.equal(await page.locator("main.play").count(), 1);
   await page.context().close();
+}
+// A returning player: each published version's own storage, opened for real.
+async function returning(width) {
+  const old = JSON.parse(readFileSync("old-saves.json", "utf8"));
+  for (const [name, store] of Object.entries(old)) {
+    const { page, errors, snap } = await open(width);
+    await page.evaluate((v) => {
+      localStorage.clear();
+      Object.assign(localStorage, v);
+    }, store);
+    await page.reload();
+    await page.waitForSelector("footer button");
+    const home = await page.textContent("footer");
+    assert.ok(home.includes(en.home.go), name);
+    await page.click("footer button");
+    assert.deepEqual(await page.evaluate(fits), []);
+    await snap("back-" + name.slice(0, 7));
+    await page.click(".city .main");
+    // Someone who played before may have to pick a trade once.
+    if (await page.locator("main.trade").count()) await page.click(".go .main");
+    await page.waitForFunction(() => window.qa.run.t > 0.5);
+    assert.ok(await page.evaluate(() => window.qa.run.can("rune")), name);
+    console.log("returning", width, name, { errors });
+    assert.deepEqual(errors, []);
+    await page.context().close();
+  }
 }
 // The shipped build, served from a nested folder at normal speed.
 async function built() {
@@ -667,7 +1135,7 @@ async function built() {
           `http://127.0.0.1:${web.address().port}/games/fog/`,
         );
         assert.equal(await page.evaluate(() => "qa" in window), false);
-        await page.locator("footer button").click();
+        await freely(page);
         await page.locator(".pickTrade").nth(2).click();
         await page.locator(".go .main").click();
         // Walk a wandering square until the object wakes at 1:15.
@@ -687,8 +1155,8 @@ async function built() {
             await page.locator(".pick").first().click();
           if (await page.locator(".end").count()) {
             restarts++;
+            await page.waitForTimeout(500);
             await page.locator(".end .main").click();
-            await page.locator(".go .main").click();
           }
         }
         assert.equal(await page.locator("#relic.woke").count(), 1);
@@ -710,10 +1178,40 @@ try {
       () => ui(390),
       () => ui(1440),
     );
+  if (has("hub"))
+    jobs.push(
+      () => hub(390),
+      () => hub(1440),
+      () => hub(390, "th"),
+      () => hub(1440, "th"),
+    );
+  // `stages 1` plays them with one trade only, so three can run side by side.
+  if (has("stages")) {
+    const only = Number(wanted.find((v) => /^[0-2]$/.test(v)) ?? -1);
+    for (const n of [4, 9, 14, 19, 0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15])
+      for (const w of [390, 1440])
+        for (const p of [0, 1, 2])
+          if (only < 0 || only === p) jobs.push(() => story(w, n, p));
+  }
+  if (has("ranks"))
+    for (const [n, rank] of [
+      [14, 5],
+      [9, 5],
+      [4, 5],
+      [0, 3],
+      [6, 4],
+      [12, 2],
+    ])
+      for (const w of [390, 1440]) jobs.push(() => story(w, n, n % 3, rank));
   if (has("runs"))
     for (const w of [390, 1440])
       for (const p of [0, 1, 2])
         for (const b of [0, 1]) jobs.push(() => run(w, p, b));
+  if (has("back"))
+    jobs.push(
+      () => returning(390),
+      () => returning(1440),
+    );
   if (has("built")) jobs.push(built);
   // Half the cores at most, so the machine stays usable.
   const results = [];
@@ -722,6 +1220,10 @@ try {
       while (jobs.length) {
         const job = jobs.shift();
         results.push(await job().catch((e) => e));
+        // A part that failed leaves its page open. Close those that are idle.
+        for (const c of browser.contexts())
+          if (Date.now() - (born.get(c) ?? 0) > 115000)
+            await c.close().catch(() => {});
       }
     }),
   );

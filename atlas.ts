@@ -1,14 +1,17 @@
 // Pixel sheets from public/. Paths stay relative so the game runs under any folder.
 type Clip = { frames: number[]; ms: number; loop: boolean };
 type Sheet = {
-  image: HTMLImageElement;
+  image: HTMLImageElement | HTMLCanvasElement;
+  // Address for CSS when the picture was recoloured after loading.
+  url?: string;
   cell: number[];
   columns: number;
   anchor: number[];
   clips: Record<string, Clip>;
 };
 export const asset = (name: string) => import.meta.env.BASE_URL + name;
-const names = ["sprites", "monsters", "effects", "icons", "items", "town"];
+// Everything a run needs. Portraits come right after, memory cards on demand.
+const names = ["sprites", "monsters", "effects", "icons", "gear", "town"];
 export const cards = ["sweep", "mirror", "carrier"];
 export const sheets: Record<string, Sheet> = {};
 // Kept in memory so the browser does not decode them again.
@@ -20,27 +23,28 @@ async function picture(name: string) {
   await image.decode();
   return image;
 }
-export async function load() {
-  await Promise.all([
-    ...names.map(async (name) => {
-      const [meta, image] = await Promise.all([
-        fetch(asset(name + ".json")).then((r) => {
-          if (!r.ok) throw new Error(name + ".json " + r.status);
-          return r.json();
-        }),
-        picture(name),
-      ]);
-      sheets[name] = { ...meta, image };
+export async function sheet(name: string) {
+  const [meta, image] = await Promise.all([
+    fetch(asset(name + ".json")).then((r) => {
+      if (!r.ok) throw new Error(name + ".json " + r.status);
+      return r.json();
     }),
-    // Ready before the first screen, so choosing a trade never flickers.
+    picture(name),
+  ]);
+  sheets[name] = { ...meta, image };
+}
+export const load = () => Promise.all(names.map(sheet));
+// Fetched while the title is already on screen, so later screens never flicker.
+export const extras = () =>
+  Promise.all([
+    sheet("memories"),
     ...cards.flatMap((name) => [
       picture(name),
-      ...["calm", "hurt", "calm-face"].map((mood) =>
+      ...["calm", "hurt", "calm-face", "hurt-face"].map((mood) =>
         picture(`portrait-${name}-${mood}`),
       ),
     ]),
   ]);
-}
 // Frame of a clip after some seconds. One-shot clips hold their last frame.
 export function frame(sheet: string, clip: string, seconds = 0) {
   const { frames, ms, loop } = sheets[sheet].clips[clip];

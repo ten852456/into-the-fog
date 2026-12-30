@@ -1,0 +1,1074 @@
+import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { Run, dist, boss, skill } from "./rules.ts";
+import { C } from "./config.ts";
+import { T, languages, speak, nameOf } from "./words.ts";
+import * as gear from "./gear.ts";
+import * as saves from "./save.ts";
+import {
+  stage,
+  tune,
+  town,
+  ranks,
+  star,
+  taskOf,
+  keyOf,
+  levelOf,
+  validKey,
+  knows,
+  LAMPS,
+  VENTS,
+  TRAMS,
+} from "./stages.ts";
+import { answer, dodge } from "./pilot.mjs";
+// The same rolls every time.
+function seeded(seed, fn) {
+  const random = Math.random;
+  let n = seed;
+  Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  try {
+    return fn();
+  } finally {
+    Math.random = random;
+    tune();
+  }
+}
+const calm = (level = 0, kit = undefined) => {
+  const s = stage(level);
+  tune(s);
+  const r = new Run(0, 3, -1, s, kit);
+  Object.assign(r, {
+    next: 999,
+    nextSteam: 999,
+    t: 60,
+    mini: true,
+    carriers: 9,
+  });
+  r.nextVent = r.nextTram = 999;
+  r.startled = 9;
+  r.skills = [];
+  return r;
+};
+const mob = (id, x, y = 0, hp = 500) => ({ id, x, y, hp, flash: 0, rest: 999 });
+const item = (more = {}) => ({ ...gear.make(4, 1, 0, 0), ...more });
+const wait = (r, seconds, x = 0, y = 0) => {
+  for (let i = 0; i < Math.round(seconds * 50); i++) r.step(0.02, x, y);
+};
+test("fifteen stages in three districts, two new ideas at most, bosses fifth", () => {
+  const seen = new Set();
+  for (let i = 0; i < town; i++) {
+    const s = stage(i);
+    assert.equal(s.key, keyOf(i));
+    assert.equal(levelOf(s.key), i);
+    assert.equal(levelOf(stage(i, 4).key), i);
+    assert.equal(s.minutes, i % 5 === 4 ? 5 : 3);
+    assert.equal(s.boss >= 0, i % 5 === 4);
+    assert.ok(s.ideas.length <= 2);
+    for (const k of s.ideas) {
+      assert.ok(T.ideas[k] && !seen.has(k) && knows(i, k) && !knows(i - 1, k));
+      seen.add(k);
+    }
+    // An enemy is never met before the stage that introduces it.
+    const names = {
+      1: "scissors",
+      2: "pot",
+      5: "umbrella",
+      6: "iron",
+      7: "suitcase",
+    };
+    for (const [id] of s.foes) assert.ok(!names[id] || knows(i, names[id]));
+    if (i) assert.ok(s.power > stage(i - 1).power);
+    if (i) assert.ok(s.health >= stage(i - 1).health);
+  }
+  assert.equal(seen.size, Object.keys(T.ideas).length);
+  assert.deepEqual(
+    [0, 5, 10].map((i) => stage(i).foes.some(([id]) => id > 4)),
+    [false, true, true],
+  );
+});
+test("endless floors keep scaling, mix rules and stay finite", () => {
+  for (const f of [1, 2, 5, 40, 400]) {
+    const s = stage(town + f - 1),
+      n = stage(town + f);
+    assert.equal(s.key, "e" + f);
+    assert.ok(validKey(s.key) && levelOf(s.key) === town + f - 1);
+    assert.ok(s.rules.length >= 2 && n.health > s.health && n.power >= s.power);
+    assert.ok(Number.isFinite(s.health * s.bossHealth));
+    assert.equal(s.boss >= 0, f % 5 === 0);
+  }
+  for (const bad of ["4-1", "1-6", "e0", "", "x", "1-1h", "1-1r1", "e1r2"])
+    assert.ok(!validKey(bad));
+});
+test("each stage starts from the same clock whatever ran before", () => {
+  tune(stage(4));
+  assert.deepEqual([C.duration, C.final, C.wake], [300, 210, 75]);
+  tune(stage(1));
+  assert.deepEqual([C.duration, C.wake, C.steam.start], [180, 45, Infinity]);
+  tune(stage(2));
+  assert.ok(C.steam.start < 60);
+  tune();
+  assert.deepEqual([C.duration, C.final, C.steam.start], [300, 270, 32]);
+});
+test("lamps slow enemies and heal, vents and trams hurt both sides after a warning", () =>
+  seeded(5, () => {
+    const l = calm(1);
+    assert.deepEqual(l.stage.rules, [LAMPS]);
+    l.hp = 50;
+    l.p = { x: l.lamps[0].x + 20, y: l.lamps[0].y };
+    wait(l, 1);
+    assert.ok(l.lamps[0].lit > l.t && l.hp > 50);
+    assert.equal(
+      l.drag({ ...mob(0, l.lamps[0].x + 40), y: l.lamps[0].y }),
+      C.rules.lamps.slow,
+    );
+    const v = calm(5);
+    assert.deepEqual(v.stage.rules, [VENTS]);
+    v.vents = [{ x: 0, y: 0, at: v.t + 1 }];
+    v.mobs = [{ ...mob(0, 50), still: 999 }];
+    wait(v, 0.9);
+    assert.equal(v.hp, 120);
+    wait(v, 0.2);
+    assert.ok(v.hp < 120 && v.mobs[0].hp < 500);
+    assert.equal(v.source, -2);
+    const t = calm(10);
+    assert.deepEqual(t.stage.rules, [TRAMS]);
+    t.p = { x: 0, y: C.rules.trams.tracks[1] };
+    t.nextTram = 0;
+    t.step(0.02, 0, 0);
+    t.tram.y = t.p.y;
+    t.mobs = [mob(0, 200, t.p.y, 60)];
+    wait(t, C.rules.trams.warning - 0.1);
+    assert.equal(t.hp, 120);
+    wait(t, 2.4);
+    assert.ok(t.hp < 120 && t.kills === 1);
+    assert.equal(t.tram, undefined);
+  }));
+test("umbrellas shelter neighbours, irons leave heat, suitcases open once", () =>
+  seeded(8, () => {
+    const u = calm(3);
+    u.mobs = [{ ...mob(5, 150), rest: 0 }, mob(0, 180), mob(0, -200)];
+    u.step(0.02, 0, 0);
+    u.step(0.02, 0, 0);
+    assert.equal(Math.round(u.deal(u.mobs[1], 100, "x")), 100 * C.canopy.guard);
+    assert.equal(Math.round(u.deal(u.mobs[2], 100, "x")), 100);
+    const i = calm(5);
+    i.mobs = [{ ...mob(6, 200), rest: 0 }];
+    wait(i, 1);
+    assert.ok(i.pools.length && i.pools.every((q) => q.hot));
+    const s = calm(10);
+    s.mobs = [mob(7, 200, 0, 0)];
+    s.step(0.02, 0, 0);
+    s.step(0.02, 0, 0);
+    assert.equal(s.mobs.length, C.inside.count);
+    s.mobs.forEach((m) => (m.hp = 0));
+    s.step(0.02, 0, 0);
+    assert.equal(s.mobs.length, 0);
+  }));
+test("a boss stage ends with its boss, another by surviving, both can be lost", () => {
+  const b = calm(4);
+  b.t = 215;
+  b.final = true;
+  b.mobs = [mob(3, 200, 0, 0), mob(0, 250)];
+  b.step(0.02, 0, 0);
+  assert.ok(b.won && !b.done && b.loot.length >= 2);
+  assert.ok(b.loot.filter((l) => l.item).every((l) => l.item.rarity >= 1));
+  wait(b, 2.6);
+  assert.ok(b.done && !b.cause);
+  const late = calm(4);
+  late.t = 299.99;
+  late.final = true;
+  late.mobs = [mob(3, 300)];
+  late.step(0.02, 0, 0);
+  assert.ok(late.cause && !late.won);
+  const s = calm(0);
+  s.t = 179.99;
+  s.step(0.02, 0, 0);
+  assert.ok(s.done && s.won && !s.cause);
+});
+test("carriers always drop a piece that can be picked up, plain enemies rarely", () =>
+  seeded(3, () => {
+    const r = calm(0);
+    r.mobs = [{ ...mob(0, 300, 0, 0), elite: true }];
+    r.step(0.02, 0, 0);
+    assert.equal(r.loot.length, 1);
+    assert.equal(r.found.length, 0);
+    r.p = { x: r.loot[0].x - 40, y: r.loot[0].y };
+    wait(r, 0.6);
+    assert.equal(r.found.length, 1);
+    // Nothing is worn yet, so it is better and asks at once.
+    assert.equal(r.decision, "gear");
+    let n = 0;
+    for (let i = 0; i < 20000; i++) {
+      r.loot = [];
+      r.spill(mob(0, 0));
+      n += r.loot.filter((l) => l.item).length;
+    }
+    assert.ok(Math.abs(n / 20000 - C.finds.chance) < 0.0015);
+    // Loot left lying in the street is not lost when the run ends.
+    r.loot = [{ x: 900, y: 900, at: 0, item: item() }];
+    r.lootStep(0, true);
+    assert.equal(r.loot.length, 0);
+    assert.equal(r.found.length, 2);
+  }));
+test("rarity follows the odds shown and gives the promised number of lines", () =>
+  seeded(11, () => {
+    for (const [level, luck] of [
+      [0, 1],
+      [14, 1],
+      [14, 1.8],
+    ]) {
+      const odds = gear.rarityOdds(level, luck),
+        got = [0, 0, 0, 0],
+        n = 20000;
+      assert.ok(Math.abs(odds.reduce((a, b) => a + b) - 1) < 1e-9);
+      for (let i = 0; i < n; i++) {
+        const v = gear.make(level, luck);
+        got[v.rarity]++;
+        assert.equal(v.lines.length, gear.G.lines[v.rarity]);
+        assert.equal(new Set(v.lines.map((l) => l.k)).size, v.lines.length);
+        assert.ok(v.lines.every((l) => gear.kinds[l.k].slots.includes(v.slot)));
+      }
+      got.forEach((v, i) =>
+        assert.ok(Math.abs(v / n - odds[i]) < 0.012, `${level} ${i}`),
+      );
+    }
+    assert.ok(gear.rarityOdds(14)[3] > gear.rarityOdds(0)[3]);
+  }));
+test("forging never breaks or lowers a piece, and every miss raises the chance", () =>
+  seeded(21, () => {
+    const wins = Array(7).fill(0),
+      tries = Array(7).fill(0);
+    for (let k = 0; k < 3000; k++) {
+      const p = { coins: 1e6, scrap: 1e6 },
+        i = item();
+      while (i.plus < 7) {
+        const before = { plus: i.plus, fails: i.fails, odds: gear.chance(i) },
+          got = gear.forge(p, i);
+        if (!before.fails) {
+          tries[before.plus]++;
+          wins[before.plus] += Number(got === "done");
+        }
+        if (got === "done")
+          assert.deepEqual([i.plus, i.fails], [before.plus + 1, 0]);
+        else {
+          assert.equal(got, "miss");
+          assert.equal(i.plus, before.plus);
+          assert.equal(
+            gear.chance(i),
+            Math.min(100, before.odds + gear.G.pity),
+          );
+        }
+        if (before.odds === 100) assert.equal(got, "done");
+        assert.ok(i.fails < 4);
+      }
+      assert.equal(gear.forge(p, i), "top");
+      assert.deepEqual([1e6 - p.coins, 1e6 - p.scrap], i.spent);
+    }
+    wins.forEach((w, n) =>
+      assert.ok(
+        Math.abs((100 * w) / tries[n] - gear.G.chance[n]) < 3,
+        "step " + n,
+      ),
+    );
+    const poor = { coins: 11, scrap: 99 },
+      i = item();
+    assert.equal(gear.forge(poor, i), "short");
+    assert.deepEqual([poor.coins, i.plus, i.fails], [11, 0, 0]);
+  }));
+test("taking a piece apart gives most of the forging back", () => {
+  const i = item({ rarity: 2, plus: 5, spent: [212, 37] });
+  assert.deepEqual(gear.refund(i), [169, 7 + 29]);
+  const s = saves.read(null);
+  s.items = [
+    { ...i, id: 1 },
+    { ...item(), id: 2 },
+  ];
+  s.worn = [2, 0, 0];
+  assert.equal(saves.scrap(s, 2), false, "worn pieces are safe");
+  assert.ok(saves.scrap(s, 1));
+  assert.deepEqual([s.coins, s.scrap, s.items.length], [169, 36, 1]);
+});
+test("a reroll changes one line, keeps the choice open and can lock the kind", () =>
+  seeded(31, () => {
+    for (let k = 0; k < 2000; k++) {
+      const i = gear.make(8, 1, 3),
+        old = structuredClone(i.lines),
+        p = { coins: 200, scrap: 20 },
+        at = k % 3,
+        lock = k % 2 === 1,
+        l = gear.reroll(p, i, at, lock);
+      assert.deepEqual(i.lines, old, "nothing changes before the choice");
+      assert.ok(l.k !== old[at].k || l.v !== old[at].v);
+      if (lock) assert.equal(l.k, old[at].k);
+      assert.ok(gear.kinds[l.k].slots.includes(i.slot));
+      assert.ok(!old.some((v, n) => n !== at && v.k === l.k));
+      assert.equal(p.coins, 200 - (lock ? gear.G.lock : gear.G.reroll)[0]);
+    }
+    assert.equal(
+      gear.reroll({ coins: 1, scrap: 99 }, gear.make(1), 0),
+      undefined,
+    );
+  }));
+test("option lines and marks really change what happens", () =>
+  seeded(41, () => {
+    const lines = (...a) =>
+      gear.kit([item({ slot: 0, lines: a.map(([k, v]) => ({ k, v })) })]);
+    const soot = calm(8, lines([0, 2]));
+    soot.mobs = [{ ...mob(0, 200, 0, 0), burn: 99 }, mob(0, 250), mob(0, 300)];
+    soot.step(0.02, 0, 0);
+    assert.ok(soot.mobs.every((m) => m.soot > soot.t));
+    const shard = calm(8, lines([1, 0]));
+    shard.mobs = [{ ...mob(0, 200, 0, 0), crack: 99 }, mob(0, 250)];
+    shard.step(0.02, 0, 0);
+    assert.ok(shard.mobs[0].hp < 500 && shard.extra.k1 > 0);
+    const mark = calm(8, lines([2, 0]));
+    mark.mobs = [{ ...mob(0, 200, 0, 0), mark: 99 }, mob(0, 250)];
+    mark.step(0.02, 0, 0);
+    assert.ok(mark.mobs[0].mark > mark.t);
+    const hot = calm(8, lines([5, 2])),
+      plain = calm(8);
+    hot.skills = plain.skills = [{ id: 3 }];
+    hot.hp = plain.hp = 20;
+    assert.ok(
+      hot.interval(hot.skills[0]) < plain.interval(plain.skills[0]) * 0.75,
+    );
+    hot.mend(10);
+    plain.mend(10);
+    assert.ok(hot.hp < plain.hp);
+    const still = calm(8, lines([4, 2])),
+      open = calm(8);
+    for (const r of [still, open]) {
+      wait(r, 1.2);
+      r.hurt(0, mob(0, 10));
+    }
+    assert.ok(
+      Math.abs((still.full - still.hp) / (open.full - open.hp) - 0.5) < 0.01,
+    );
+    // +4 and +7: a shield that takes one hit, and flames that circle.
+    const coat = calm(8, gear.kit([, item({ slot: 1, plus: 4, lines: [] })]));
+    coat.hurt(0, mob(0, 10));
+    assert.equal(coat.hp, coat.full);
+    coat.immune = 0;
+    coat.hurt(0, mob(0, 10));
+    assert.ok(coat.hp < coat.full);
+    const charm = (plus) =>
+      calm(8, gear.kit([, , item({ slot: 2, plus, lines: [] })])).wisps.length;
+    assert.deepEqual([3, 4, 7].map(charm), [0, 1, 3]);
+  }));
+test("every memory card changes play in its own way", () =>
+  seeded(51, () => {
+    const holding = (card) => calm(8, gear.kit([item({ card, lines: [] })]));
+    const crowd = (r) => {
+      r.mobs = Array.from({ length: 10 }, (_, i) => ({
+        ...mob(0, Math.cos(i) * 120, Math.sin(i) * 120, 900),
+        still: r.t + 60,
+      }));
+      return r;
+    };
+    const cup = holding(0);
+    cup.hurt(0, mob(0, 10));
+    assert.equal(cup.drag(mob(0, 30)), 0.5);
+    const cut = crowd(holding(1));
+    wait(cut, 4, 0.05, 0);
+    assert.ok(cut.extra.c1 > 0);
+    const soup = crowd(holding(2));
+    wait(soup, 5);
+    assert.ok(soup.extra.c2 > 0);
+    const clock = holding(3);
+    clock.mobs = [mob(0, 150)];
+    wait(clock, 8.1);
+    assert.ok(clock.stopped > 0);
+    const jaws = crowd(holding(4));
+    wait(jaws, 7);
+    assert.ok(jaws.extra.c4 > 0);
+    const brolly = holding(5);
+    wait(brolly, 1.3);
+    brolly.hurt(0, mob(0, 10));
+    assert.equal(brolly.hp, brolly.full);
+    const iron = holding(6);
+    iron.mobs = [{ ...mob(0, 10, 0, 900), still: 999 }];
+    wait(iron, 1.4, 0.2, 0);
+    assert.ok(iron.extra.c6 > 0);
+    const bag = holding(7);
+    bag.deaths = C.worn.bag.each - 1;
+    bag.mobs = [mob(0, 200, 0, 0), mob(0, 230)];
+    bag.step(0.02, 0, 0);
+    assert.ok(bag.extra.c7 > 0);
+    const tram = crowd(holding(8));
+    wait(tram, 7);
+    assert.ok(tram.extra.c8 > 0);
+  }));
+test("cards follow their odds, the pity counter always pays and repeats become scrap", () =>
+  seeded(61, () => {
+    const r = calm(8),
+      one = (id) => {
+        r.loot = [];
+        r.spill(mob(id, 0));
+        return r.loot.some((l) => l.card === id);
+      };
+    for (const id of [2, 4]) {
+      const { odds, pity } = gear.memories[id];
+      r.pity = [];
+      let gap = 0,
+        most = 0,
+        got = 0;
+      const n = pity * 60;
+      for (let i = 0; i < n; i++) {
+        gap++;
+        if (one(id)) {
+          got++;
+          most = Math.max(most, gap);
+          gap = 0;
+        }
+      }
+      assert.ok(most <= pity);
+      assert.ok(got >= n / pity && got / n >= 1 / odds);
+    }
+    // Kills are counted before cards are introduced, but none drop yet.
+    const early = calm(0);
+    early.pity = [5000];
+    early.spill(mob(0, 0));
+    assert.ok(!early.loot.some((l) => l.card !== undefined));
+    assert.equal(early.pity[0], 5001);
+    const s = saves.read(null);
+    assert.equal(saves.remember(s, 3), 0);
+    assert.equal(saves.remember(s, 3), gear.G.repeat[1]);
+    assert.deepEqual([s.memories, s.scrap], [[3], gear.G.repeat[1]]);
+    assert.equal(saves.claimSet(s, 1), 0);
+    saves.remember(s, 6);
+    saves.remember(s, 4);
+    assert.equal(saves.claimSet(s, 1), gear.G.sets[1].coins);
+    assert.equal(saves.claimSet(s, 1), 0);
+    assert.deepEqual(
+      gear.G.sets.flatMap((v) => v.cards).sort(),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    );
+  }));
+test("a card sits in one piece and moves along when a better one is worn", () => {
+  const s = saves.read(null);
+  for (let i = 0; i < 3; i++) saves.stow(s, item({ slot: 0 }));
+  saves.stow(s, item({ slot: 1 }));
+  saves.remember(s, 2);
+  assert.equal(saves.insert(s, 1, 5), false, "not owned");
+  saves.wear(s, 1);
+  saves.wear(s, 4);
+  assert.ok(saves.insert(s, 1, 2));
+  assert.ok(saves.insert(s, 4, 2));
+  assert.deepEqual(
+    s.items.map((i) => i.card),
+    [-1, -1, -1, 2],
+  );
+  saves.insert(s, 1, 2);
+  saves.wear(s, 2);
+  assert.deepEqual([saves.piece(s, 1).card, saves.piece(s, 2).card], [-1, 2]);
+  assert.deepEqual(saves.kit(s).cards, [2]);
+});
+test("a full bag scraps the weakest loose piece, never what is worn or worked on", () => {
+  const s = saves.read(null);
+  for (let i = 0; i < gear.G.bag; i++)
+    saves.stow(s, item({ lv: 5, rarity: 1 }));
+  saves.wear(s, 1);
+  s.items[1].plus = 2;
+  saves.stow(s, item({ lv: 0, rarity: 0, lines: [] }));
+  assert.equal(s.items.length, gear.G.bag);
+  assert.ok(
+    saves.piece(s, 1) && saves.piece(s, 2) && !saves.piece(s, gear.G.bag + 1),
+  );
+  assert.ok(s.scrap > 0);
+});
+test("stages open in order and pay less only to someone far above them", () => {
+  const s = saves.read(null);
+  assert.equal(saves.reached(s), 0);
+  const run = { t: 180, won: true, purse: 10, power: 100, left: 40 };
+  const first = saves.settle(s, stage(0), 0, run);
+  assert.ok(first.first && first.record && saves.reached(s) === 1);
+  const again = saves.settle(s, stage(0), 0, run);
+  assert.ok(!again.first && again.coins < first.coins);
+  // The highest rank open always pays in full, lower ones do not.
+  const far = saves.reward(s, stage(0, 2), { ...run, power: 400 });
+  assert.equal(far.rate, 1);
+  const strong = saves.reward(s, stage(0), { ...run, power: 220 });
+  assert.equal(strong.rate, 0.4);
+  assert.ok(strong.coins < again.coins / 2 + 2);
+  assert.equal(saves.reward(s, stage(0), { ...run, power: 125 }).rate, 1);
+  // Ranks open one by one, pay clearly more, and each first win counts.
+  assert.equal(saves.rankOpen(s, 0), 2);
+  assert.equal(saves.rankOpen(s, 1), 1);
+  let last = 0;
+  for (let n = 1; n <= ranks.length; n++) {
+    const st = stage(0, n),
+      pay = saves.reward(s, st, { ...run, power: st.power });
+    assert.equal(pay.first, n > 1);
+    assert.ok(pay.coins > last * (n === 2 ? 1 : 1.15));
+    last = pay.coins;
+  }
+  // A loss still pays in coins, scrap and trade experience.
+  const lost = saves.settle(s, stage(1), 0, { ...run, t: 90, won: false });
+  assert.ok(lost.coins > 0 && lost.scrap > 0 && lost.xp > 0);
+  assert.equal(saves.reached(s), 1);
+  for (let i = 0; i < town; i++)
+    s.stages[keyOf(i)] = { tries: 1, wins: 1, time: 180, left: 9 };
+  assert.equal(saves.reached(s), town);
+  s.stages.e1 = { tries: 1, wins: 1, time: 180, left: 9 };
+  assert.equal(saves.reached(s), town + 1);
+});
+test("trade levels are small and capped", () => {
+  assert.equal(gear.tradeLevel(0).level, 0);
+  assert.equal(gear.tradeLevel(59).level, 0);
+  assert.equal(gear.tradeLevel(60).level, 1);
+  const top = gear.tradeLevel(1e9);
+  assert.deepEqual([top.level, top.need], [gear.G.trade.most, 0]);
+  assert.ok(gear.kit([], top.level).damage <= 1.12 + 1e-9);
+});
+test("goals list only what has begun, nearest first", () => {
+  const s = saves.read(null);
+  assert.deepEqual(saves.goals(s), []);
+  s.veteran = true;
+  saves.stow(s, item({ slot: 0, plus: 3 }));
+  saves.wear(s, 1);
+  Object.assign(s, { coins: 500, scrap: 9 });
+  s.pity[2] = 100;
+  const g = saves.goals(s);
+  assert.equal(g[0].need, gear.G.scrap[3]);
+  assert.equal(g[0].now, 9);
+  assert.ok(g.every((v) => v.now > 0) && g[0].share >= g[1].share);
+});
+test("a version 1 save keeps everything and opens every in-run idea", () => {
+  const old = {
+    v: 1,
+    coins: 130,
+    starts: [4, 8],
+    nights: [5],
+    records: { 0: { runs: 9, wins: 4, time: 300, kills: 1012 } },
+    best: 1012,
+    last: 2,
+    tonight: 5,
+  };
+  const s = saves.read(JSON.stringify(old));
+  for (const k of [
+    "coins",
+    "starts",
+    "nights",
+    "records",
+    "best",
+    "last",
+    "tonight",
+  ])
+    assert.deepEqual(s[k], old[k], k);
+  assert.equal(s.v, saves.version);
+  assert.deepEqual(
+    [s.scrap, s.items, s.worn, s.memories, s.stages],
+    [0, [], [0, 0, 0], [], {}],
+  );
+  assert.ok(s.veteran);
+  assert.ok(!saves.read(null).veteran);
+  assert.ok(
+    saves.read(null, "412").veteran,
+    "the very first version stored only this",
+  );
+  const r = new Run(0, 3, -1, stage(0));
+  assert.ok(!r.can("rune"));
+  r.veteran = true;
+  assert.ok(r.can("rune") && r.can("awaken"));
+  // Reading it again changes nothing.
+  assert.deepEqual(saves.read(JSON.stringify(s)), s);
+});
+test("a version 2 save turns its thick fog into ranks and loses nothing", () => {
+  const old = {
+    v: 2,
+    coins: 77,
+    scrap: 9,
+    items: [{ ...item({ slot: 1, plus: 3 }), id: 4 }],
+    worn: [0, 4, 0],
+    next: 5,
+    stages: {
+      "1-1": { tries: 2, wins: 1, time: 180, left: 40 },
+      "1-1h": { tries: 3, wins: 1, time: 180, left: 20 },
+      "1-2": { tries: 1, wins: 1, time: 180, left: 40 },
+      "1-2h": { tries: 3, wins: 0, time: 90, left: 0 },
+    },
+    memories: [2],
+    trade: [10, 20, 30],
+    live: { key: "1-2h", coins: 3, t: 60 },
+  };
+  delete old.items[0].own;
+  const s = saves.read(JSON.stringify(old));
+  assert.deepEqual(
+    [s.coins, s.scrap, s.worn, s.memories, s.trade],
+    [77, 9, [0, 4, 0], [2], [10, 20, 30]],
+  );
+  assert.equal(s.items[0].own, -1);
+  assert.equal(saves.rankOpen(s, 0), 4);
+  assert.equal(saves.rankOpen(s, 1), 2);
+  assert.equal(s.stages["1-2r2"].tries, 3);
+  assert.equal(s.live.key, "1-2r2");
+  assert.ok(!Object.keys(s.stages).some((k) => k.endsWith("h")));
+  assert.deepEqual(saves.read(JSON.stringify(s)), s);
+});
+test("each rank adds its own rule on top of the ones before", () =>
+  seeded(17, () => {
+    for (let level = 0; level < town; level++)
+      for (let n = 2; n <= ranks.length; n++) {
+        const a = stage(level, n - 1),
+          b = stage(level, n);
+        assert.ok(
+          b.health > a.health &&
+            b.bite > a.bite &&
+            b.power > a.power &&
+            b.lv > a.lv,
+        );
+        assert.ok(T.ranks[n - 1]);
+      }
+    // Two carriers, a faster street, a stranger, and a visiting boss.
+    const go = (level, n) => {
+      const st = stage(level, n);
+      tune(st);
+      const r = new Run(0, 3, -1, st);
+      r.skills = [];
+      return r;
+    };
+    for (const n of [1, 2]) {
+      const r = go(5, n);
+      Object.assign(r, { t: C.elites.at[0], next: 999 });
+      r.step(0.02, 0, 0);
+      assert.equal(r.mobs.filter((m) => m.elite).length, n);
+    }
+    assert.deepEqual([go(5, 2).pace, go(5, 3).pace], [1, C.rank.street]);
+    assert.deepEqual([stage(0, 2).rules, stage(0, 3).rules], [[], [LAMPS]]);
+    for (let level = 0; level < town; level++) {
+      const a = stage(level, 3).foes.map(([id]) => id),
+        b = stage(level, 4).foes.map(([id]) => id);
+      assert.equal(new Set(b).size, a.length + 1);
+    }
+    const r = go(5, 5);
+    Object.assign(r, { t: C.mini, next: 999 });
+    r.step(0.02, 0, 0);
+    const guest = r.mobs.find((m) => m.guest);
+    assert.ok(guest && boss(guest.id));
+    guest.hp = 0;
+    r.step(0.02, 0, 0);
+    assert.ok(!r.won && !r.done, "a visitor does not end the stage");
+  }));
+test("every trade has a good place in every district and odds are as shown", () =>
+  seeded(23, () => {
+    for (const d of [0, 1, 2]) {
+      const here = Array.from({ length: 5 }, (_, n) => star(d * 5 + n));
+      assert.deepEqual(
+        [...new Set(here.map((v) => v.trade))].sort(),
+        [0, 1, 2],
+      );
+      for (const v of here) {
+        assert.equal(gear.owns[v.own].trade, v.trade);
+        assert.ok(gear.kinds[v.line]);
+      }
+    }
+    assert.equal(
+      new Set(Array.from({ length: 15 }, (_, i) => star(i).own)).size,
+      6,
+    );
+    const known = star(6),
+      n = 20000;
+    for (const rank of [1, 5]) {
+      let own = 0;
+      for (let i = 0; i < n; i++) {
+        const v = gear.find(8, 1, 0, known, rank);
+        own += Number(v.own === known.own);
+        if (v.own >= 0) assert.equal(gear.owns[v.own].slot, v.slot);
+        assert.equal(v.lines.length, gear.G.lines[v.rarity]);
+        assert.equal(new Set(v.lines.map((l) => l.k)).size, v.lines.length);
+      }
+      assert.ok(Math.abs(own / n - gear.starOdds(rank).own) < 0.006);
+    }
+  }));
+test("trade pieces change their skill for their own trade only", () =>
+  seeded(29, () => {
+    const wearing = (own, path) => {
+      const o = gear.owns[own],
+        worn = [];
+      worn[o.slot] = item({ slot: o.slot, own, lines: [] });
+      tune(stage(8));
+      const r = new Run(
+        path,
+        3 + path * 3,
+        -1,
+        stage(8),
+        gear.kit(worn, 0, path),
+      );
+      Object.assign(r, {
+        next: 999,
+        nextSteam: 999,
+        t: 20,
+        mini: true,
+        carriers: 9,
+        nextVent: 999,
+      });
+      return r;
+    };
+    for (let i = 0; i < gear.owns.length; i++) {
+      const { trade } = gear.owns[i];
+      assert.ok(wearing(i, trade).own(i));
+      assert.ok(!wearing(i, (trade + 1) % 3).own(i));
+      assert.equal(
+        gear.refund(item({ own: i, rarity: 2 }))[1],
+        gear.G.salvage[2] * 2,
+      );
+    }
+    const plain = new Run(0);
+    assert.ok(wearing(0, 0).interval(skill(3)) > plain.interval(skill(3)));
+    assert.ok(wearing(1, 0).furnaceNeed < C.furnace.need);
+    assert.ok(wearing(3, 1).blockEvery < C.mirror.every);
+    const reach = (r) => {
+      r.mobs = [mob(0, 250, 0, 1e5)];
+      r.cast({ ...skill(3) });
+      return r.mobs[0].hp < 1e5;
+    };
+    assert.ok(reach(wearing(0, 0)) && !reach(wearing(0, 1)));
+    const shots = (r, id) => {
+      r.mobs = [0, 1, 2].map((n) => mob(0, 120, n * 90 - 90, 1e5));
+      r.cast({ ...skill(id) });
+      return r.hits.length;
+    };
+    assert.equal(shots(wearing(4, 2), 9), shots(wearing(4, 1), 9) + 1);
+    const glass = wearing(2, 1);
+    glass.mobs = [mob(0, 100, 0, 1e5)];
+    glass.cast({ ...skill(6) });
+    assert.ok(glass.pending.length > 0);
+  }));
+test("memory cards work with the skills they name", () =>
+  seeded(37, () => {
+    for (const [i, m] of gear.memories.entries())
+      assert.ok(m.with.length && T.memories[i].link);
+    const holding = (card) => {
+      const r = calm(8, gear.kit([item({ card, lines: [] })]));
+      return r;
+    };
+    const bell = holding(0);
+    bell.mobs = [mob(0, 60)];
+    bell.cast({ ...skill(1) });
+    assert.equal(bell.spills.length, 1);
+    const clock = holding(3),
+      s = { ...skill(3) };
+    clock.mobs = [{ ...mob(0, 60), still: 999 }];
+    assert.equal(
+      Math.round(clock.deal(clock.mobs[0], 100, s) / clock.kit.damage),
+      140,
+    );
+    const brolly = holding(5);
+    wait(brolly, 1.3);
+    brolly.mobs = [mob(0, 90)];
+    brolly.hurt(0, mob(0, 10));
+    assert.ok(brolly.mobs[0].crack > brolly.t);
+    const bag = holding(7);
+    bag.deaths = C.worn.bag.each - 1;
+    bag.mobs = [mob(0, 200, 0, 0), mob(0, 230)];
+    bag.step(0.02, 0, 0);
+    assert.ok(bag.mobs[0].mark > bag.t);
+    const soup = holding(2);
+    soup.mobs = [{ ...mob(0, 90, 0, 1e4), soot: 999, still: 999 }];
+    wait(soup, 4.2);
+    assert.ok(soup.reactions > 0);
+  }));
+test("stage tasks pay once, at any rank, only on what the run really did", () => {
+  const s = saves.read(null);
+  for (let i = 0; i < town; i++) {
+    assert.equal(taskOf(i).length, 2);
+    for (const t of taskOf(i)) {
+      assert.ok(T.tasks[t]);
+      const { rules } = stage(i);
+      if (t === "lamp") assert.ok(rules.includes(LAMPS));
+      if (t === "vent") assert.ok(rules.includes(VENTS));
+      if (t === "crush") assert.ok(rules.includes(TRAMS));
+      if (t === "swift") assert.ok(stage(i).boss >= 0);
+      if (t === "boil") assert.ok(stage(i).foes.some(([id]) => id === 2));
+    }
+  }
+  const got = saves.fulfil(s, stage(4, 3), () => true);
+  assert.equal(got.length, 2);
+  assert.equal(s.nights.length, 1);
+  assert.ok(s.coins > 0);
+  assert.equal(saves.fulfil(s, stage(4, 1), () => true).length, 0);
+  assert.deepEqual(saves.read(JSON.stringify(s)), s);
+  const r = calm(5);
+  assert.ok(r.fulfilled("vent") && !r.fulfilled("lamp") && !r.fulfilled("big"));
+  r.vents = [{ x: 0, y: 0, at: r.t }];
+  r.step(0.02, 0, 0);
+  assert.ok(!r.fulfilled("vent"));
+});
+test("saves written by every published version load with nothing lost", () => {
+  const old = JSON.parse(readFileSync("old-saves.json", "utf8"));
+  assert.equal(Object.keys(old).length, 4);
+  for (const [name, v] of Object.entries(old)) {
+    const s = saves.read(v.fogSave ?? null, v.best ?? null),
+      raw = JSON.parse(v.fogSave ?? "{}");
+    assert.ok(s.best >= Number(v.best), name);
+    assert.ok(s.veteran, name);
+    for (const k of [
+      "coins",
+      "scrap",
+      "starts",
+      "nights",
+      "records",
+      "memories",
+      "worn",
+      "trade",
+    ])
+      if (raw[k] !== undefined) assert.deepEqual(s[k], raw[k], name + " " + k);
+    assert.equal(s.items.length, raw.items?.length ?? 0);
+    for (const [i, item] of (raw.items ?? []).entries())
+      for (const k in item)
+        assert.deepEqual(s.items[i][k], item[k], name + " item " + k);
+    if (raw.v === 2) {
+      assert.equal(saves.reached(s), 7);
+      assert.equal(saves.rankOpen(s, 0), 4);
+    }
+    assert.deepEqual(saves.read(JSON.stringify(s)), s, name);
+  }
+});
+test("damaged version 2 saves are repaired, not trusted", () => {
+  const s = saves.read(
+    JSON.stringify({
+      v: 2,
+      coins: 1e9,
+      scrap: -4,
+      items: [
+        null,
+        "x",
+        {
+          id: 3,
+          slot: 9,
+          plus: 99,
+          rarity: -1,
+          lines: [
+            { k: 99, v: 1 },
+            { k: 0, v: 9 },
+          ],
+          card: 2,
+        },
+        { id: 4, slot: 2, card: 2, lines: "no", spent: "no" },
+      ],
+      worn: [77, 0, 3],
+      memories: [2, 2, 40, "a"],
+      stages: { "9-9": { wins: 1 }, "1-1": { wins: "1", tries: 3 }, e3: null },
+      pity: "none",
+      offer: { id: 4, at: 0, line: { k: 1, v: 1 } },
+      live: { key: "zzz" },
+      begin: [99, "a"],
+    }),
+  );
+  assert.equal(s.scrap, 0);
+  assert.deepEqual(
+    s.items.map((i) => [i.id, i.slot, i.plus, i.rarity]),
+    [
+      [3, 2, 7, 0],
+      [4, 2, 0, 0],
+    ],
+  );
+  assert.deepEqual(s.items[0].lines, [{ k: 0, v: 2 }]);
+  assert.deepEqual(
+    s.items.map((i) => i.card),
+    [2, -1],
+  );
+  assert.deepEqual(
+    [s.worn, s.memories, Object.keys(s.stages)],
+    [[0, 0, 3], [2], ["1-1"]],
+  );
+  assert.deepEqual([s.offer, s.live, s.begin], [null, null, [3, 6, 9]]);
+  assert.equal(s.next, 5);
+  assert.equal(s.pity.length, 9);
+  assert.deepEqual(saves.read(JSON.stringify(s)), s);
+});
+test("export and import carry a whole save, bad text changes nothing", () =>
+  seeded(71, () => {
+    const s = saves.read(null);
+    for (let i = 0; i < 9; i++) saves.stow(s, gear.make(i, 1, i % 4));
+    saves.wear(s, 1);
+    saves.remember(s, 0);
+    saves.insert(s, 1, 0);
+    saves.settle(s, stage(0), 1, {
+      t: 180,
+      won: true,
+      purse: 3,
+      power: 100,
+      left: 50,
+    });
+    const text = saves.pack(s);
+    assert.match(text, /^FOG:[A-Za-z0-9+/=]+$/);
+    assert.deepEqual(saves.unpack("  " + text + "\n"), s);
+    for (const bad of [
+      "",
+      "FOG:",
+      "FOG:!!!",
+      text.slice(4),
+      "FOG:" + btoa("{}"),
+      "FOG:" + btoa("[1]"),
+      text.slice(0, 50),
+    ])
+      assert.equal(saves.unpack(bad), undefined);
+  }));
+test("closing the page mid-stage pays for the time survived, once", () => {
+  const s = saves.read(null);
+  s.live = { key: "1-2", coins: 4, t: 90 };
+  const got = saves.recover(s, stage);
+  assert.ok(got.coins > 0 && s.coins === got.coins && s.live === null);
+  assert.equal(s.stages["1-2"].tries, 1);
+  assert.equal(saves.recover(s, stage), undefined);
+});
+test("lasting damage is counted apart from the run's own build", () => {
+  const r = calm(
+    8,
+    gear.kit([item({ slot: 0, rarity: 3, lv: 14, plus: 7, lines: [] })]),
+  );
+  r.mobs = [mob(0, 200, 0, 1e6)];
+  r.skills = [{ id: 3, damage: 0 }];
+  r.deal(r.mobs[0], 100, r.skills[0]);
+  assert.ok(Math.abs(r.lasting / r.total - (1 - 1 / r.kit.damage)) < 1e-9);
+});
+test("the object is clearly stronger the moment it wakes", () =>
+  seeded(81, () => {
+    for (const path of [0, 1, 2]) {
+      const sum = [0, 0];
+      for (let run = 0; run < 8; run++) {
+        tune(stage(6));
+        const r = new Run(path, 3 + path * 3, -1, stage(6)),
+          at = [];
+        while (r.t < C.wake + 10 && !r.cause) {
+          const { x, y } = dodge(r);
+          r.step(1 / 30, x, y);
+          answer(r, 0);
+          const marks = [C.wake - 13, C.wake - 3, C.wake - 0.05, C.wake + 9.9];
+          if (r.t >= marks[at.length]) at.push(r.relicDamage);
+        }
+        if (at.length < 4) continue;
+        sum[0] += at[1] - at[0];
+        sum[1] += at[3] - at[2];
+      }
+      assert.ok(sum[1] > sum[0] * 2, path + ": " + sum);
+    }
+  }));
+test("whole stages of every kind finish, with gear worn on the way", () =>
+  seeded(91, () => {
+    for (const level of [0, 1, 3, 4, 5, 8, 9, 10, 13, 14, 15, 18, 19]) {
+      const st = stage(level),
+        s = saves.read(null);
+      s.veteran = true;
+      for (let slot = 0; slot < 3; slot++) {
+        saves.stow(s, {
+          ...gear.make(level, 1, 3, slot),
+          plus: level > 4 ? 7 : 0,
+        });
+        saves.wear(s, slot + 1);
+      }
+      tune(st);
+      const r = new Run(level % 3, 3 + (level % 3) * 3, -1, st, saves.kit(s));
+      r.veteran = true;
+      while (!r.cause && !r.done) {
+        const { x, y } = dodge(r);
+        r.step(1 / 30, x, y);
+        answer(r, level % 2, (i) => {
+          saves.stow(s, i);
+          saves.wear(s, i.id);
+          r.wear(saves.kit(s));
+        });
+        assert.equal(r.decision, "");
+        assert.ok(Number.isFinite(r.hp) && r.hp <= r.full + 1e-6);
+        assert.ok(r.mobs.length <= C.cap + 5 && r.pools.length < 40);
+        assert.ok(
+          r.mobs.every((m) => Number.isFinite(m.x) && Number.isFinite(m.hp)),
+        );
+      }
+      assert.ok(r.t > 45, st.key + " " + r.t);
+      assert.ok(r.found.length > 0);
+      if (st.boss >= 0 && r.won) assert.ok(!r.mobs.some((m) => boss(m.id)));
+      assert.ok(dist(r.p, { x: 0, y: 0 }) < C.arena * 1.5);
+    }
+  }));
+
+// Lines that name a slot or a trade get a word, the others numbers.
+const args = (at) =>
+  /found|compare|\.all$|\.put$|goals\.forge/.test(at)
+    ? ["Tool", 4]
+    : [3, 4, 5, 6, 7];
+// Walks both tables side by side.
+function lines(a, b, at, seen) {
+  assert.equal(typeof a, typeof b, at);
+  if (a && typeof a === "object") {
+    assert.deepEqual(Object.keys(a), Object.keys(b), at);
+    for (const k in a) lines(a[k], b[k], at + "." + k, seen);
+    return;
+  }
+  const say = (v) => (typeof v === "function" ? v(...args(at)) : v);
+  seen.push([at, String(say(a)), String(say(b))]);
+}
+test("both languages have every line, and each says something", () => {
+  const seen = [];
+  lines(languages.en, languages.th, "text", seen);
+  assert.ok(seen.length > 550);
+  for (const [at, en, th] of seen) {
+    // The first rank has no rule of its own.
+    if (at === "text.ranks.0") continue;
+    assert.ok(en.trim() && th.trim(), at);
+    assert.ok(!/undefined|NaN|\[object/.test(en + th), at);
+    if (!/^text\.(other|languages)/.test(at))
+      assert.ok(!/[\u0e00-\u0e7f]/.test(en), at);
+    // Thai lines keep no English beyond these names.
+    if (!/^text\.(code|other|languages|credits)/.test(at))
+      assert.ok(
+        !/[A-Za-z]{2,}/.test(th.replace(/<br>|Tool/g, "")),
+        at + " " + th,
+      );
+  }
+  // Names must tell things apart in both.
+  for (const t of Object.values(languages)) {
+    const names = [
+      ...t.enemies,
+      ...t.skills.map((v) => v[0]),
+      ...t.awakenings.map((v) => v[0]),
+      ...t.traits.map((v) => v.name),
+      ...t.owns.map((v) => v.name),
+      ...t.marks.map((v) => v.name),
+      ...t.memories.map((v) => v.name),
+      ...t.pieces.flat(),
+      ...t.runes,
+      ...t.relics.map((v) => v.name),
+    ];
+    assert.equal(new Set(names).size, names.length);
+  }
+  for (const k of ["k3", "m0", "c5", "street"]) assert.notEqual(nameOf(k), k);
+});
+test("no words for the player are left in the code", () => {
+  const files = readdirSync(".").filter(
+    (f) => /\.ts$/.test(f) && f !== "vite.config.ts",
+  );
+  assert.ok(files.length > 12);
+  for (const f of files) {
+    // Comments and errors for developers may say what they like.
+    const code = readFileSync(f, "utf8")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/new Error\([^)]*\)/g, "");
+    assert.ok(!/[\u0e00-\u0e7f]/.test(code), f + " has Thai");
+    const loose = [
+      ...code.matchAll(/>\s*([A-Za-z]{3,}[^<>${}`=;()\[\].]*)<\//g),
+      ...code.matchAll(
+        /(?:aria-label|title|alt|placeholder)="([A-Za-z][^"$]*)"/g,
+      ),
+      ...code.matchAll(/["'`]([A-Z][a-z]+ [a-z][^"'`$]*)["'`]/g),
+    ].map((m) => m[1]);
+    assert.deepEqual(loose, [], f);
+  }
+});
+test("English is the default, the choice is kept and reaches every module", () => {
+  const s = saves.read(null);
+  assert.equal(s.lang, "en");
+  assert.equal(saves.read(JSON.stringify({ v: 1, coins: 3 })).lang, "en");
+  assert.equal(saves.read(JSON.stringify({ ...s, lang: "th" })).lang, "th");
+  assert.equal(saves.read(JSON.stringify({ ...s, lang: "xx" })).lang, "en");
+  try {
+    const i = item({ slot: 0, kind: 1, plus: 2 });
+    assert.equal(gear.title(i), "Pipe Hammer +2");
+    speak("th");
+    assert.equal(gear.title(i), languages.th.pieces[0][1] + " +2");
+  } finally {
+    speak("en");
+  }
+});
