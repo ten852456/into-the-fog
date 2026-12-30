@@ -286,7 +286,7 @@ ${
     ? `<div class="ranks">${ic("steam", 32)}${ranks
         .map(
           (_, i) =>
-            `<button aria-label="${T.end.nextRank(i + 1)}" aria-pressed="${i + 1 === rank}" ${i < high ? "" : "disabled"}>${i < high ? i + 1 : ic("lock", 20)}</button>`,
+            `<button aria-label="${T.end.nextRank(i + 1)}" aria-pressed="${i + 1 === rank}" ${i === high - 1 && i && !saves.cleared(s, stage(level, i + 1).key) && (s.stages[stage(level, i).key]?.left ?? 0) > 80 ? 'class="glow"' : ""} ${i < high ? "" : "disabled"}>${i < high ? i + 1 : ic("lock", 20)}</button>`,
         )
         .join("")}</div>`
     : ""

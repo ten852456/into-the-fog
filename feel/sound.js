@@ -128,6 +128,8 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
       "thud",
       "boss",
       "stamp",
+      "toll",
+      "tramp",
     ].includes(key);
     ends = ends.filter((e) => e > t);
     if (

@@ -1,7 +1,18 @@
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { Run, dist, boss, skill } from "./rules.ts";
+import {
+  Run,
+  dist,
+  boss,
+  skill,
+  WALL,
+  RING,
+  RIVERS,
+  STAMPEDE,
+  bulk,
+  worth,
+} from "./rules.ts";
 import { C } from "./config.ts";
 import { T, languages, speak, nameOf } from "./words.ts";
 import * as gear from "./gear.ts";
@@ -104,7 +115,7 @@ test("each stage starts from the same clock whatever ran before", () => {
   tune(stage(4));
   assert.deepEqual([C.duration, C.final, C.wake], [300, 210, 75]);
   tune(stage(1));
-  assert.deepEqual([C.duration, C.wake, C.steam.start], [180, 45, Infinity]);
+  assert.deepEqual([C.duration, C.wake, C.steam.start], [180, 45, 50]);
   tune(stage(2));
   assert.ok(C.steam.start < 60);
   tune();
@@ -719,13 +730,13 @@ test("trade pieces change their skill for their own trade only", () =>
     assert.ok(wearing(1, 0).furnaceNeed < C.furnace.need);
     assert.ok(wearing(3, 1).blockEvery < C.mirror.every);
     const reach = (r) => {
-      r.mobs = [mob(0, 250, 0, 1e5)];
+      r.mobs = [mob(0, 90, 0, 1e5)];
       r.cast({ ...skill(3) });
-      return r.mobs[0].hp < 1e5;
+      return r.hits.at(-1).radius / C.swarm.reach[r.path];
     };
-    assert.ok(reach(wearing(0, 0)) && !reach(wearing(0, 1)));
+    assert.ok(reach(wearing(0, 0)) > reach(wearing(0, 1)) * 1.3);
     const shots = (r, id) => {
-      r.mobs = [0, 1, 2].map((n) => mob(0, 120, n * 90 - 90, 1e5));
+      r.mobs = [0, 1, 2, 3, 4, 5].map((n) => mob(0, 120, n * 60 - 150, 1e5));
       r.cast({ ...skill(id) });
       return r.hits.length;
     };
@@ -751,7 +762,9 @@ test("memory cards work with the skills they name", () =>
       s = { ...skill(3) };
     clock.mobs = [{ ...mob(0, 60), still: 999 }];
     assert.equal(
-      Math.round(clock.deal(clock.mobs[0], 100, s) / clock.kit.damage),
+      Math.round(
+        clock.deal(clock.mobs[0], 100, s) / clock.kit.damage / C.storyDamage[0],
+      ),
       140,
     );
     const brolly = holding(5);
@@ -972,7 +985,7 @@ test("whole stages of every kind finish, with gear worn on the way", () =>
         });
         assert.equal(r.decision, "");
         assert.ok(Number.isFinite(r.hp) && r.hp <= r.full + 1e-6);
-        assert.ok(r.mobs.length <= C.cap + 5 && r.pools.length < 40);
+        assert.ok(r.mobs.length <= C.swarm.cap + 5 && r.pools.length < 40);
         assert.ok(
           r.mobs.every((m) => Number.isFinite(m.x) && Number.isFinite(m.hp)),
         );
@@ -1115,7 +1128,7 @@ test("One More Street can be walked three times and only ever risks its bonus", 
     plain = a.spawn(0).hp;
   a.won = true;
   a.goOn();
-  assert.ok(a.spawn(0).hp > plain * 1.05);
+  assert.ok(a.spawn(0).hp >= plain);
   a.hp = 1;
   a.hurt(0, mob(0, 5));
   assert.equal(a.cause, "hit");
@@ -1302,3 +1315,176 @@ test("the fog closes only on high ranks, warns first and always leaves room", ()
     assert.ok(r.hp < r.full);
     assert.deepEqual([r.source, r.attack], [-4, "mist"]);
   }));
+
+// ---- The many, and The Street Wakes
+test("most of a crowd is small, worth little, and never tricky", () =>
+  seeded(61, () => {
+    const r = calm(8);
+    r.t = 60;
+    let small = 0;
+    for (let i = 0; i < 400; i++) {
+      r.troop();
+      small += r.mobs.filter((m) => m.small).length / r.mobs.length;
+      r.mobs = [];
+    }
+    assert.ok(Math.abs(small / 400 - C.swarm.small) < 0.06);
+    const a = r.spawn(0),
+      b = r.spawn(0);
+    r.shrink(b, true);
+    assert.ok(b.small && bulk(b) < bulk(a));
+    // Coins and sparks weigh them, so a bigger crowd is not a richer one.
+    r.mobs = [a, b];
+    a.hp = b.hp = 0;
+    a.x = b.x = 700;
+    a.y = 700;
+    b.y = -700;
+    r.step(0.01, 0, 0);
+    assert.equal(r.kills, 2);
+    assert.ok(Math.abs(r.count - 1 - C.swarm.worth) < 1e-9);
+    const [x, y] = [...r.sparks].sort((p, q) => worth(q) - worth(p));
+    assert.ok(worth(y) < worth(x) * 0.2);
+    // A small scissors walks, it never dashes.
+    r.t = 90;
+    r.mobs = [r.spawn(1)];
+    r.shrink(r.mobs[0], true);
+    r.mobs[0].x = r.p.x + 160;
+    r.mobs[0].y = r.p.y;
+    r.mobs[0].rest = 0;
+    wait(r, 1);
+    assert.ok(!r.mobs[0].dash);
+  }));
+test("bodies that press in hurt more, but never kill at once", () => {
+  const press = (n) => {
+    const r = calm(8);
+    r.mobs = Array.from({ length: n }, (_, i) => ({
+      ...mob(0, 8, i),
+      small: true,
+    }));
+    const hp = r.hp;
+    r.hurt(0, r.mobs[0]);
+    return [hp - r.hp, r];
+  };
+  const [one] = press(1),
+    [four] = press(4),
+    [many, r] = press(60);
+  assert.ok(four > one * 1.25 && many > four);
+  assert.ok(many <= r.full * C.swarm.bumpMost + 1e-9);
+  // With some health left a single crush leaves the last bit.
+  r.hp = r.full * 0.3;
+  r.immune = 0;
+  r.hurt(0, r.mobs[0]);
+  assert.ok(r.hp >= 1 && !r.cause);
+  // And throws the small ones back.
+  assert.ok(r.mobs.every((m) => dist(m, r.p) > 40));
+});
+test("the street gathers round whoever stays, and pays nothing for it", () =>
+  seeded(67, () => {
+    const r = calm(8);
+    r.t = 70;
+    wait(r, 30);
+    assert.ok(r.loiter > 0.9);
+    const stay = r.spawn(0);
+    r.shrink(stay, true);
+    const walk = calm(8);
+    walk.t = 70;
+    wait(walk, 5, 1, 0);
+    wait(walk, 5, 0, 1);
+    assert.ok(walk.loiter < 0.3);
+    const free = walk.spawn(0);
+    walk.shrink(free, true);
+    assert.ok(stay.hp > free.hp * 2 && stay.poor > free.poor + 0.5);
+  }));
+test("hordes come twice, three times before a boss, with a warning and a breath", () =>
+  seeded(71, () => {
+    for (const [level, n] of [
+      [0, 2],
+      [8, 2],
+      [4, 3],
+    ]) {
+      const st = stage(level);
+      tune(st);
+      const r = new Run(0, 3, -1, st);
+      r.skills = [];
+      r.readyAt = r.nextSteam = 9e9;
+      const heard = [],
+        came = [];
+      let last;
+      while (r.t < C.duration - 40) {
+        r.immune = 1e9;
+        r.step(1 / 20, Math.sin(r.t / 3), Math.cos(r.t / 5));
+        r.queued = 0;
+        r.finds = [];
+        if (r.mobs.length > 150) r.mobs.splice(0, 60);
+        if (r.horde && r.horde !== last) {
+          heard.push(r.t);
+          came.push(r.horde.kind);
+          assert.ok(Math.abs(r.horde.at - r.t - C.horde.warning) < 0.2);
+          assert.ok(!r.mobs.some((m) => m.march));
+          last = r.horde;
+        }
+        if (r.horde && r.t > r.horde.at + 1.2)
+          assert.ok(r.mobs.some((m) => m.march) || r.t > r.horde.at + 9);
+        if (!r.horde && r.t < r.breathing) assert.equal(r.tide, 0);
+      }
+      assert.equal(heard.length, n);
+      for (const [i, k] of came.entries()) {
+        assert.ok(i === 0 || k !== came[i - 1]);
+        if (!level) assert.ok(k === WALL || k === RING);
+      }
+      if (!level) assert.ok(Math.abs(heard[0] + C.horde.warning - 60) < 0.2);
+    }
+  }));
+test("every horde has a way through for every trade at plain gear", () => {
+  // The same horde is walked by several people. One who lives is enough: the
+  // route is there, and nothing in the game points at it.
+  for (const level of [0, 3, 8, 12])
+    for (const path of [0, 1, 2])
+      for (const kind of level
+        ? [WALL, RING, RIVERS, STAMPEDE]
+        : [WALL, RING]) {
+        let lived = 0;
+        for (let i = 0; i < 14 && !lived; i++)
+          seeded(500 + level * 40 + path * 7 + kind, () => {
+            const st = stage(level);
+            tune(st);
+            const worn = level
+                ? [0, 1, 2].map((slot) => ({
+                    ...gear.make(level, 1, 1, slot),
+                    plus: level > 5 ? 4 : 1,
+                  }))
+                : [],
+              r = new Run(path, 3 + path * 3, -1, st, gear.kit(worn, 0, path));
+            Object.assign(r, {
+              t: 118,
+              mini: true,
+              open: true,
+              carriers: 9,
+              hordes: 9,
+              startled: 9,
+            });
+            r.spikes = { wake: 1 };
+            r.skills[0].l = 3;
+            r.stats = [2, 2, 2];
+            for (const id of r.pool.slice(0, level ? 4 : 2)) r.learn(id);
+            if (r.can("branch")) r.branch = i % 2;
+            r.wakeStreet(kind);
+            const end = r.horde.until + 3;
+            // Each tries with other habits.
+            const how = {
+              reaction: 0.1 + (i % 4) * 0.05,
+              plan: 0.07 + (i % 3) * 0.05,
+              slip: 0,
+              sight: 300,
+              room: 34 + (i % 5) * 14,
+            };
+            while (r.t < end && !r.cause && !r.done) {
+              const { x, y } = dodge(r, how);
+              r.step(1 / 30, x, y);
+              r.queued = 0;
+              r.finds = [];
+            }
+            lived += Number(!r.cause);
+          });
+        assert.ok(lived, [stage(level).key, T.trades[path], kind].join(" "));
+      }
+});

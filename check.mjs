@@ -15,7 +15,7 @@ const { en } = languages;
 // LOOK="390 en" keeps one phone and one language of the lean part.
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round13/";
+const shots = "round15/";
 mkdirSync(shots, { recursive: true });
 const port = Number(process.env.PORT || 5227);
 const server = await createServer({
@@ -383,7 +383,6 @@ async function ui(width) {
           next: 999,
           nextSteam: 999,
           warning: undefined,
-          tipUntil: 0,
           flare: undefined,
           immune: 0,
           ward: 0,
@@ -1235,7 +1234,6 @@ async function lean(width, code, large = false) {
     const r = window.qa.run;
     r.settled = true;
     r.labels = [];
-    r.tipUntil = 0;
     const add = (id, x, y, more) =>
       r.mobs.push({
         id,
@@ -1411,7 +1409,7 @@ const chaos = {
   hurt: "r.hp=1;r.spawn(0);Object.assign(r.mobs.at(-1),r.p)",
   // A card that is gone when its screen would open.
   lost: "r.gain(r.needed);r.lost=setInterval(()=>{if(document.querySelector('#hud').inert){r.queued=0;clearInterval(r.lost)}},1)",
-  bad: "const f=r.explain;r.explain=()=>{r.explain=f;throw new Error('staged fault')};r.explain('x','y')",
+  bad: "const f=r.troop;r.troop=()=>{r.troop=f;throw new Error('staged fault')};r.next=0",
 };
 async function winning(seed) {
   let n = seed * 7919 + 13;
@@ -1654,6 +1652,11 @@ async function pictureless() {
 }
 async function fps(width) {
   const { page, errors, snap } = await open(width);
+  // The phone is measured with its processor slowed four times.
+  if (width === 390)
+    await (
+      await page.context().newCDPSession(page)
+    ).send("Emulation.setCPUThrottlingRate", { rate: 4 });
   // The heaviest case: three forged pieces with cards, on an endless floor that
   // mixes rules, with a finished build.
   await dress(page, 19, 7, { memories: [2, 4, 6], last: 0 });
@@ -1680,6 +1683,7 @@ async function fps(width) {
       settled: true,
       nextSteam: 999,
       final: true,
+      hordes: 9,
       veteran: true,
       startled: 9,
       spikes: { cap: 239 },
@@ -1701,16 +1705,17 @@ async function fps(width) {
     r.awakened = r.skills[0];
     let count = 0,
       paused = 0,
-      least = 99,
+      least = 9999,
       worst = 0,
       last = performance.now();
     const start = last;
     while (performance.now() - start < 4000) {
-      while (r.mobs.length < 96) {
-        r.spawn([0, 1, 2, 5, 6, 7][r.mobs.length % 6]);
+      while (r.mobs.length < 260) {
+        r.shrink(r.spawn([0, 1, 2, 5, 6, 7][r.mobs.length % 6]), true);
         const m = r.mobs.at(-1);
-        m.x = r.p.x + (m.x - r.p.x) * 0.55;
-        m.y = r.p.y + (m.y - r.p.y) * 0.75;
+        m.hp = m.most = 60;
+        m.x = r.p.x + (m.x - r.p.x) * (0.25 + Math.random() * 0.6);
+        m.y = r.p.y + (m.y - r.p.y) * (0.25 + Math.random() * 0.95);
       }
       r.hp = 120;
       r.t = Math.min(r.t, 290);
@@ -1736,7 +1741,7 @@ async function fps(width) {
   });
   await snap("crowd", 0);
   console.log("fps", width, result, errors);
-  assert.ok(result.fps >= 50 && result.least === 96 && !result.paused);
+  assert.ok(result.fps >= 50 && result.least === 260 && !result.paused);
   assert.equal(await page.locator("main.play").count(), 1);
   await page.context().close();
 }

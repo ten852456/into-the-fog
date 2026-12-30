@@ -127,6 +127,13 @@ export function dodge(
         ((x * (stop.x - r.p.x) + y * (stop.y - r.p.y)) /
           Math.max(40, dist(stop, r.p))) *
         2.2;
+    // The street fills up around someone who stays, so people move along.
+    if (r.stage && r.loiter > 0.25) {
+      const hx = r.p.x - r.haunt.x,
+        hy = r.p.y - r.haunt.y,
+        size = Math.hypot(hx, hy) || 1;
+      score += ((x * hx + y * hy) / size) * 2.4 * r.loiter;
+    }
     for (const s of steps) {
       const p = { x: r.p.x + x * speed * s, y: r.p.y + y * speed * s };
       const edge = C.arena - Math.max(Math.abs(p.x), Math.abs(p.y));
@@ -139,8 +146,16 @@ export function dodge(
         score -= t > r.closing.at - 4 ? 3 : 1;
       for (const v of mobs) {
         if (v.dash) continue;
-        const d = dist(v, p),
-          gap = d - Math.min(d, C.enemies[v.id][1] * s) * 0.6 - bulk(v);
+        // Where it is going, as anyone sees who watches a crowd for a moment.
+        const u = Math.min(s, 0.8),
+          d =
+            v.vx === undefined
+              ? dist(v, p)
+              : Math.hypot(v.x + v.vx * u - p.x, v.y + v.vy * u - p.y),
+          gap =
+            v.vx === undefined
+              ? d - Math.min(d, C.enemies[v.id][1] * s) * 0.6 - bulk(v)
+              : d - bulk(v);
         if (gap < room)
           score -= ((room - gap) / room) ** 2 * (gap < 12 ? 7 : 3);
       }

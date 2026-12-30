@@ -48,6 +48,16 @@ const players = {
     room: 60,
     careless: 0,
   },
+  // Sees a warning at once and walks where nobody is. Stands for a person who
+  // has played a few evenings.
+  skilled: {
+    reaction: 0.12,
+    plan: 0.08,
+    slip: 0,
+    sight: 340,
+    room: 74,
+    careless: 0,
+  },
 };
 const best = (s, i) => gear.change(saves.kit(s), i);
 // Wear what is better, scrap the rest, sharpen the cheapest piece, fill sockets.
@@ -338,7 +348,23 @@ if (!isMainThread) {
       ),
     )
   ).flat();
-  report(all);
+  process.env.TUNER
+    ? console.log(
+        JSON.stringify(
+          all.flatMap((l) =>
+            l.runs.map((r) => [
+              l.name,
+              r.level_,
+              r.rank,
+              Number(r.won),
+              r.left,
+              r.kills,
+              r.path,
+            ]),
+          ),
+        ),
+      )
+    : report(all);
 }
 function report(all) {
   const mean = (a) =>

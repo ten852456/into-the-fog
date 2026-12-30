@@ -913,3 +913,27 @@ What changed: the stage is paid at the winning blow, once; no card opens between
 Rain now has weather that matters. Enemies wade slowly through real puddles, and every seven seconds a gust shoves the whole street sideways: umbrellas far, irons barely, bosses and giants not at all. An average player earns 39.2 coins a minute with one street against 36.9 going home.
 
 Correction to the round before: "nobody needed more than 4 tries" held for 60 saves of each player. With 90, a weak player needs 5 to 7 tries at some stage now and then, in the version before this round as well.
+
+## The Street Wakes: crowds, hordes and less guiding
+
+The first real player said 1-1 was far too easy. Measured on the published build: 3 to 9 enemies on screen, 160 of 180 seconds with nobody within reach, 0.3 hits a run and 96% health left for an average player. Standing still won 38%, slow circling 75%.
+
+| 1-1 | Published | Now |
+|---|---|---|
+| Enemies on screen, by sixth of the stage | 3 5 5 5 6 9 | 3 25 21 21 27 55 |
+| Most at once | 21 | 134 |
+| Kills | 458 | 2,500 |
+| Hits taken, average player | 0.3 | 2.9 |
+| Times surrounded | 0.7 | 15 |
+| Standing still / slow circling wins | 38% / 75% | 0% / 0% |
+| Levels, screens, coins | 8.1, 12.0, 29 | 8.7, 11.4, 26 |
+
+First scissors at 0:40, first horde at 1:00, first red circle at 1:08, giant at 1:36.
+
+**The many.** 84% of a stage's crowd is small: one or two blows, no tricks, a tenth of the sparks and coins. They fan out, lead the walker's path, come in packs and bite harder the more of them touch, but one crush never kills somebody who still had a quarter of their health, and every bump throws the nearest back. Walking into them parts them. Whoever stays in one place draws more, tougher and emptier-handed ones.
+
+**The Street Wakes.** Two hordes in a normal stage, three before a boss: a wall, a closing ring, two crossing rivers, a stampede. Five seconds of stuttering light, a low bell and dust running the way they will come. Nothing marks a side or a gap. The thin stretch is somewhere else each time, the ring's gap drifts and closes. A test walks every shape with every trade at plain gear on four stages until somebody lives.
+
+**Removed from play:** every line that said what to do (16 of them, such as "Step aside" and "Wait until the umbrella shuts"), the sentences on danger signs, "Tap a skill", and the arrows at the edge of the screen, which are now a setting and off. The first-run lesson stays.
+
+**Simulated careers**, wins per try for weak / average / strong / skilled: 1-1 74/88/82/82, 1-5 70/100/100/88, 2-1 54/78/93/82, 2-5 78/93/93/88, 3-1 44/47/52/82, 3-5 50/78/88/74.

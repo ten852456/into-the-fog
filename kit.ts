@@ -29,7 +29,7 @@ export const named = (
   `<span class="chip">${picture}${value === "" ? "" : `<span>${value}</span>`}${fresh(key) ? `<span>${word}</span>` : sr(word)}</span>`;
 // Small button: a picture over one word.
 export const tile = (picture: string, word: string, more = "") =>
-  `<button class="tile" ${more}>${picture}<span>${word}</span></button>`;
+  `<button ${more.includes("class=") ? "" : 'class="tile"'} ${more}>${picture}<span>${word}</span></button>`;
 // Same three places on every panel: back, name, details.
 // A dot on the details button says there is something new to read.
 export const bar = (title: string, back = true, info = true, dot = false) =>
@@ -54,6 +54,7 @@ export function signOf(name: string, size = 24): string {
   if (name === "coin" || name === "scrap" || name === "memory")
     return thing(name);
   if (name.startsWith("skill")) return icon(Number(name.slice(5)));
+  if (name === "horde") return ic("bell", size);
   if (name.startsWith("street"))
     return ic(["drop", "near", "flame"][Number(name.slice(6))], size);
   if (name.startsWith("stat"))

@@ -23,6 +23,8 @@ export const prefs = {
   contrast: false,
   quiet: false,
   numbers: false,
+  // Off-screen arrows to bosses, giants and gifts. The small map shows them too.
+  arrows: false,
   speed: 100,
   ...kept,
   v: 2,
@@ -35,7 +37,17 @@ export function apply() {
 apply();
 export function settings() {
   const w = T.settings;
-  const { music, effects, ours, large, contrast, quiet, numbers, speed } = w,
+  const {
+      music,
+      effects,
+      ours,
+      large,
+      contrast,
+      quiet,
+      numbers,
+      arrows,
+      speed,
+    } = w,
     titles: Record<string, string> = {
       music,
       effects,
@@ -44,6 +56,7 @@ export function settings() {
       contrast,
       quiet,
       numbers,
+      arrows,
       speed,
     };
   return Object.entries(titles)

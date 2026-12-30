@@ -164,7 +164,6 @@ export const C = {
     grow: 0.1,
     cap: 12,
   },
-  tipSeconds: 5,
   // Scissors draw a lane through the point the walker is heading for, then dash.
   // One at a time at first, one more every `each` seconds up to `most`.
   dash: {
@@ -292,9 +291,9 @@ export const C = {
     [0.3, 0.14],
   ],
   // In story stages before the branch is known, so no trade starts behind.
-  storyArmor: [0, 0.08, 0.46],
+  storyArmor: [0.62, 0.28, 0.36],
   // The same for damage, until the path is chosen.
-  storyDamage: [1, 1, 1.22],
+  storyDamage: [0.92, 1.3, 1.7],
   // Stronger object from `wake` on. A startled crowd arrives `before` seconds
   // ahead, then one wave of light hits everything within `reach`.
   woken: {
@@ -370,6 +369,94 @@ export const C = {
       cost: 60,
     },
   ] as Night[],
+  // The crowd of the stages. Most who come are small: one or two blows each, no
+  // tricks of their own, and worth little. The few full-sized ones matter.
+  swarm: {
+    cap: 300,
+    small: 0.84,
+    health: 1.6,
+    harm: 0.8,
+    // Slowest, and how much faster the quickest few are.
+    pace: [0.9, 0.9],
+    fastest: 92,
+    size: 0.76,
+    // What one small enemy counts for in sparks, coins, finds and objects.
+    worth: 0.066,
+    // How many times the plain rate they come at, and how many at a time.
+    rate: 8,
+    pack: [3, 6],
+    // Share that comes from where the walker is heading, and how far they lead.
+    ahead: 0.5,
+    lead: 1.1,
+    // How wide they fan out until this close.
+    fan: 0.62,
+    near: 120,
+    // Each body more that touches adds this much harm, up to a limit. A bump
+    // never takes more than a share of all health, nor the last bit at once.
+    press: 0.12,
+    pressMost: 1.9,
+    bumpMost: 0.2,
+    mercy: 0.25,
+    // Straying less than this from one place draws more of them, up to so many
+    // times more.
+    stay: [110, 300],
+    gather: 1.2,
+    grim: 3.2,
+    // And they bite harder by this much.
+    spite: 1.1,
+    recoil: 48,
+    // Small ones give way to a walker who pushes into them.
+    part: 46,
+    aside: 150,
+    // Weighed kills in the last moments that make a full rush, and its speed.
+    rush: 14,
+    rushFade: 1.5,
+    haste: 0.1,
+    // Width of every skill, and shots more at a time, for each trade.
+    reach: [1.15, 1.4, 1.85],
+    shots: [0, 2, 2],
+    // Share of the healing a new level gives in the stages.
+    heal: 0.35,
+    // How often each kind turns up among those a stage has.
+    mix: [1, 0.5, 0.28, 0, 0, 0.35, 0.5, 0.35],
+    // Learning time at the start of the very first stage.
+    lesson: 24,
+  },
+  // The Street Wakes: a horde with one clear shape. Times in seconds from the
+  // start. A warning by mood only, the shape, then a breath without newcomers.
+  horde: {
+    at: [60, 126],
+    late: [60, 132, 205],
+    warning: 5,
+    seconds: 17,
+    breath: 6,
+    health: 0.5,
+    // Bodies at full size, and how much of that the first and the last stage get.
+    size: 200,
+    least: 0.36,
+    each: 0.055,
+    from: 430,
+    wall: {
+      wide: 540,
+      rows: 4,
+      speed: 60,
+      thin: 95,
+      left: 0.3,
+      slow: 0.7,
+      again: 8,
+    },
+    ring: {
+      from: 400,
+      to: 78,
+      closing: 15,
+      gap: 0.85,
+      last: 0.36,
+      turn: 0.13,
+      stray: 0.16,
+    },
+    rivers: { wide: 150, speed: 98, off: 90, every: 0.24 },
+    stampede: { speed: 235, every: 2.7, wide: 120 },
+  },
   // Umbrellas open for a while and shelter whoever stands under them.
   canopy: { every: 6, seconds: 2.2, radius: 74, guard: 0.3 },
   // Irons leave hot patches behind them while you are near.
@@ -411,9 +498,9 @@ export const C = {
     },
     kinds: [
       {
-        crowd: 1.3,
-        pace: 1,
-        tough: 0.1,
+        crowd: 1.05,
+        pace: 0.95,
+        tough: 0,
         giants: 1,
         guests: 0,
         dark: 0.34,

@@ -64,7 +64,10 @@ export const stage = {
   // Last own swing, for the tool in the hero's hand.
   swing: undefined as undefined | { skill: number; angle: number; at: number },
 };
+let felled = 0,
+  rang = 0;
 export function reset() {
+  felled = rang = 0;
   Object.assign(stage, {
     chips: [],
     shake: 0,
@@ -163,6 +166,17 @@ export function after(r: Run) {
     stage.bend = Math.min(26, stage.bend + shake * 6);
   }
   stage.bend *= 0.94;
+  // A rush through the crowd: every blow of it lands heavier and rings higher.
+  if (r.kills > felled && r.rush > 0.25 && t - rang > 0.075) {
+    rang = t;
+    sound.play("cut", Math.round(r.rush * 12));
+    if (r.rush > 0.6 && t - stage.shakeAt > 0.12) {
+      stage.shake = 1 + r.rush * 1.6;
+      stage.shakeAt = t;
+      stage.bend = Math.min(26, stage.bend + 2);
+    }
+  }
+  felled = r.kills;
   if (r.collected > picked) {
     streak = Math.min(12, streak + 1);
     sound.play("spark", streak);
@@ -233,7 +247,7 @@ export function danger(r: Run) {
 // Which music layers play: calm town, pressure, or a boss in the street.
 export function mood(r: Run) {
   if (r.glowing) return "glow";
-  return r.mobs.some((m) => boss(m.id))
+  return r.mobs.some((m) => boss(m.id)) || (r.horde && r.t >= r.horde.at)
     ? "boss"
     : r.hp < r.full * 0.35 || r.t > C.duration * 0.72
       ? "danger"

@@ -39,32 +39,32 @@ export const districts = [
 export const ranks = [
   { health: 1, bite: 1, coins: 1, luck: 1, lv: 0, power: 1 },
   {
-    health: 1.35,
-    bite: 1.15,
+    health: 1.3,
+    bite: 1.12,
     coins: 1.4,
     luck: 1.4,
     lv: 3,
     power: 1.12,
   },
   {
-    health: 2.45,
-    bite: 1.58,
+    health: 1.85,
+    bite: 1.35,
     coins: 1.8,
     luck: 1.9,
     lv: 6,
     power: 1.26,
   },
   {
-    health: 3,
-    bite: 1.63,
+    health: 2.15,
+    bite: 1.42,
     coins: 2.3,
     luck: 2.5,
     lv: 9,
     power: 1.42,
   },
   {
-    health: 3.7,
-    bite: 1.76,
+    health: 2.5,
+    bite: 1.5,
     coins: 2.8,
     luck: 3.2,
     lv: 12,
@@ -80,7 +80,7 @@ export type Stage = {
   rules: number[];
   minutes: number;
   // Enemy number and the share of the stage after which it appears.
-  foes: [number, number][];
+  foes: [number, number, number?][];
   boss: number;
   ideas: Idea[];
   // Enemy health, harm done to you, and crowd size against the free mode.
@@ -99,10 +99,17 @@ export type Stage = {
   guestHealth: number;
   floor: number;
 };
-const plan: { ideas: Idea[]; foes: [number, number][] }[] = [
-  { ideas: ["walk", "gear"], foes: [[0, 0]] },
+const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
+  // Kind, share of the stage it arrives at, and how common it is.
   {
-    ideas: ["scissors", "lamps"],
+    ideas: ["walk", "scissors"],
+    foes: [
+      [0, 0],
+      [1, 0.25, 0.12],
+    ],
+  },
+  {
+    ideas: ["gear", "lamps"],
     foes: [
       [0, 0],
       [1, 0.12],
@@ -226,12 +233,12 @@ const plan: { ideas: Idea[]; foes: [number, number][] }[] = [
 // One number for each stage, tuned with `node career.mjs`.
 export const scale = {
   health: [
-    0.66, 0.72, 0.79, 0.9, 1, 1.22, 1.22, 1.38, 1.5, 1.6, 1.62, 1.62, 1.7, 1.79,
-    1.98,
+    0.56, 0.63, 0.71, 0.91, 1.24, 1.24, 1.24, 1.24, 1.24, 1.6, 1.6, 1.6, 1.6,
+    1.6, 1.91,
   ],
   bite: [
-    0.6, 0.64, 0.65, 0.76, 0.92, 1.1, 1.04, 1.08, 1.06, 1.26, 0.94, 0.88, 0.95,
-    0.92, 1.07,
+    0.68, 0.8, 0.99, 1.32, 2.62, 1.26, 0.72, 1.44, 0.89, 2.19, 0.8, 0.51, 0.83,
+    0.68, 2.03,
   ],
   crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   boss: [88, 47, 24],
@@ -259,7 +266,7 @@ const mixes = [
   [LAMPS, VENTS, TRAMS],
 ];
 // Someone from the next district who is not already here.
-const stranger = (level: number, foes: [number, number][]) =>
+const stranger = (level: number, foes: [number, number, number?][]) =>
   [6, 7, 5, 2, 1].find(
     (id, i) =>
       !foes.some(([k]) => k === id) && (i > 0 || level < 5 || level > 9),
@@ -280,7 +287,7 @@ export function stage(level: number, wish = 1): Stage {
           ? [3, 4, 8][(floor / 5 - 1) % 3]
           : districts[look].boss
         : -1,
-    foes: [number, number][] = floor
+    foes: [number, number, number?][] = floor
       ? [0, 1, 2, 5, 6, 7]
           .filter((id) => (id + floor) % 6 !== 0)
           .map((id, i) => [id, i * 0.05])
@@ -333,7 +340,12 @@ export function tune(s?: Stage, minutes = 5) {
   setMinutes(s?.minutes ?? minutes);
   if (!s) return;
   if (s.boss >= 0) C.final = 210;
-  if (s.level < 2) C.steam.start = Infinity;
+  // Giants come between the hordes. The first stage has one learner's giant,
+  // and its first red circle well before the middle.
+  C.elites.at =
+    s.level === 0 ? [96, 154] : s.boss >= 0 ? [44, 106, 184] : [42, 96, 154];
+  if (s.level === 0) C.steam.start = 68;
+  if (s.level === 1) C.steam.start = 50;
 }
 
 // What each stage is known for: one trade's favourite option line and one of

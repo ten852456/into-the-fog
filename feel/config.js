@@ -123,6 +123,24 @@ export const cfg = {
       [1860, 0.24, 0, 0.19, 0.055],
     ],
     // Home with the bonus: a door bell, a latch, then coins into a tin.
+    // The Street Wakes: a bell far down the street, then many feet.
+    toll: [
+      [98, 2.8, 0.01, 0.62, 0, 93],
+      [196, 2.2, 0, 0.2, 0.01],
+      [277, 1.5, 0, 0.1, 0.02],
+      [49, 2.4, 0.2, 0.35, 0],
+    ],
+    tramp: [
+      [58, 0.5, 0.75, 0.6, 0, 44],
+      [66, 0.5, 0.75, 0.5, 0.21, 46],
+      [54, 0.5, 0.75, 0.55, 0.43, 42],
+      [63, 0.9, 0.75, 0.5, 0.64, 40],
+    ],
+    // Cutting through: each kill in a rush a step higher.
+    cut: [
+      [520, 0.09, 0.35, 0.3, 0, 260],
+      [1040, 0.06, 0, 0.1],
+    ],
     bank: [
       [1318, 0.9, 0.01, 0.24],
       [1047, 1.1, 0.01, 0.24, 0.16],

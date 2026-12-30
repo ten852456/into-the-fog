@@ -204,6 +204,13 @@ button:disabled {
   font-weight: 400;
 }
 
+/* Something new has opened. It glows, it does not explain. */
+.glow {
+  background: #3a2c18;
+  box-shadow: 0 0 0 2px var(--gold);
+  animation: glow 1.6s ease-in-out infinite;
+}
+
 /* Panels */
 main,
 #hud {
@@ -1349,18 +1356,6 @@ textarea {
   display: flex;
   justify-content: center;
   gap: 8px;
-}
-#hud nav > span {
-  position: absolute;
-  bottom: calc(100% + 12px);
-  width: max-content;
-  background: #0d1a26d9;
-  border-radius: 12px;
-  padding: 4px 12px;
-}
-#banner:not(:empty) ~ nav > span,
-#alerts:has(.red) ~ nav > span {
-  display: none;
 }
 #hud nav button {
   position: relative;

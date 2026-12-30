@@ -7,15 +7,19 @@ import {
   worth,
   bulk,
   boss,
+  RING,
+  RIVERS,
+  STAMPEDE,
   type Face,
   type Loot,
+  type Mob,
   type Point,
   type Zone,
 } from "./rules.ts";
 import { rarities } from "./gear.ts";
 import { cfg } from "./feel/config.js";
 import * as feel from "./feel.ts";
-import { sprite, sheets, recolour } from "./atlas.ts";
+import { frame, sprite, sheets, recolour } from "./atlas.ts";
 import { town, vents } from "./town.ts";
 // Set in style.css. Named here because a canvas cannot read a class.
 const FONT = "Fog, Tahoma, sans-serif";
@@ -1327,6 +1331,58 @@ function dusk(r: Run, w: number, h: number, cx: number, cy: number) {
       box(a + 3, b, 3, 3, ink);
     }
 }
+// The Street Wakes, before and while it comes. The light stutters and dust runs
+// the way the crowd will walk. Nothing marks a side, a path or a gap.
+function waking(r: Run, w: number, h: number) {
+  const o = r.horde;
+  if (!o) return;
+  const t = r.t,
+    warned = t < o.at,
+    u = warned
+      ? Math.min(1, (t - o.warned) / 1.2)
+      : Math.max(0, 1 - (t - o.at) / 4);
+  if (u <= 0) return;
+  if (warned) {
+    // Uneven blinks, a little longer towards the end.
+    const k = prefs.quiet
+      ? 0.5
+      : Math.max(
+          0,
+          Math.sin(t * 11) * Math.sin(t * 5.3) * Math.sin(t * 2.1 + 1),
+        );
+    g.fillStyle = `rgba(6,10,18,${(0.12 + 0.42 * k) * u})`;
+    g.fillRect(0, 0, w, h);
+  }
+  const ways =
+    o.kind === RIVERS
+      ? [o.angle, o.angle + 1.57 * o.turn]
+      : o.kind === STAMPEDE
+        ? [0, Math.PI]
+        : [o.angle];
+  g.fillStyle = `rgba(196,176,140,${0.34 * u})`;
+  for (let i = 1; i < (prefs.quiet ? 24 : 70); i++) {
+    const v = prefs.quiet
+        ? rand(i)
+        : (rand(i) + t * (0.32 + rand(i + 4) * 0.4)) % 1,
+      px = rand(i + 11),
+      py = rand(i + 31);
+    let x: number, y: number;
+    if (o.kind === RING) {
+      // From everywhere at once.
+      const a = rand(i + 7) * 6.283,
+        d = (1 - v) * Math.max(w, h) * 0.62;
+      x = w / 2 + Math.cos(a) * d;
+      y = h / 2 + Math.sin(a) * d;
+    } else {
+      const a = ways[i % ways.length],
+        far = (v - 0.5) * (Math.max(w, h) + 120);
+      x = px * w - Math.cos(a) * far;
+      y = py * h - Math.sin(a) * far;
+    }
+    const s = 2 + (i % 3);
+    g.fillRect(Math.round(x), Math.round(y), s, s);
+  }
+}
 // Rain, drifting ash, then the last sparks of the lantern.
 function weather(r: Run, w: number, h: number) {
   if (!r.alley) return;
@@ -1658,6 +1714,7 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
   g.restore();
   fog(r, w, h, cx, cy);
   weather(r, w, h);
+  waking(r, w, h);
   if (prefs.numbers) {
     g.font = `bold 14px ${FONT}`;
     g.textAlign = "center";
@@ -1737,15 +1794,84 @@ function runeMark(b: Run["hits"][number], u: number) {
   }
 }
 // Shared by the live field and both sides of each rune comparison.
+// One of the many, from a sheet drawn smaller once. No squash, no glow, and in
+// a thick crowd only every state that changes how it moves.
+let little: HTMLCanvasElement | undefined;
+const LITTLE = 0.78;
+function many(m: Mob, t: number, thick: boolean) {
+  const s = sheets.monsters,
+    [w, h] = s.cell;
+  if (!little) {
+    little = document.createElement("canvas");
+    little.width = s.image.width * LITTLE;
+    little.height = s.image.height * LITTLE;
+    const p = little.getContext("2d")!;
+    p.imageSmoothingQuality = "high";
+    p.drawImage(s.image, 0, 0, little.width, little.height);
+  }
+  const flash = m.flash > t,
+    i = frame(
+      "monsters",
+      bodies[m.id] + (flash ? ".hit" : ".move"),
+      flash
+        ? C.flash - (m.flash - t)
+        : (m.still ?? 0) > t
+          ? 0
+          : t + (m.born ?? 0),
+    ),
+    kick = m.kick && t - m.kick.at < 0.16 ? 1 - (t - m.kick.at) / 0.16 : 0,
+    x = Math.round(m.x + (kick ? m.kick!.x * kick : 0)),
+    y = Math.round(m.y + (kick ? m.kick!.y * kick : 0)),
+    size = bulk(m),
+    a = w * LITTLE,
+    b = h * LITTLE;
+  g.globalAlpha = Math.min(1, 0.15 + (t - (m.born ?? -9)) * 2);
+  box(x - size, y + size - 1, size * 2, 4, "#0b111c80");
+  g.drawImage(
+    little,
+    (i % s.columns) * a,
+    Math.floor(i / s.columns) * b,
+    a,
+    b,
+    x - s.anchor[0] * LITTLE,
+    y - s.anchor[1] * LITTLE,
+    a,
+    b,
+  );
+  if ((m.soot ?? 0) > t) box(x - size, y + size - 1, size * 2, 3, "#6f7d8a");
+  if (!thick) {
+    if ((m.burn ?? 0) > t)
+      sprite(
+        g,
+        "effects",
+        "ember",
+        x - 5,
+        y - 4,
+        (t * 0.6 + m.x * 0.01) % 0.34,
+      );
+    if ((m.crack ?? 0) > t) {
+      box(x - 1, y - size, 2, size, "#c2f4ff");
+      box(x + 1, y, 2, size * 0.7, "#c2f4ff");
+    }
+  }
+  g.globalAlpha = 1;
+}
 export function actors(ctx: Pen, r: Run) {
   const old = g;
   g = ctx;
   const t = r.t,
     halfW = innerWidth / 2 + 60,
     halfH = innerHeight / 2 + 60;
-  for (const m of [...r.mobs].sort((a, b) => a.y - b.y)) {
-    if (Math.abs(m.x - r.p.x) > halfW || Math.abs(m.y - r.p.y) > halfH)
+  // Only those on screen are sorted and drawn at all.
+  const near = r.mobs.filter(
+    (m) => Math.abs(m.x - r.p.x) < halfW && Math.abs(m.y - r.p.y) < halfH,
+  );
+  const thick = near.length > 70;
+  for (const m of near.sort((a, b) => a.y - b.y)) {
+    if (m.small) {
+      many(m, t, thick);
       continue;
+    }
     const size = bulk(m),
       name = bodies[m.id],
       aiming = m.dash && t < m.dash.at,

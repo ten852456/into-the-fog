@@ -167,6 +167,8 @@ type Paid = {
   tasks: ReturnType<typeof saves.fulfil>;
   gift?: gear.Item;
   purse: number;
+  // Health left at the win, in per cent.
+  left: number;
   // Whole bonus after 0 to 3 streets, and what became of it.
   pots: { coins: number; scrap: number }[];
 };
@@ -188,7 +190,7 @@ function payStage(win: boolean) {
     pots = [0, 1, 2, 3].map((n) => saves.pot(save, here, sum, n)),
     got = saves.settle(save, here, r.path, sum),
     tasks = win ? saves.fulfil(save, here, (t) => r.fulfilled(t)) : [];
-  paid = { win, got, tasks, purse: r.purse, pots };
+  paid = { win, got, tasks, purse: r.purse, left: sum.left, pots };
   wonAt = performance.now();
   if (got.first) {
     paid.gift = gear.make(here.lv, here.luck, here.boss >= 0 ? 2 : 1);
@@ -656,7 +658,9 @@ function level() {
       ? T.choose.late(time(C.awaken))
       : tutorial
         ? T.choose.first
-        : T.choose.heal(C.heal * r.night("heal")),
+        : T.choose.heal(
+            Math.round(C.heal * r.night("heal") * (r.stage ? C.swarm.heal : 1)),
+          ),
     r.cards().map((c) => ({ ...cardFace(c), act: () => void r.take(c) })),
   );
 }
@@ -742,10 +746,10 @@ function relicState(): [string, number, boolean, string] {
     return r.fullAt
       ? [ic("bolt", 20), 1, true, T.relicFull]
       : [
-          r.charge + "/" + r.furnaceNeed,
+          Math.floor(r.charge) + "/" + r.furnaceNeed,
           r.charge / r.furnaceNeed,
           false,
-          r.charge + "/" + r.furnaceNeed,
+          Math.floor(r.charge) + "/" + r.furnaceNeed,
         ];
   if (r.path === 1) {
     if (r.echo?.strong) return [ic("bolt", 20), 1, true, T.relicStrong];
@@ -1181,13 +1185,19 @@ function end() {
       },
       story = here.rank === 1,
       higher = here.rank < ranks.length,
-      onward = win && (story || higher);
-    buttons = `${tile(sign("action.map"), T.end.stages)}${tile(ic("bag", 32), T.end.gear)}${onward ? tile(ic("again", 32), T.again) : ""}<button class="main">${onward ? T.next : T.again}</button>`;
+      onward = win && (story || higher),
+      // Won with ease: the next fog level steps forward. A sign, not advice.
+      strong = win && story && higher && paid!.left > 80;
+    buttons = `${tile(sign("action.map"), T.end.stages)}${tile(ic("bag", 32), T.end.gear)}${onward ? tile(ic("again", 32), T.again) : ""}${strong ? tile(ic("steam", 32), T.end.nextRank(here.rank + 1), 'data-fog class="tile glow"') : ""}<button class="main">${onward ? T.next : T.again}</button>`;
     actions = [
       () => hub.map(Math.min(here.level, saves.reached(save)), 0, false),
       () => hub.gearView(0, "", card),
       ...(onward
-        ? [again, () => hub.map(story ? next.level : here.level)]
+        ? [
+            again,
+            ...(strong ? [() => hub.map(here.level, here.rank + 1)] : []),
+            () => hub.map(story ? next.level : here.level),
+          ]
         : [again]),
     ];
   } else {
@@ -1368,9 +1378,9 @@ function put(id: string, html: string) {
   e.dataset.last = html;
   e.innerHTML = html;
 }
-// A danger may speak in a sentence, but only until its sign is known.
+// Which danger is in the street. A sign only: its shape says the rest.
 const warn = (key: string, text: string) =>
-  `<div class="plate red">${sign("danger." + key)}${early("danger." + key) ? `<span>${text}</span>` : sr(text)}</div>`;
+  `<div class="plate red">${sign("danger." + key)}${sr(text)}</div>`;
 let mapAt = -1,
   skillKey = "",
   was = 0,
@@ -1425,7 +1435,7 @@ function status() {
     );
   if (mapAt < 0 || r.t - mapAt > 0.14) {
     el("mini").innerHTML = chart(r, C.map.mini);
-    el("point").innerHTML = pointers(r);
+    el("point").innerHTML = prefs.arrows ? pointers(r) : "";
     mapAt = r.t;
   }
   const shielded = r.echo?.strong,
@@ -1469,7 +1479,7 @@ function status() {
               : r.risky
                 ? `<div class="plate">${ic("spark")}${left(C.risk.start + C.map.duration)}${sr(T.risk)}</div>`
                 : r.until > r.t
-                  ? `<div class="plate">${signOf(r.sign)}${/^street/.test(r.sign) ? `<span>${T.more.names[Number(r.sign.slice(6))]}</span>` : ""}${r.amount ? `<span aria-hidden="true">${r.amount}</span>` : ""}${sr(r.message)}</div>`
+                  ? `<div class="plate">${signOf(r.sign)}${/^street/.test(r.sign) ? `<span>${T.more.names[Number(r.sign.slice(6))]}</span>` : r.sign === "horde" && early("horde") ? `<span>${r.message}</span>` : ""}${r.amount ? `<span aria-hidden="true">${r.amount}</span>` : ""}${sr(r.message)}</div>`
                   : ""),
   );
   const thing = el("relic");
@@ -1494,7 +1504,7 @@ function status() {
     el("banner").dataset.key = f;
     el("banner").innerHTML = f ? flareText(f) : "";
   }
-  if (tutorial && r.t >= r.tipUntil) {
+  if (tutorial) {
     if (
       (step === 0 && (r.moving || r.t > 4)) ||
       (step === 1 && r.kills && r.t > stamp + 2) ||
@@ -1516,30 +1526,25 @@ function status() {
       if (skip) skip.onclick = () => (tutorial = false);
     }
   } else {
-    // First sight of an attack or an object: one line, a few seconds.
-    const tip = r.t < r.tipUntil ? r.tip : "";
-    if (el("guide").dataset.tip !== tip) {
-      el("guide").dataset.tip = tip;
+    // After the first lesson nobody is told what to do.
+    if (el("guide").dataset.tip) {
+      el("guide").dataset.tip = el("guide").innerHTML = "";
       hud.dataset.lesson = "";
-      el("guide").innerHTML = tip ? `<div class="plate">${tip}</div>` : "";
     }
   }
   const key = JSON.stringify(r.skills.map((s) => [s.id, s.l, s.r, s.awake]));
   const nav = hud.querySelector("nav")!;
   if (skillKey !== key) {
     skillKey = key;
-    nav.innerHTML =
-      r.skills
-        .map(
-          (s) =>
-            `<button class="${s.awake ? "awake" : ""}" aria-label="${T.hud.skill(T.skills[s.id][0])}">${icon(s.id, 48)}<span class="sockets">${s.r.map((i) => icon(12 + i)).join("")}</span><span class="cool"></span></button>`,
-        )
-        .join("") +
-      (localStorage.tapped || tutorial ? "" : `<span>${T.hud.tapSkill}</span>`);
+    nav.innerHTML = r.skills
+      .map(
+        (s) =>
+          `<button class="${s.awake ? "awake" : ""}" aria-label="${T.hud.skill(T.skills[s.id][0])}">${icon(s.id, 48)}<span class="sockets">${s.r.map((i) => icon(12 + i)).join("")}</span><span class="cool"></span></button>`,
+      )
+      .join("");
     nav.querySelectorAll("button").forEach(
       (b, i) =>
         (b.onclick = () => {
-          store("tapped", "1");
           skillKey = "";
           skillView(r.skills[i]);
         }),
@@ -1659,6 +1664,14 @@ function tick(dt: number) {
       feel.sound.play("failure");
   }
   bright = r.glowing;
+  // The bell tolls three times, then many feet.
+  const o = r.horde;
+  if (o) {
+    for (const s of [0, 1.7, 3.4])
+      if (r.t >= o.warned + s && r.t - dt < o.warned + s)
+        feel.sound.play("toll");
+    if (r.t >= o.at && r.t - dt < o.at) feel.sound.play("tramp");
+  }
   const giant = r.mobs.some((m) => isBoss(m.id));
   if (giant && !bossHere) feel.sound.play("arrival");
   if (!giant && bossHere && !r.cause) feel.sound.play("defeat");
