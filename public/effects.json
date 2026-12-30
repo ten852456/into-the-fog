@@ -1,0 +1,124 @@
+{
+  "image": "effects.png",
+  "cell": [
+    40,
+    40
+  ],
+  "columns": 4,
+  "anchor": [
+    20,
+    20
+  ],
+  "clips": {
+    "envelope": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "shard": {
+      "frames": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "sweep": {
+      "frames": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "soot": {
+      "frames": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "seal": {
+      "frames": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "ember": {
+      "frames": [
+        20,
+        21,
+        22,
+        23
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "wave": {
+      "frames": [
+        24,
+        25,
+        26,
+        27
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "rain": {
+      "frames": [
+        28,
+        29,
+        30,
+        31
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "furnace": {
+      "frames": [
+        32,
+        33,
+        34,
+        35
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "mirror": {
+      "frames": [
+        36,
+        37,
+        38,
+        39
+      ],
+      "ms": 85,
+      "loop": false
+    },
+    "stamp": {
+      "frames": [
+        40,
+        41,
+        42,
+        43
+      ],
+      "ms": 85,
+      "loop": false
+    }
+  }
+}

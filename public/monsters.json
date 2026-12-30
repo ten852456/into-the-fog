@@ -1,0 +1,170 @@
+{
+  "image": "monsters.png",
+  "cell": [
+    80,
+    80
+  ],
+  "columns": 12,
+  "anchor": [
+    40,
+    40
+  ],
+  "clips": {
+    "cup.move": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "cup.hit": {
+      "frames": [
+        4,
+        5
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "cup.defeat": {
+      "frames": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "scissors.move": {
+      "frames": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "scissors.hit": {
+      "frames": [
+        16,
+        17
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "scissors.defeat": {
+      "frames": [
+        18,
+        19,
+        20,
+        21
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "pot.move": {
+      "frames": [
+        24,
+        25,
+        26,
+        27
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "pot.hit": {
+      "frames": [
+        28,
+        29
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "pot.defeat": {
+      "frames": [
+        30,
+        31,
+        32,
+        33
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "clock.move": {
+      "frames": [
+        36,
+        37,
+        38,
+        39
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "clock.hit": {
+      "frames": [
+        40,
+        41
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "clock.defeat": {
+      "frames": [
+        42,
+        43,
+        44,
+        45
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "clock.warning": {
+      "frames": [
+        46,
+        47
+      ],
+      "ms": 185,
+      "loop": true
+    },
+    "cabinet.move": {
+      "frames": [
+        48,
+        49,
+        50,
+        51
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "cabinet.hit": {
+      "frames": [
+        52,
+        53
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "cabinet.defeat": {
+      "frames": [
+        54,
+        55,
+        56,
+        57
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "cabinet.warning": {
+      "frames": [
+        58,
+        59
+      ],
+      "ms": 185,
+      "loop": true
+    }
+  }
+}

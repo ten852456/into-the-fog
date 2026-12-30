@@ -1,0 +1,235 @@
+import { actors, previewHero } from "./art.ts";
+import { prefs } from "./settings.ts";
+import { asset, sheets } from "./atlas.ts";
+import { C } from "./config.ts";
+import {
+  Run,
+  dist,
+  mapPoint,
+  type Point,
+  type Skill,
+  profile,
+} from "./rules.ts";
+// Stats and HUD marks are vector outlines. Skills, runes and objects use icons.png.
+const marks = [
+  "M4 21L20 5L28 4L27 12L11 27ZM6 15L17 26M10 22L4 29",
+  "M18 3H28L16 14H25L7 30L13 18H5Z",
+  "M4 8L16 3L28 8L26 20L16 29L6 20ZM16 7V24M9 12H23",
+  "M16 28L4 15C0 4 12 2 16 10C20 2 32 4 28 15Z",
+  "M16 3A13 13 0 1 0 16.1 3ZM16 7V17L23 20",
+  "M4 16L12 7L23 9L28 16L17 27ZM4 16H28L12 7L17 27L23 9",
+];
+const pixels = [
+  "wick",
+  "bell",
+  "ash",
+  "brush",
+  "soot",
+  "coal",
+  "shard",
+  "refract",
+  "shadow",
+  "letter",
+  "seal",
+  "return",
+  "split",
+  "bounce",
+  "wide",
+  "burn",
+  "repeat",
+  "pull",
+];
+const tools = ["furnace", "mirror", "stamp"];
+function pixel(sheet: string, clip: string, scale: number, style = "ico") {
+  const s = sheets[sheet],
+    n = s.clips[clip].frames[0],
+    [w, h] = s.cell;
+  return `<i aria-hidden="true" class="${style}" style="width:${w * scale}px;height:${h * scale}px;background:url(${asset(sheet + ".png")}) ${-(n % s.columns) * w * scale}px ${-Math.floor(n / s.columns) * h * scale}px/${s.image.width * scale}px ${s.image.height * scale}px"></i>`;
+}
+// Whole multiples of 24 px only, so the pixel icons stay sharp.
+export function icon(id: number, size = 24) {
+  if (id < 18)
+    return pixel("icons", pixels[id], Math.max(1, Math.round(size / 24)));
+  return `<svg aria-hidden="true" class="ico" width="${size}" height="${size}" viewBox="0 0 32 32"><path d="${marks[id - 18]}" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.25"/></svg>`;
+}
+export const tool = (path: number, scale = 1) =>
+  pixel("icons", tools[path], scale);
+export const portrait = (path: number) =>
+  pixel("items", tools[path], 1, "item");
+export function chart(r: Run, size: number) {
+  const p = (v: Point) => mapPoint(v, size);
+  const density = new Map<number, number>(),
+    grid = C.map.grid,
+    u = size / grid;
+  let ink = "";
+  for (const m of r.mobs) {
+    const { x, y } = p(m);
+    if (m.id >= 3)
+      ink += `<path transform="translate(${Math.max(6, Math.min(size - 6, x))} ${Math.max(6, Math.min(size - 6, y))})" d="M-7 -5L-3 0L0 -6L3 0L7 -5L6 5H-6Z" fill="#ff6876" stroke="#fff"/>`;
+    else {
+      const k = Math.floor(x / u) + grid * Math.floor(y / u);
+      if (x >= 0 && x < size && y >= 0 && y < size)
+        density.set(k, (density.get(k) || 0) + 1);
+    }
+  }
+  const zones = [...density]
+    .map(
+      ([k, n]) =>
+        `<rect x="${(k % grid) * u}" y="${Math.floor(k / grid) * u}" width="${u}" height="${u}" fill="#e99163" opacity="${Math.min(0.86, 0.18 + n * 0.1)}"/>`,
+    )
+    .join("");
+  const places = C.map.stops
+    .map((s, i) => {
+      const { x, y } = p(s);
+      return `<g transform="translate(${x} ${y}) scale(${size > 150 ? 1.7 : 1})">${i === r.event ? '<path d="M0 -12L12 0L0 12L-12 0Z" fill="#61441c" stroke="#ffcf54" stroke-width="2"/>' : ""}<path fill="#e6c28c" stroke="#261f21" d="${["M-4 5V-2L0 -7L4 -2V5Z", "M-6 5V-3L-1 0V-6H4V5Z", "M-6 -4H6V5H-6ZM-6 -4L0 1L6 -4"][i]}"/>${size > 150 ? `<text x="0" y="16" font-size="10" font-weight="bold" fill="#fff3bf" text-anchor="middle">${i + 1}</text>` : ""}</g>`;
+    })
+    .join("");
+  const { x, y } = p(r.p);
+  return `<svg width="${size}" height="${size}" viewBox="-6 -6 ${size + 12} ${size + 12}" aria-hidden="true"><rect width="${size}" height="${size}" fill="#0a1a23" stroke="#c99654" stroke-width="2"/>${[0.31, 0.55, 0.79].map((n) => `<path d="M0 ${size * n}h${size}" stroke="#354044" stroke-width="2" stroke-dasharray="5 3"/>`).join("")}${zones}${places}${ink}<path transform="translate(${x} ${y})" fill="#89fff1" stroke="#10171b" d="M0 -7L6 5L0 3L-6 5Z"/></svg>`;
+}
+export function pointers(r: Run) {
+  const cols = [
+    ...r.mobs.filter((m) => m.id >= 3).map((m) => ({ ...m, name: "บอส" })),
+  ];
+  const e = C.map.stops[r.event];
+  const items: (Point & { name: string })[] = [
+    ...cols,
+    ...(e ? [{ ...e, name: "กิจกรรม" }] : []),
+  ];
+  return items
+    .map((m, i) => {
+      const x = m.x - r.p.x,
+        y = m.y - r.p.y;
+      if (Math.abs(x) < innerWidth / 2 && Math.abs(y) < innerHeight / 2)
+        return "";
+      const k = Math.min(
+        (innerWidth / 2 - 64) / Math.abs(x),
+        (innerHeight / 2 - 195) / Math.abs(y),
+      );
+      return `<span class="arrow" style="left:${innerWidth / 2 + x * k}px;top:${innerHeight / 2 + y * k + i * 42}px"><span style="transform:rotate(${Math.atan2(y, x)}rad)">➤</span> ${m.name} ${Math.ceil(dist(r.p, m) / C.map.units)} ม.</span>`;
+    })
+    .join("");
+}
+// Run the same casts and draw the same sprites as the field. Slow down each impact.
+export function demo(canvas: HTMLCanvasElement, s: Skill, rune: number) {
+  const ctx = canvas.getContext("2d")!;
+  // Twice the shown size, so the pixel art survives being scaled down.
+  ctx.scale(2, 2);
+  const f = profile(s),
+    reach = f.range ? Math.min(134, f.range * 0.78) : f.radius * 0.7;
+  const points = [
+    [reach, 0],
+    [reach + 14, -30],
+    [reach + 30, 31],
+    [reach + 60, 0],
+  ];
+  const quiet =
+    prefs.quiet || matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const start = performance.now();
+  const paint = () => {
+    if (!canvas.isConnected) return;
+    const phase = quiet ? 0.72 : ((performance.now() - start) % 1750) / 1750;
+    ctx.clearRect(0, 0, 320, 72);
+    for (let side = 0; side < 2; side++) {
+      const run = new Run();
+      run.mobs = points.map(([x, y], i) => ({
+        x,
+        y,
+        id: [0, 1, 2, 0][i],
+        hp: 900,
+        flash: 0,
+      }));
+      run.cast({ ...s, r: side ? [...s.r, rune] : s.r });
+      const time = phase * 1.2;
+      for (const h of run.pending) if (h.at < time) h.fn();
+      const progress = quiet ? 1 : Math.min(1, phase * 3);
+      run.mobs.forEach((m, i) => {
+        m.x = points[i][0] + (m.x - points[i][0]) * progress;
+        m.y = points[i][1] + (m.y - points[i][1]) * progress;
+        m.flash = 0;
+      });
+      run.t = time;
+      for (const h of run.hits)
+        h.time = time - Math.min(0.17, (time - h.time) * 0.46);
+      ctx.save();
+      ctx.translate(15 + 160 * side, 36);
+      ctx.beginPath();
+      ctx.rect(-15, -36, 159, 72);
+      ctx.clip();
+      const scale = Math.min(0.62, 131 / (reach + 73));
+      ctx.scale(scale, scale);
+      previewHero(ctx);
+      actors(ctx, run);
+      ctx.restore();
+      // Static cues preserve the distinction during a pause or with motion disabled.
+      if (side) {
+        ctx.save();
+        ctx.translate(160, 0);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffe499";
+        ctx.fillStyle = "#ffe499";
+        const x = f.range ? 15 + reach * scale : 25,
+          y = 36;
+        const ray = (a: number, b: number, c: number, d: number) => {
+          ctx.beginPath();
+          ctx.moveTo(a, b);
+          ctx.lineTo(c, d);
+          ctx.stroke();
+          ctx.save();
+          ctx.translate(c, d);
+          ctx.rotate(Math.atan2(d - b, c - a));
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-7, -4);
+          ctx.lineTo(-7, 4);
+          ctx.fill();
+          ctx.restore();
+        };
+        if (rune === 0) {
+          ray(19, 36, x - 6, 36);
+          ray(19, 36, x + 4, 15);
+        }
+        if (rune === 1) {
+          ray(19, 36, x - 6, 36);
+          ray(x, 32, x + 10, 15);
+        }
+        if (rune === 2) {
+          ctx.beginPath();
+          ctx.ellipse(
+            f.range ? x : 21,
+            y,
+            Math.min(57, f.radius * C.wide * scale),
+            31,
+            0,
+            0,
+            7,
+          );
+          ctx.stroke();
+        }
+        if (rune === 3)
+          for (let j = -2; j <= 2; j++) {
+            ctx.fillStyle = "#ff9b43";
+            ctx.beginPath();
+            ctx.moveTo(x + j * 10 - 5, 51);
+            ctx.lineTo(x + j * 10 + 1, 34 + Math.sin(phase * 21 + j) * 6);
+            ctx.lineTo(x + j * 10 + 5, 51);
+            ctx.fill();
+          }
+        if (rune === 4) {
+          ctx.font = "bold 17px Tahoma";
+          ctx.fillText("×2", 122, 20);
+          ray(24, 29, x - 8, 29);
+          ray(24, 43, x - 8, 43);
+        }
+        if (rune === 5) {
+          const center = f.range ? x : 24;
+          ray(center + 55, 11, center + 12, 27);
+          ray(center + 55, 61, center + 12, 45);
+        }
+        ctx.restore();
+      }
+    }
+    if (!quiet) requestAnimationFrame(paint);
+  };
+  paint();
+}

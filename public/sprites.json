@@ -1,0 +1,1102 @@
+{
+  "image": "sprites.png",
+  "cell": [
+    64,
+    64
+  ],
+  "columns": 10,
+  "anchor": [
+    32,
+    48
+  ],
+  "clips": {
+    "plain.south.idle": {
+      "frames": [
+        0,
+        1
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "plain.south.walk": {
+      "frames": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "plain.south.hit": {
+      "frames": [
+        6,
+        7
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "plain.south.defeat": {
+      "frames": [
+        8,
+        9
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "plain.north.idle": {
+      "frames": [
+        10,
+        11
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "plain.north.walk": {
+      "frames": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "plain.north.hit": {
+      "frames": [
+        16,
+        17
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "plain.north.defeat": {
+      "frames": [
+        18,
+        19
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "plain.east.idle": {
+      "frames": [
+        20,
+        21
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "plain.east.walk": {
+      "frames": [
+        22,
+        23,
+        24,
+        25
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "plain.east.hit": {
+      "frames": [
+        26,
+        27
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "plain.east.defeat": {
+      "frames": [
+        28,
+        29
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "plain.west.idle": {
+      "frames": [
+        30,
+        31
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "plain.west.walk": {
+      "frames": [
+        32,
+        33,
+        34,
+        35
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "plain.west.hit": {
+      "frames": [
+        36,
+        37
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "plain.west.defeat": {
+      "frames": [
+        38,
+        39
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.empty.south.idle": {
+      "frames": [
+        40,
+        41
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.empty.south.walk": {
+      "frames": [
+        42,
+        43,
+        44,
+        45
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.empty.south.hit": {
+      "frames": [
+        46,
+        47
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.empty.south.defeat": {
+      "frames": [
+        48,
+        49
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.empty.north.idle": {
+      "frames": [
+        50,
+        51
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.empty.north.walk": {
+      "frames": [
+        52,
+        53,
+        54,
+        55
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.empty.north.hit": {
+      "frames": [
+        56,
+        57
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.empty.north.defeat": {
+      "frames": [
+        58,
+        59
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.empty.east.idle": {
+      "frames": [
+        60,
+        61
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.empty.east.walk": {
+      "frames": [
+        62,
+        63,
+        64,
+        65
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.empty.east.hit": {
+      "frames": [
+        66,
+        67
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.empty.east.defeat": {
+      "frames": [
+        68,
+        69
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.empty.west.idle": {
+      "frames": [
+        70,
+        71
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.empty.west.walk": {
+      "frames": [
+        72,
+        73,
+        74,
+        75
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.empty.west.hit": {
+      "frames": [
+        76,
+        77
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.empty.west.defeat": {
+      "frames": [
+        78,
+        79
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.filling.south.idle": {
+      "frames": [
+        80,
+        81
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.filling.south.walk": {
+      "frames": [
+        82,
+        83,
+        84,
+        85
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.filling.south.hit": {
+      "frames": [
+        86,
+        87
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.filling.south.defeat": {
+      "frames": [
+        88,
+        89
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.filling.north.idle": {
+      "frames": [
+        90,
+        91
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.filling.north.walk": {
+      "frames": [
+        92,
+        93,
+        94,
+        95
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.filling.north.hit": {
+      "frames": [
+        96,
+        97
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.filling.north.defeat": {
+      "frames": [
+        98,
+        99
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.filling.east.idle": {
+      "frames": [
+        100,
+        101
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.filling.east.walk": {
+      "frames": [
+        102,
+        103,
+        104,
+        105
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.filling.east.hit": {
+      "frames": [
+        106,
+        107
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.filling.east.defeat": {
+      "frames": [
+        108,
+        109
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.filling.west.idle": {
+      "frames": [
+        110,
+        111
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.filling.west.walk": {
+      "frames": [
+        112,
+        113,
+        114,
+        115
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.filling.west.hit": {
+      "frames": [
+        116,
+        117
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.filling.west.defeat": {
+      "frames": [
+        118,
+        119
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.full.south.idle": {
+      "frames": [
+        120,
+        121
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.full.south.walk": {
+      "frames": [
+        122,
+        123,
+        124,
+        125
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.full.south.hit": {
+      "frames": [
+        126,
+        127
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.full.south.defeat": {
+      "frames": [
+        128,
+        129
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.full.north.idle": {
+      "frames": [
+        130,
+        131
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.full.north.walk": {
+      "frames": [
+        132,
+        133,
+        134,
+        135
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.full.north.hit": {
+      "frames": [
+        136,
+        137
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.full.north.defeat": {
+      "frames": [
+        138,
+        139
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.full.east.idle": {
+      "frames": [
+        140,
+        141
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.full.east.walk": {
+      "frames": [
+        142,
+        143,
+        144,
+        145
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.full.east.hit": {
+      "frames": [
+        146,
+        147
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.full.east.defeat": {
+      "frames": [
+        148,
+        149
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "sweep.full.west.idle": {
+      "frames": [
+        150,
+        151
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "sweep.full.west.walk": {
+      "frames": [
+        152,
+        153,
+        154,
+        155
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "sweep.full.west.hit": {
+      "frames": [
+        156,
+        157
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sweep.full.west.defeat": {
+      "frames": [
+        158,
+        159
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.ready.south.idle": {
+      "frames": [
+        160,
+        161
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.ready.south.walk": {
+      "frames": [
+        162,
+        163,
+        164,
+        165
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.ready.south.hit": {
+      "frames": [
+        166,
+        167
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.ready.south.defeat": {
+      "frames": [
+        168,
+        169
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.ready.north.idle": {
+      "frames": [
+        170,
+        171
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.ready.north.walk": {
+      "frames": [
+        172,
+        173,
+        174,
+        175
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.ready.north.hit": {
+      "frames": [
+        176,
+        177
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.ready.north.defeat": {
+      "frames": [
+        178,
+        179
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.ready.east.idle": {
+      "frames": [
+        180,
+        181
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.ready.east.walk": {
+      "frames": [
+        182,
+        183,
+        184,
+        185
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.ready.east.hit": {
+      "frames": [
+        186,
+        187
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.ready.east.defeat": {
+      "frames": [
+        188,
+        189
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.ready.west.idle": {
+      "frames": [
+        190,
+        191
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.ready.west.walk": {
+      "frames": [
+        192,
+        193,
+        194,
+        195
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.ready.west.hit": {
+      "frames": [
+        196,
+        197
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.ready.west.defeat": {
+      "frames": [
+        198,
+        199
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.used.south.idle": {
+      "frames": [
+        200,
+        201
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.used.south.walk": {
+      "frames": [
+        202,
+        203,
+        204,
+        205
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.used.south.hit": {
+      "frames": [
+        206,
+        207
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.used.south.defeat": {
+      "frames": [
+        208,
+        209
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.used.north.idle": {
+      "frames": [
+        210,
+        211
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.used.north.walk": {
+      "frames": [
+        212,
+        213,
+        214,
+        215
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.used.north.hit": {
+      "frames": [
+        216,
+        217
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.used.north.defeat": {
+      "frames": [
+        218,
+        219
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.used.east.idle": {
+      "frames": [
+        220,
+        221
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.used.east.walk": {
+      "frames": [
+        222,
+        223,
+        224,
+        225
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.used.east.hit": {
+      "frames": [
+        226,
+        227
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.used.east.defeat": {
+      "frames": [
+        228,
+        229
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "mirror.used.west.idle": {
+      "frames": [
+        230,
+        231
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "mirror.used.west.walk": {
+      "frames": [
+        232,
+        233,
+        234,
+        235
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "mirror.used.west.hit": {
+      "frames": [
+        236,
+        237
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "mirror.used.west.defeat": {
+      "frames": [
+        238,
+        239
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.idle.south.idle": {
+      "frames": [
+        240,
+        241
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.idle.south.walk": {
+      "frames": [
+        242,
+        243,
+        244,
+        245
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.idle.south.hit": {
+      "frames": [
+        246,
+        247
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.idle.south.defeat": {
+      "frames": [
+        248,
+        249
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.idle.north.idle": {
+      "frames": [
+        250,
+        251
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.idle.north.walk": {
+      "frames": [
+        252,
+        253,
+        254,
+        255
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.idle.north.hit": {
+      "frames": [
+        256,
+        257
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.idle.north.defeat": {
+      "frames": [
+        258,
+        259
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.idle.east.idle": {
+      "frames": [
+        260,
+        261
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.idle.east.walk": {
+      "frames": [
+        262,
+        263,
+        264,
+        265
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.idle.east.hit": {
+      "frames": [
+        266,
+        267
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.idle.east.defeat": {
+      "frames": [
+        268,
+        269
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.idle.west.idle": {
+      "frames": [
+        270,
+        271
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.idle.west.walk": {
+      "frames": [
+        272,
+        273,
+        274,
+        275
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.idle.west.hit": {
+      "frames": [
+        276,
+        277
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.idle.west.defeat": {
+      "frames": [
+        278,
+        279
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.stamping.south.idle": {
+      "frames": [
+        280,
+        281
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.stamping.south.walk": {
+      "frames": [
+        282,
+        283,
+        284,
+        285
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.stamping.south.hit": {
+      "frames": [
+        286,
+        287
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.stamping.south.defeat": {
+      "frames": [
+        288,
+        289
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.stamping.north.idle": {
+      "frames": [
+        290,
+        291
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.stamping.north.walk": {
+      "frames": [
+        292,
+        293,
+        294,
+        295
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.stamping.north.hit": {
+      "frames": [
+        296,
+        297
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.stamping.north.defeat": {
+      "frames": [
+        298,
+        299
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.stamping.east.idle": {
+      "frames": [
+        300,
+        301
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.stamping.east.walk": {
+      "frames": [
+        302,
+        303,
+        304,
+        305
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.stamping.east.hit": {
+      "frames": [
+        306,
+        307
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.stamping.east.defeat": {
+      "frames": [
+        308,
+        309
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "carrier.stamping.west.idle": {
+      "frames": [
+        310,
+        311
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "carrier.stamping.west.walk": {
+      "frames": [
+        312,
+        313,
+        314,
+        315
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "carrier.stamping.west.hit": {
+      "frames": [
+        316,
+        317
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "carrier.stamping.west.defeat": {
+      "frames": [
+        318,
+        319
+      ],
+      "ms": 210,
+      "loop": false
+    }
+  }
+}

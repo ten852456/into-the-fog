@@ -1,0 +1,161 @@
+{
+  "image": "icons.png",
+  "cell": [
+    24,
+    24
+  ],
+  "columns": 6,
+  "anchor": [
+    12,
+    12
+  ],
+  "clips": {
+    "wick": {
+      "frames": [
+        0
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "bell": {
+      "frames": [
+        1
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "ash": {
+      "frames": [
+        2
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "brush": {
+      "frames": [
+        3
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "soot": {
+      "frames": [
+        4
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "coal": {
+      "frames": [
+        5
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "shard": {
+      "frames": [
+        6
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "refract": {
+      "frames": [
+        7
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "shadow": {
+      "frames": [
+        8
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "letter": {
+      "frames": [
+        9
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "seal": {
+      "frames": [
+        10
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "return": {
+      "frames": [
+        11
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "split": {
+      "frames": [
+        12
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "bounce": {
+      "frames": [
+        13
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "wide": {
+      "frames": [
+        14
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "burn": {
+      "frames": [
+        15
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "repeat": {
+      "frames": [
+        16
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "pull": {
+      "frames": [
+        17
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "furnace": {
+      "frames": [
+        18
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "mirror": {
+      "frames": [
+        19
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "stamp": {
+      "frames": [
+        20
+      ],
+      "ms": 0,
+      "loop": false
+    }
+  }
+}

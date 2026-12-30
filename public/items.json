@@ -1,0 +1,35 @@
+{
+  "image": "items.png",
+  "cell": [
+    128,
+    128
+  ],
+  "columns": 3,
+  "anchor": [
+    64,
+    64
+  ],
+  "clips": {
+    "furnace": {
+      "frames": [
+        0
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "mirror": {
+      "frames": [
+        1
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "stamp": {
+      "frames": [
+        2
+      ],
+      "ms": 0,
+      "loop": false
+    }
+  }
+}

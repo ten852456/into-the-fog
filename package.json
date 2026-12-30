@@ -1,7 +1,7 @@
 {
   "name": "into-the-fog",
   "version": "1.0.0",
-  "description": "Original 5-minute survival game.",
+  "description": "Original 5-minute survival game. Local prototype.",
   "scripts": {
     "test": "node --test rules.test.mjs",
     "dev": "vite",

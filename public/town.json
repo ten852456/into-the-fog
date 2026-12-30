@@ -1,0 +1,98 @@
+{
+  "image": "town.png",
+  "cell": [
+    128,
+    128
+  ],
+  "columns": 4,
+  "anchor": [
+    64,
+    120
+  ],
+  "clips": {
+    "floor0": {
+      "frames": [
+        0
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "floor1": {
+      "frames": [
+        1
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "floor2": {
+      "frames": [
+        2
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "floor3": {
+      "frames": [
+        3
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "shop": {
+      "frames": [
+        4
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "boiler": {
+      "frames": [
+        5
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "pipe": {
+      "frames": [
+        6
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "rail": {
+      "frames": [
+        7
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "lamp": {
+      "frames": [
+        8
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "tower": {
+      "frames": [
+        9
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "works": {
+      "frames": [
+        10
+      ],
+      "ms": 0,
+      "loop": false
+    },
+    "post": {
+      "frames": [
+        11
+      ],
+      "ms": 0,
+      "loop": false
+    }
+  }
+}
