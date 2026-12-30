@@ -24,7 +24,11 @@ import {
   taskOf,
 } from "./stages.ts";
 import { dodge, answer } from "./pilot.mjs";
+import { firstSkill, trades } from "./trades.ts";
 Object.assign(scale, JSON.parse(process.env.SET || "{}"));
+// TUNE='{"swarm":{"force":[1,1.2,1]}}' does the same for config.ts.
+for (const [k, v] of Object.entries(JSON.parse(process.env.TUNE || "{}")))
+  C[k] = { ...C[k], ...v };
 const careers = Number(process.argv[2] || 24),
   floors = Number(process.argv[3] || 5),
   most = 12;
@@ -129,16 +133,19 @@ function tidy(s, log) {
 }
 function once(s, st, path, how, log) {
   tune(st);
-  const start = 3 + path * 3,
+  const start = firstSkill(path),
     r = new Run(path, start, -1, st, saves.kit(s, path));
   r.pity = [...s.pity];
   r.reach = saves.reached(s);
   const power = gear.power(saves.kit(s, path));
-  let seen = 0;
+  let seen = 0,
+    at,
+    dealt = 0;
   const drive = () => {
     while (!r.cause && !r.done) {
       const { x, y } = dodge(r, how);
       r.step(1 / 30, x, y);
+      if (r.engine && at === undefined) [at, dealt] = [r.t, r.total];
       for (; seen < r.found.length; seen++) saves.stow(s, r.found[seen]);
       answer(
         r,
@@ -219,7 +226,18 @@ function once(s, st, path, how, log) {
     tasks: tasks.length,
     streets,
     starts,
+    // The bound engine: which, when, and its share of all damage since.
+    engine: r.engine?.k ?? -1,
+    bound: at,
+    share:
+      r.engine && r.total > dealt
+        ? r.engine.skill.damage / (r.total - dealt)
+        : 0,
+    part: r.engine ? r.engine.skill.damage / r.total : 0,
     end: r.hp / r.full,
+    // Cinders: which, when, and how long its flaw lasted.
+    cinders: r.cinders.map((c) => [c.k, c.at, c.gone ? c.gone - c.at : 0]),
+    object: r.relicDamage / r.total,
     pots,
     glow: r.glowEnd > 0,
     closed: r.closing?.step ?? -1,
@@ -246,11 +264,11 @@ function career(name, seed) {
   let n = (seed * 7919 + name.length * 977) % 2147483647;
   Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
   const s = saves.read(null),
-    path = seed % 3,
+    path = seed % trades.length,
     log = {
       name,
       path,
-      branch: seed % 2,
+      branch: Math.floor(seed / trades.length) % 2,
       minutes: 0,
       earned: 0,
       forged: 0,
@@ -321,14 +339,64 @@ function career(name, seed) {
   };
   return log;
 }
-const jobs = Object.keys(players).flatMap((name) =>
-  Array.from({ length: careers }, (_, i) => [name, i + 1]),
-);
+// HIGH=2: every trade and side with the same gear, that many tries at each stage
+// of districts 2 and 3 at fog levels 2 to 5. LOW=2 does the same at fog level 1.
+function high(name, path, branch, tries) {
+  const runs = [];
+  for (const rank of process.env.LOW ? [1] : [2, 3, 4, 5])
+    for (let level = 5; level < town; level++)
+      for (let t = 0; t < tries; t++) {
+        let n = (level * 7919 + rank * 131 + t * 977 + 5) % 2147483647;
+        Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+        const s = saves.read(null),
+          st = stage(level, rank),
+          // As much power as players bring to each fog level.
+          lv = st.lv + (rank > 1 ? 8 : 0);
+        for (let i = 0; i < town; i++)
+          s.stages[keyOf(i)] = { tries: 1, wins: 1, time: 180, left: 50 };
+        s.trade = trades.map(() => (rank > 1 ? 1e6 : 900));
+        for (let slot = 0; slot < 3; slot++) {
+          const i = gear.make(lv, 1, 2, slot);
+          Object.assign(i, {
+            rarity: rank > 1 ? 3 : 1,
+            plus: rank > 1 ? 7 : 5,
+            // No line here helps one trade more than another.
+            lines: [],
+          });
+          saves.stow(s, i);
+          saves.wear(s, i.id);
+        }
+        const log = { branch, minutes: 0, earned: 0, repeats: 0 },
+          r = once(s, st, path, players[name], log);
+        runs.push([path, branch, rank, level, Number(r.won), r.power, r.cause]);
+      }
+  return runs;
+}
+const jobs =
+  process.env.HIGH || process.env.LOW
+    ? ["weak", "average", "strong"].flatMap((name) =>
+        // ONLY=3 looks at one trade alone, with more tries in the same time.
+        trades.flatMap((_, path) =>
+          process.env.ONLY && +process.env.ONLY !== path
+            ? []
+            : [0, 1].map((branch) => [
+                name,
+                path,
+                branch,
+                Number(process.env.HIGH || process.env.LOW),
+              ]),
+        ),
+      )
+    : Object.keys(players).flatMap((name) =>
+        Array.from({ length: careers }, (_, i) => [name, i + 1]),
+      );
 if (!isMainThread) {
   parentPort.postMessage(
     jobs
       .filter((_, i) => i % workerData.of === workerData.part)
-      .map((j) => career(...j)),
+      .map((j) =>
+        process.env.HIGH || process.env.LOW ? high(...j) : career(...j),
+      ),
   );
 } else {
   const of = Math.min(jobs.length, Number(process.env.THREADS || 9));
@@ -348,6 +416,25 @@ if (!isMainThread) {
       ),
     )
   ).flat();
+  if (process.env.HIGH || process.env.LOW) {
+    const won = (v) =>
+      v.length
+        ? Math.round((100 * v.reduce((n, r) => n + r[4], 0)) / v.length) + "%"
+        : "-";
+    console.log(
+      "| trade | all | fog 1 | 2 | 3 | 4 | 5 | district 2 | district 3 | power |",
+    );
+    console.log("|---|---|---|---|---|---|---|---|---|");
+    trades.forEach((_, p) =>
+      [undefined, 0, 1].forEach((b) => {
+        const v = all.flat().filter((r) => r[0] === p && (b ?? r[1]) === r[1]);
+        console.log(
+          `| ${T.trades[p]} ${b === undefined ? "" : T.trade.sides[b]} | ${won(v)} | ${[1, 2, 3, 4, 5].map((k) => won(v.filter((r) => r[2] === k))).join(" | ")} | ${won(v.filter((r) => r[3] < 10))} | ${won(v.filter((r) => r[3] > 9))} | ${Math.round(v.reduce((n, r) => n + r[5], 0) / v.length)} |`,
+        );
+      }),
+    );
+    process.exit();
+  }
   process.env.TUNER
     ? console.log(
         JSON.stringify(
@@ -360,6 +447,7 @@ if (!isMainThread) {
               r.left,
               r.kills,
               r.path,
+              r.cause,
             ]),
           ),
         ),
@@ -473,6 +561,92 @@ function report(all) {
       console.log("coins a minute,", n, line.join(", "));
     }
   }
+  {
+    const held = all.flatMap((l) => l.runs).filter((r) => r.level_ > 5);
+    console.log(
+      `\nruns from 2-2 on by cinders held: ${[0, 1, 2]
+        .map((n) => {
+          const v = held.filter((r) => r.cinders.length === n);
+          return `${n}: ${v.length}, won ${pct(mean(v.map((r) => Number(r.won))))}`;
+        })
+        .join("; ")}`,
+    );
+    console.log(
+      "| cinder | taken | won | flaw gone in | after (s) | object's share | by trade |\n|---|---|---|---|---|---|---|",
+    );
+    T.cinders.forEach(({ name }, k) => {
+      // Two in hand, so that dying early does not count against the first.
+      const v = held.filter(
+          (r) => r.cinders.length === 2 && r.cinders.some((c) => c[0] === k),
+        ),
+        c = v.flatMap((r) => r.cinders.filter((c) => c[0] === k)),
+        gone = c.filter((c) => c[2]);
+      console.log(
+        `| ${name} | ${v.length} | ${pct(mean(v.map((r) => Number(r.won))))} | ${pct(gone.length / c.length)} | ${f(mean(gone.map((c) => c[2])), 0)} | ${pct(mean(v.map((r) => r.object)))} | ${[0, 1, 2].map((p) => pct(mean(v.filter((r) => r.path === p).map((r) => Number(r.won))))).join("/")} |`,
+      );
+    });
+    console.log(
+      "flaw lasts by trade (s): " +
+        [0, 1, 2]
+          .map((p) => {
+            const c = held
+              .filter((r) => r.path === p)
+              .flatMap((r) => r.cinders);
+            return `${T.trades[p]} ${f(mean(c.filter((c) => c[2]).map((c) => c[2])), 0)}, gone in ${pct(c.filter((c) => c[2]).length / c.length)}`;
+          })
+          .join("; "),
+    );
+  }
+  console.log(
+    "\n| engine | runs | bound at (s) | share since | most | share of the run | wins |\n|---|---|---|---|---|---|---|",
+  );
+  for (const [k, e] of T.engines.entries()) {
+    const v = all.flatMap((l) =>
+        l.runs.filter((r) => r.engine === k && r.t - r.bound > 15),
+      ),
+      s = v.map((r) => r.share).sort((a, b) => a - b);
+    console.log(
+      `| ${e[0]} | ${v.length} | ${f(mean(v.map((r) => r.bound)), 0)} | ${pct(mean(s))} | ${pct(s[Math.floor(s.length * 0.95)] ?? NaN)} (95th) | ${pct(mean(v.map((r) => r.part)))} | ${pct(mean(v.map((r) => Number(r.won))))} |`,
+    );
+  }
+  const later = all.flatMap((l) => l.runs.filter((r) => r.level_ >= 7));
+  console.log(
+    "bound in",
+    pct(mean(later.map((r) => Number(r.engine >= 0)))),
+    "of runs from 2-3 on",
+  );
+  const asks = [
+    ...new Set(all.flatMap((l) => l.runs.flatMap((r) => Object.keys(r.asked)))),
+  ];
+  console.log(
+    "screens a stage:",
+    [
+      ["1-1 to 2-1", 0, 5],
+      ["2-2 and later", 6, 99],
+    ]
+      .map(([k, a, b]) => {
+        const v = all.flatMap((l) =>
+          l.runs.filter(
+            (r) => r.level_ >= a && r.level_ <= b && r.won && !r.streets.length,
+          ),
+        );
+        return (
+          k +
+          " " +
+          asks
+            .map((q) => q + " " + f(mean(v.map((r) => r.asked[q] ?? 0)), 2))
+            .join(" ") +
+          " all " +
+          f(
+            mean(
+              v.map((r) => Object.values(r.asked).reduce((x, y) => x + y, 0)),
+            ),
+            2,
+          )
+        );
+      })
+      .join("; "),
+  );
   if (process.env.STREET) stops(all, names, mean, pct, f);
   const lit = all.flatMap((l) =>
     l.runs.filter((r) => r.level_ >= 11 && !r.key.startsWith("e")),

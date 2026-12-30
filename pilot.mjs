@@ -42,12 +42,10 @@ export function answer(r, branch = 0, onGear = () => {}, careless = 0) {
     if (kind === "gear") onGear(r.finds.shift());
     if (kind === "branch") r.choosePath(branch);
     if (kind === "risk") r.answer(r.hp > C.risk.pain + 40);
-    if (kind === "rune") {
-      const c = pick(r.runeCards());
-      if (!c) return;
-      r.engrave(c.s, c.i, c.also);
-    }
-    if (kind === "awaken") r.wakeSkill(pick(r.sleepers));
+    if (kind === "stoke") r.stoke(pick(r.cinderCards));
+    if (kind === "bind")
+      if (Math.random() < 0.95) r.bind(pick(r.bindable));
+      else r.leave();
     if (kind === "level") {
       const cards = r.cards(),
         by = (k) => cards.find((c) => c.kind === k);
@@ -59,6 +57,14 @@ export function answer(r, branch = 0, onGear = () => {}, careless = 0) {
       r.take(
         (r.stats.reduce((a, b) => a + b) < 2 && r.choice > 1 && by("stat")) ||
           by("new") ||
+          // Half of the players have found out which skills belong together and
+          // raise those first. Nothing on screen says so.
+          cards.find(
+            (c) =>
+              c.kind === "up" &&
+              (r.knows ??= Math.random() < 0.5) &&
+              r.couples.some((v) => v.parts.includes(c.id)),
+          ) ||
           by("up") ||
           by("stat") ||
           (low && by("heal")) ||
@@ -81,6 +87,8 @@ export function dodge(
   const t = r.t,
     noticed = (at, warning) => t >= at - warning + reaction;
   const speed = C.speed * (1 + C.speedStep * r.stats[1]);
+  // Less light, less seen.
+  if (r.flaw("light")) sight = Math.min(sight, r.flaw("light"));
   const mobs = r.mobs.filter((v) => dist(v, r.p) < sight);
   const lanes = mobs
     .filter((v) => v.dash && noticed(v.dash.at, C.dash.windup))

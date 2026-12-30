@@ -58,6 +58,9 @@ const calm = (level = 0, kit = undefined) => {
   });
   r.nextVent = r.nextTram = 999;
   r.startled = 9;
+  // These tests hold the walker still for other reasons.
+  r.stood = 1e9;
+  r.anchor = { x: 0, y: 0 };
   r.skills = [];
   return r;
 };
@@ -176,27 +179,28 @@ test("umbrellas shelter neighbours, irons leave heat, suitcases open once", () =
     s.step(0.02, 0, 0);
     assert.equal(s.mobs.length, 0);
   }));
-test("a boss stage ends with its boss, another by surviving, both can be lost", () => {
-  const b = calm(4);
-  b.t = 215;
-  b.final = true;
-  b.mobs = [mob(3, 200, 0, 0), mob(0, 250)];
-  b.step(0.02, 0, 0);
-  assert.ok(b.won && !b.done && b.loot.length >= 2);
-  assert.ok(b.loot.filter((l) => l.item).every((l) => l.item.rarity >= 1));
-  wait(b, 2.6);
-  assert.ok(b.done && !b.cause);
-  const late = calm(4);
-  late.t = 299.99;
-  late.final = true;
-  late.mobs = [mob(3, 300)];
-  late.step(0.02, 0, 0);
-  assert.ok(late.cause && !late.won);
-  const s = calm(0);
-  s.t = 179.99;
-  s.step(0.02, 0, 0);
-  assert.ok(s.done && s.won && !s.cause);
-});
+test("a boss stage ends with its boss, another by surviving, both can be lost", () =>
+  seeded(5, () => {
+    const b = calm(4);
+    b.t = 215;
+    b.final = true;
+    b.mobs = [mob(3, 200, 0, 0), mob(0, 250)];
+    b.step(0.02, 0, 0);
+    assert.ok(b.won && !b.done && b.loot.length >= 2);
+    assert.ok(b.loot.filter((l) => l.item).every((l) => l.item.rarity >= 1));
+    wait(b, 2.6);
+    assert.ok(b.done && !b.cause);
+    const late = calm(4);
+    late.t = 299.99;
+    late.final = true;
+    late.mobs = [mob(3, 300)];
+    late.step(0.02, 0, 0);
+    assert.ok(late.cause && !late.won);
+    const s = calm(0);
+    s.t = 179.99;
+    s.step(0.02, 0, 0);
+    assert.ok(s.done && s.won && !s.cause);
+  }));
 test("carriers always drop a piece that can be picked up, plain enemies rarely", () =>
   seeded(3, () => {
     const r = calm(0);
@@ -581,7 +585,7 @@ test("a version 1 save keeps everything and opens every in-run idea", () => {
   const r = new Run(0, 3, -1, stage(0));
   assert.ok(!r.can("rune"));
   r.veteran = true;
-  assert.ok(r.can("rune") && r.can("awaken"));
+  assert.ok(r.can("rune") && r.can("bind"));
   // Reading it again changes nothing.
   assert.deepEqual(saves.read(JSON.stringify(s)), s);
 });
@@ -607,7 +611,7 @@ test("a version 2 save turns its thick fog into ranks and loses nothing", () => 
   const s = saves.read(JSON.stringify(old));
   assert.deepEqual(
     [s.coins, s.scrap, s.worn, s.memories, s.trade],
-    [77, 9, [0, 4, 0], [2], [10, 20, 30]],
+    [77, 9, [0, 4, 0], [2], [10, 20, 30, 0]],
   );
   assert.equal(s.items[0].own, -1);
   assert.equal(saves.rankOpen(s, 0), 4);
@@ -824,9 +828,11 @@ test("saves written by every published version load with nothing lost", () => {
       "records",
       "memories",
       "worn",
-      "trade",
     ])
       if (raw[k] !== undefined) assert.deepEqual(s[k], raw[k], name + " " + k);
+    // Later trades only add places at the end.
+    if (raw.trade)
+      assert.deepEqual(s.trade.slice(0, raw.trade.length), raw.trade, name);
     assert.equal(s.items.length, raw.items?.length ?? 0);
     for (const [i, item] of (raw.items ?? []).entries())
       for (const k in item)
@@ -886,7 +892,7 @@ test("damaged version 2 saves are repaired, not trusted", () => {
     [s.worn, s.memories, Object.keys(s.stages)],
     [[0, 0, 3], [2], ["1-1"]],
   );
-  assert.deepEqual([s.offer, s.live, s.begin], [null, null, [3, 6, 9]]);
+  assert.deepEqual([s.offer, s.live, s.begin], [null, null, [3, 6, 9, 12]]);
   assert.equal(s.next, 5);
   assert.equal(s.pity.length, 9);
   assert.deepEqual(saves.read(JSON.stringify(s)), s);
@@ -1036,7 +1042,7 @@ test("both languages have every line, and each says something", () => {
     const names = [
       ...t.enemies,
       ...t.skills.map((v) => v[0]),
-      ...t.awakenings.map((v) => v[0]),
+      ...t.engines.map((v) => v[0]),
       ...t.traits.map((v) => v.name),
       ...t.owns.map((v) => v.name),
       ...t.marks.map((v) => v.name),
@@ -1487,4 +1493,209 @@ test("every horde has a way through for every trade at plain gear", () => {
           });
         assert.ok(lived, [stage(level).key, T.trades[path], kind].join(" "));
       }
+});
+
+test("the numbers on a card are the ones the fight uses", () =>
+  seeded(83, () => {
+    for (const path of [0, 1, 2])
+      for (const level of [-1, 0, 9])
+        for (const id of [0, 1, 2, 3 + path * 3, 4 + path * 3, 5 + path * 3])
+          for (const l of [1, 2, 3])
+            for (const x of [-1, ...C.fits[id]]) {
+              const st = level < 0 ? undefined : stage(level);
+              tune(st);
+              const kit = gear.kit(
+                  [item({ slot: 0, plus: 3, lines: [] })],
+                  2,
+                  path,
+                ),
+                r = new Run(path, id, -1, st, st ? kit : undefined);
+              Object.assign(r, {
+                t: 20,
+                next: 9e9,
+                nextSteam: 9e9,
+                readyAt: 9e9,
+              });
+              r.stats[0] = l - 1;
+              const s = { ...skill(id), l, r: x < 0 ? [] : [x] },
+                said = r.facts(s);
+              r.skills = [s];
+              // Every blow on one plain target is what the card says.
+              const blows = [],
+                deal = r.deal.bind(r);
+              r.deal = (m, n, by) => {
+                const before = m.hp;
+                deal(m, n, by);
+                if (by === s) blows.push(before - m.hp);
+              };
+              r.mobs = [mob(0, C.skills[id][2] ? 60 : 40, 0, 1e7)];
+              r.cast(s);
+              assert.ok(
+                Math.abs(blows[0] - said.damage) <= 0.6,
+                [T.skills[id][0], l, x, level, blows[0], said.damage].join(" "),
+              );
+              assert.ok(Math.abs(s.next - r.t - said.every) < 0.006);
+              if (x !== 2)
+                assert.ok(Math.abs(r.hits[0].radius / 10 - said.area) < 0.06);
+              // A crowd all round: it aims at as many as the card says.
+              if (said.targets) {
+                r.hits = [];
+                r.mobs = Array.from({ length: 60 }, (_, i) =>
+                  mob(
+                    0,
+                    Math.cos(i * 2.4) * (30 + i * 3),
+                    Math.sin(i * 2.4) * (30 + i * 3),
+                    1e7,
+                  ),
+                );
+                r.cast(s);
+                assert.equal(
+                  r.hits.length,
+                  said.targets,
+                  [T.skills[id][0], l, x].join(" "),
+                );
+              }
+            }
+  }));
+
+test("an old save knows only what it proves, and finds survive a round trip", () => {
+  const plain = saves.read(null);
+  assert.deepEqual(plain.known, []);
+  // One trade played at all: the state its first skill cannot do without.
+  assert.deepEqual(
+    saves.read(JSON.stringify({ v: 3, trade: [0, 40, 0] })).known,
+    ["s3"],
+  );
+  assert.deepEqual(
+    saves.read(
+      JSON.stringify({ v: 2, records: { 0: { runs: 2 }, 2: { runs: 1 } } }),
+    ).known,
+    ["s1", "s2"],
+  );
+  const s = saves.read(
+    JSON.stringify({ known: ["r2", "r2", "p5-3", "p5-1", "r9", "x", 4, "a8"] }),
+  );
+  assert.deepEqual(s.known, ["r2", "p5-3", "a8"]);
+  assert.deepEqual(saves.read(JSON.stringify(s)), s);
+});
+test("a discovery is made once, by the thing itself", () => {
+  const r = calm(8);
+  r.mobs = [mob(0, 60, 0, 1e5), mob(0, 90, 0, 1e5)];
+  r.ignite(r.mobs[0], 1);
+  r.ignite(r.mobs[1], 1);
+  assert.deepEqual(
+    r.news.map((n) => n.key),
+    ["s0"],
+  );
+  r.skills = [{ ...skill(3), r: [3] }];
+  r.cast(r.skills[0]);
+  assert.ok(r.known.has("n3") && r.known.has("p3-3") && !r.known.has("p3-4"));
+  r.cast(r.skills[0]);
+  const keys = r.news.map((n) => n.key);
+  assert.equal(new Set(keys).size, keys.length);
+});
+
+test("standing still loses fast with every trade, a walker hardly notices", () => {
+  for (const level of [0, 1, 2, 3, 4])
+    for (const path of [0, 1, 2]) {
+      const died = [],
+        early = [],
+        walked = [];
+      for (let i = 0; i < 4; i++)
+        seeded(900 + level * 31 + path * 7 + i * 101, () => {
+          const make = () => {
+            const st = stage(level);
+            tune(st);
+            const worn = [0, 1, 2]
+              .filter((k) => k < level)
+              .map((slot) => ({
+                ...gear.make(level, 1, 0, slot),
+                plus: level > 2 ? 2 : 0,
+              }));
+            return new Run(path, 3 + path * 3, -1, st, gear.kit(worn, 0, path));
+          };
+          const r = make();
+          let calm = 0;
+          while (!r.cause && r.t < 90) {
+            r.step(1 / 30, 0, 0);
+            answer(r, 0);
+            if (r.t < 11) calm = r.hp / r.full;
+          }
+          early.push(calm);
+          died.push(r.t);
+          const w = make();
+          while (!w.cause && w.t < 60) {
+            const { x, y } = dodge(w);
+            w.step(1 / 30, x, y);
+            answer(w, 0);
+          }
+          walked.push(w.hp / w.full);
+        });
+      const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length,
+        tag =
+          stage(level).key + " " + T.trades[path] + " " + died.map(Math.round);
+      assert.ok(Math.max(...died) < (level ? 46 : 50), tag);
+      // The first seconds are free, the rest is not.
+      assert.ok(mean(early) > 0.72, tag + " calm " + mean(early));
+      assert.ok(mean(died) > 15, tag);
+      assert.ok(mean(walked) > 0.8, tag + " walked " + mean(walked));
+    }
+});
+test("a trade is one complete entry in each place and every card has a name", async () => {
+  const { trades, roman, skillsOf } = await import("./trades.ts"),
+    { objects } = await import("./objects.ts"),
+    { arcana } = await import("./text/arcana.ts"),
+    { en } = await import("./text/en.ts"),
+    { th } = await import("./text/th.ts");
+  assert.equal(arcana.length, 22);
+  assert.deepEqual([0, 4, 9, 16, 18, 21].map(roman), [
+    "0",
+    "IV",
+    "IX",
+    "XVI",
+    "XVIII",
+    "XXI",
+  ]);
+  assert.equal(new Set(trades.map((t) => t.arcana)).size, trades.length);
+  assert.equal(objects.length, trades.length);
+  // No skill belongs to two trades.
+  const all = trades.flatMap((_, i) => skillsOf(i));
+  assert.equal(new Set(all).size, all.length);
+  for (const w of [en, th]) {
+    for (const list of [w.trades, w.branches, w.relics, w.playstyle, w.range])
+      assert.equal(list.length, trades.length);
+    assert.equal(w.trade.sides.length, 2);
+  }
+  const files = readdirSync("public");
+  for (const t of trades)
+    for (const f of [t.art + ".png", `portrait-${t.art}-calm-face.png`])
+      assert.ok(files.includes(f), f);
+  // Saves made before a trade existed gain a place for it and lose nothing.
+  const s = saves.read(JSON.stringify({ v: 3, trade: [40], last: 9 }));
+  assert.equal(s.trade.length, trades.length);
+  assert.deepEqual([s.trade[0], s.last], [40, 0]);
+});
+
+test("the bell ringer joins with the second district and is never promised", async () => {
+  const { company, star } = await import("./stages.ts"),
+    s = saves.read(null);
+  saves.muster(s);
+  assert.equal(company.size, 3);
+  for (let i = 0; i < 15; i++) assert.ok(star(i).trade < 3);
+  // Somebody never met cannot be the last one played.
+  assert.equal(saves.read(JSON.stringify({ ...s, last: 3 })).last, 0);
+  const st = stage(9);
+  saves.settle(s, st, 1, {
+    t: 260,
+    won: true,
+    purse: 1,
+    power: 100,
+    left: 40,
+  });
+  saves.muster(s);
+  assert.equal(company.size, 4);
+  assert.equal(star(8).trade, 3);
+  assert.ok([6, 7].includes(star(8).own));
+  assert.equal(saves.read(JSON.stringify({ ...s, last: 3 })).last, 3);
+  company.size = 3;
 });

@@ -8,7 +8,9 @@ import {
 } from "node:worker_threads";
 import { Run } from "./rules.ts";
 import { C, setMinutes } from "./config.ts";
-import { T } from "./words.ts";
+import { T, skillText } from "./words.ts";
+const nameSkill = (id) => skillText(id)[0];
+import { skillsOf } from "./trades.ts";
 import { circle, dodge, answer } from "./pilot.mjs";
 // Try values without editing config: TUNE='{"dash":{"rest":6}}' node balance.mjs
 for (const [k, v] of Object.entries(JSON.parse(process.env.TUNE || "{}")))
@@ -20,13 +22,15 @@ const seeds = Number(process.argv[2] || 12),
   minutes = Number(process.argv[4] || 5);
 if (minutes !== 5) setMinutes(minutes);
 const styles = { idle: () => ({ x: 0, y: 0 }), circle, dodge: (r) => dodge(r) };
-const names = ["sweep", "mirror", "carrier"];
+const names = ["sweep", "mirror", "carrier", "ringer"];
 const total = (r) =>
-  r.skills.reduce((s, v) => s + v.damage, 0) + r.relicDamage + r.reactDamage;
+  [...r.skills, ...r.scrapped].reduce((s, v) => s + v.damage, 0) +
+  r.relicDamage +
+  r.reactDamage;
 function play(steer, seed, path, branch) {
   let n = (seed * 7919 + path * 131 + branch * 17) % 2147483647;
   Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
-  const start = 3 + path * 3 + (process.env.STARTS ? seed % 3 : 0),
+  const start = skillsOf(path)[process.env.STARTS ? seed % 3 : 0],
     r = new Run(path, start, seed % C.nights.length),
     hurt = {},
     power = [];
@@ -50,7 +54,7 @@ function play(steer, seed, path, branch) {
   }
   const all = total(r);
   return {
-    key: names[path] + " " + T.branches[path][branch].name,
+    key: names[path] + " " + T.trade.sides[branch],
     night: T.nights[r.tonight].name,
     won: r.won && !r.cause,
     t: r.t,
@@ -65,7 +69,10 @@ function play(steer, seed, path, branch) {
     hurt,
     power,
     shares: [
-      ...r.skills.map((v) => [T.skills[v.id][0], v.damage / all]),
+      ...[...r.skills, ...r.scrapped].map((v) => [
+        nameSkill(v.id),
+        v.damage / all,
+      ]),
       ["object", r.relicDamage / all],
       ["reactions", r.reactDamage / all],
     ],
@@ -83,7 +90,7 @@ if (!isMainThread) {
   const rows = [];
   for (const [i, { style, seed }] of jobs.entries()) {
     if (i % workerData.of !== workerData.part) continue;
-    for (let a = 0; a < 3; a++)
+    for (let a = 0; a < names.length; a++)
       for (let b = 0; b < 2; b++)
         rows.push({ style, ...play(styles[style], seed, a, b) });
   }
@@ -157,7 +164,7 @@ function report(style, rows) {
         .join(", "),
     );
     console.log("early / mean / late (share of runs that got there)");
-    for (const k of ["wake", "branch", "awaken", "cap"])
+    for (const k of ["wake", "branch", "bind", "cap"])
       console.log(" ", k, when(rows, k));
     console.log(
       "power per 30 s",
@@ -178,7 +185,7 @@ function report(style, rows) {
       "coins",
       avg("coins"),
       "screens",
-      ["level", "rune", "branch", "awaken", "risk"]
+      ["level", "stoke", "branch", "bind", "risk"]
         .map((k) => k + " " + mean(rows.map((r) => r.asked[k] ?? 0)).toFixed(1))
         .join(" "),
       "reactions",

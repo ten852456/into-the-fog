@@ -1,3 +1,4 @@
+import { trades } from "./trades.ts";
 // Pixel sheets from public/. Paths stay relative so the game runs under any folder.
 type Clip = { frames: number[]; ms: number; loop: boolean };
 type Sheet = {
@@ -11,8 +12,17 @@ type Sheet = {
 };
 export const asset = (name: string) => import.meta.env.BASE_URL + name;
 // Everything a run needs. Portraits come right after, memory cards on demand.
-const names = ["sprites", "monsters", "effects", "icons", "gear", "town"];
-export const cards = ["sweep", "mirror", "carrier"];
+const names = [
+  "sprites",
+  "monsters",
+  "effects",
+  "icons",
+  "engines",
+  "cinders",
+  "gear",
+  "town",
+];
+export const cards = trades.map((t) => t.art);
 export const sheets: Record<string, Sheet> = {};
 // Kept in memory so the browser does not decode them again.
 const held: HTMLImageElement[] = [];

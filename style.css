@@ -442,62 +442,346 @@ p {
 }
 
 /* Trade */
-.round.who {
-  width: 60px;
-  height: 60px;
-  overflow: hidden;
-  place-items: start center;
+.who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1.5 1 196px;
+  min-height: 60px;
+  padding: 4px 10px 4px 4px;
+  text-align: left;
 }
-.who .art {
-  translate: 0 -8px;
+.who span {
+  flex: 1;
 }
-.portrait {
-  flex: 1 1 200px;
-  min-height: 150px;
-  overflow: hidden;
+.who .art,
+.rematch .art {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+/* One dot of the lettering on the plates. */
+.tarot-face {
+  --dot: 2px;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+}
+.frame-art,
+.tarot-face img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 5px;
+}
+.tarot-face.reversed .frame-art {
+  rotate: 180deg;
+}
+.tarot-face .number,
+.tarot-face .name {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--dot) * 2) calc(var(--dot) * 3);
+  color: #2a1608;
+  background: linear-gradient(#f3cf86, #c98f45 55%, #a96a2c);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 2px #3a2010,
+    inset 0 1px #ffeab8;
+}
+.tarot-face .number {
+  top: -4px;
+  min-width: calc(var(--dot) * 13);
+}
+.tarot-face .name {
+  bottom: -4px;
+  padding-inline: calc(var(--dot) * 2);
+}
+.tarot-face svg {
+  shape-rendering: crispEdges;
+}
+.trade article {
+  padding-inline: 8px;
+}
+.trade .bar {
+  padding-inline: 8px;
+}
+.hand {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 16px 0 4px;
+}
+.tarot {
   position: relative;
   display: grid;
+  grid-template-rows: auto 2.6em auto 1.4em;
+  align-content: start;
   justify-items: center;
-  background: radial-gradient(
-    ellipse at 50% 60%,
-    color-mix(in srgb, var(--c) 38%, transparent),
-    transparent 68%
-  );
+  gap: 8px;
+  padding: 0;
+  background: none;
+  transition: translate 0.18s ease-out;
 }
-.portrait .art {
-  width: 400px;
-  height: 520px;
-  max-width: none;
+.tarot strong {
+  font-size: var(--s);
+  padding-top: 6px;
+  align-self: center;
 }
-.portrait:after {
+.tarot .last {
+  font-weight: 400;
+}
+.tarot[aria-pressed="true"] {
+  translate: 0 -12px;
+  box-shadow: none;
+  z-index: 2;
+}
+.tarot[aria-pressed="true"] .tarot-face {
+  box-shadow:
+    0 0 0 3px var(--c),
+    0 0 34px var(--c);
+  border-radius: 6px;
+}
+.tarot[aria-pressed="true"] img {
+  filter: brightness(1.22);
+}
+.fan {
+  display: flex;
+  gap: 0;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  position: relative;
+  scrollbar-width: none;
+  margin-inline: -8px;
+  padding: 28px calc(50% - 56px) 24px;
+}
+.trade .fan,
+.trade .fan * {
+  touch-action: pan-x;
+}
+.fan .tarot {
+  flex: 0 0 164px;
+  margin-inline: -26px;
+  scroll-snap-align: center;
+  transform-origin: 50% 130%;
+  rotate: calc(var(--lean, 0) * 7deg);
+}
+/* Only the card in the middle has room for its words. */
+.fan .tarot > :not(.tarot-face) {
+  opacity: clamp(0, calc(1.6 - var(--sink, 0) * 2.6), 1);
+}
+/* Before one is tapped the cards use the free room below them. Only the straight
+   pipes of the frame grow, and the art inside is shown closer. */
+.tall .tarot-face {
+  height: clamp(170px, 46dvh, 396px);
+  aspect-ratio: auto;
+}
+.tall .frame-art {
+  position: relative;
+}
+.tall .frame-art:after {
   content: "";
   position: absolute;
-  inset: auto 0 0;
-  height: 48px;
-  background: linear-gradient(transparent, var(--night));
+  inset: 0;
+  border: 8px solid transparent;
+  border-image: var(--frame) 17 / 8px stretch;
+}
+.tall img {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  /* Just past the card's own frame. */
+  object-fit: cover;
+  object-position: var(--focus) 50%;
+  object-view-box: inset(12px);
+}
+/* The rays fade out at the edge, a card must not. */
+.rays:has(.guest) {
+  mask: none;
+  background: radial-gradient(#f2b36b3d, transparent 68%);
+}
+.guest {
+  width: 220px;
+  --dot: 3px;
+}
+.guest .tarot-face {
+  --dot: 3px;
+}
+/* Four stand two by two, so each stays as large as three abreast. */
+.four {
+  --wide: clamp(76px, 13.6dvh, 116px);
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-template-columns: repeat(2, auto);
+  justify-content: space-evenly;
+  gap: 14px 0;
+  padding-top: 14px;
+}
+.four.tall {
+  --wide: min(42vw, 176px, 21dvh);
+}
+.four .tarot {
+  width: max(var(--wide), 164px);
+  grid-template-rows: auto auto;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+}
+.four .tarot-face {
+  grid-column: 1/-1;
+  justify-self: center;
+  width: var(--wide);
+}
+.four.tall .tarot-face {
+  height: clamp(140px, 26.4dvh, 226px);
+}
+.four .tarot strong {
+  padding-top: 4px;
+}
+.four .tarot[aria-pressed="true"] {
+  translate: 0 -5px;
+}
+.four + .stand {
+  min-height: 118px;
+}
+.four .last {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  background: #0d1a26e6;
+  border-radius: 8px;
+  padding: 0 8px;
+}
+.tall + .stand {
+  min-height: 0;
+}
+.stand {
+  flex: 1 1 150px;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 14px;
+}
+.stand canvas {
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 96px;
+  height: 0;
+  border-radius: 14px;
+}
+.stand.lit canvas {
+  background: radial-gradient(
+    ellipse at 50% 60%,
+    color-mix(in srgb, var(--c) 30%, #101d28),
+    #101d28 72%
+  );
 }
 .about {
-  padding-bottom: 4px;
+  min-height: 58px;
   display: grid;
+  align-content: start;
+  justify-items: center;
   gap: 4px;
 }
-.deck {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
+.trade .main:disabled {
+  opacity: 0.4;
 }
-.pickTrade {
-  width: 88px;
-  height: 80px;
-  padding: 0;
-  overflow: hidden;
+.pick .tarot-face img,
+.mini-card img {
+  image-rendering: auto;
+}
+.mini-card {
+  display: inline-block;
+  width: 32px;
+  vertical-align: middle;
+}
+.held {
+  width: 118px;
+  flex-shrink: 0;
+}
+.turning {
+  background: none;
   display: grid;
-  place-items: start center;
-  opacity: 0.6;
+  justify-items: center;
+  gap: 14px;
+  min-width: 100vw;
+  min-height: 100dvh;
+  align-content: center;
+  border-radius: 0;
 }
-.pickTrade[aria-pressed="true"] {
-  opacity: 1;
-  box-shadow: 0 0 0 3px var(--c);
+.turning .tarot-face {
+  --dot: 4px;
+  width: 260px;
+  margin-bottom: 8px;
+  filter: drop-shadow(0 0 30px var(--c));
+  animation: lift 0.5s ease-out;
+}
+/* Upright settles where it stood. Reversed swings round. */
+.turning img {
+  animation: settle 0.9s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.turning .reversed img {
+  animation: swing 0.9s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+@keyframes lift {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+@keyframes settle {
+  from {
+    rotate: -14deg;
+  }
+}
+@keyframes swing {
+  from {
+    rotate: 0deg;
+  }
+}
+/* Play again and Change: one size, side by side. */
+.rematch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+.rematch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 6px 10px;
+  text-align: left;
+}
+.rematch.lead button {
+  color: var(--ink);
+  background: linear-gradient(#ffdc8b, #f6a44e);
+  font-size: var(--m);
+  box-shadow: 0 4px #a45127;
+}
+.rematch.lead .ic {
+  color: var(--ink);
+}
+.end .go {
+  flex-direction: column;
+  align-items: stretch;
+}
+.end .go .main {
+  flex: none;
 }
 
 /* Map */
@@ -725,6 +1009,15 @@ p {
   align-items: center;
   gap: 8px 16px;
 }
+.cards {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 12px;
+  margin-block: auto;
+}
+.picks:after {
+  display: none;
+}
 .badge {
   color: var(--ink);
   background: var(--gold);
@@ -735,8 +1028,186 @@ p {
   top: -8px;
   right: 12px;
 }
-.pick.rune {
+.pick {
   flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.pick .pic {
+  width: 72px;
+}
+.badge .ic {
+  color: var(--ink);
+}
+/* One card in two halves: the same skill with either of its runes. */
+.halves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+.both {
+  grid-column: 1/-1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+.both .badge {
+  top: 0;
+  right: 4px;
+}
+.pick.half {
+  align-content: space-between;
+  padding: 8px;
+  gap: 6px 10px;
+  min-height: 0;
+}
+.pick.half .pic {
+  width: 48px;
+}
+.pick.half .say {
+  gap: 0;
+}
+.pick.half .say strong {
+  font-size: var(--s);
+}
+.pick.half .where {
+  display: none;
+}
+/* Which place on the bar below this card is about. */
+.where {
+  position: absolute;
+  right: 12px;
+  top: 34px;
+  display: flex;
+  gap: 3px;
+}
+.where i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #0d1a26;
+}
+.where i.on {
+  background: var(--ivory);
+}
+.kit {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.place {
+  width: 58px;
+  height: 66px;
+  border-radius: 14px;
+  background: #142431;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+}
+.place.none {
+  border: 2px dotted #47606e;
+  background: none;
+}
+.place .pips i {
+  width: 7px;
+  height: 7px;
+}
+.place.lit {
+  box-shadow: 0 0 0 3px var(--ivory);
+}
+.hint {
+  text-align: center;
+}
+/* Held open: the numbers lie over the card and leave with the finger. */
+.pick > .facts,
+#peek {
+  background: #101d28;
+  text-align: left;
+}
+.pick > .facts {
+  position: absolute;
+  inset: 0;
+  min-height: 100%;
+  height: max-content;
+  z-index: 2;
+  padding: 12px 16px;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 2px var(--ivory),
+    0 12px 30px #000c;
+}
+.pick.open {
+  z-index: 3;
+}
+dl {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+dd {
+  margin: 0;
+  white-space: nowrap;
+}
+dl b {
+  background: #2c7257;
+  border-radius: 6px;
+  padding: 0 6px;
+}
+.facts p,
+#peek p {
+  margin-top: 6px;
+  text-wrap: wrap;
+}
+#peek {
+  position: fixed;
+  z-index: 9;
+  width: min(330px, calc(100vw - 16px));
+  padding: 12px 16px;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 2px var(--ivory),
+    0 12px 30px #000c;
+  pointer-events: none;
+}
+#peek section {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+#ring {
+  position: fixed;
+  z-index: 10;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+#ring circle {
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 3;
+  stroke-dasharray: 176;
+  animation: fillring 0.3s linear both;
+}
+@keyframes fillring {
+  from {
+    stroke-dashoffset: 176;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+[data-hold] {
+  -webkit-touch-callout: none;
 }
 .demo {
   width: 100%;
@@ -840,6 +1311,23 @@ p {
   100% {
     opacity: 0;
   }
+}
+
+.pick .pic:has(.ico + .ico) {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.pair {
+  display: flex;
+}
+.pair .ico + .ico {
+  margin-left: -20px;
+}
+.flaw {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 /* Gear */
@@ -1122,6 +1610,22 @@ p {
   font-weight: 400;
   align-content: start;
 }
+/* Not met yet: a shape and nothing else. */
+.dark {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+}
+.dark .ico {
+  filter: brightness(0) invert(0.32);
+}
+#tags .find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 4px;
+  animation: enter 0.2s;
+}
 .words .skills hr {
   grid-column: 1/-1;
   width: 100%;
@@ -1268,7 +1772,7 @@ textarea {
 #alerts .red {
   background: #6b2320;
 }
-#tags span,
+#tags .find,
 .arrow {
   position: absolute;
   translate: -50% -50%;
@@ -1367,8 +1871,12 @@ textarea {
   display: grid;
   place-items: center;
 }
-#hud nav .awake {
-  box-shadow: 0 0 0 2px #ffe499;
+/* A pair that can be bound: a dull bar first, bright once both are finished. */
+#hud nav .engine {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+#hud nav .engine.idle > .ico {
+  opacity: 0.45;
 }
 .sockets {
   position: absolute;
@@ -1409,6 +1917,30 @@ textarea {
   background: #0d1a26;
   border-radius: 10px;
   padding: 0 6px;
+}
+/* Cinders beside the object. A flaw still there shows how far it has burnt. */
+#relic .coals {
+  position: absolute;
+  left: 72px;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+}
+.coal {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 3px;
+}
+.coal > span {
+  line-height: 1.1;
+}
+/* Not clean yet. */
+.coal.raw > .ico {
+  filter: saturate(0.45) brightness(0.8);
+}
+.burns {
+  opacity: 0.9;
 }
 #hud #relic.woke {
   box-shadow: 0 0 0 3px var(--c);
@@ -1467,6 +1999,9 @@ main:not(.play):not(.level) ~ #gauge {
   padding-bottom: 30vh;
 }
 /* Short phones: tighter steps, and the way in always in reach. */
+.city .go .main {
+  flex: 1 1 130px;
+}
 .city .go {
   position: sticky;
   bottom: 0;

@@ -20,8 +20,12 @@ Original pixel drawings for this game by ten852456 with Codex: `icon-lab/icons.p
 
 ### Trade menu portraits
 
-The twelve transparent `public/portrait-*.png` files are AI-generated illustrations and their head-and-shoulders crops. OpenAI image generation used the original trade cards, item sheet and approved Letter Carrier study as references. Each trade was drawn as a calm and hurt pair, then cropped and scaled for the menu.
+The original twelve transparent `public/portrait-*.png` files are AI-generated illustrations and their head-and-shoulders crops. OpenAI image generation used the original trade cards, item sheet and approved Letter Carrier study as references. Each trade was drawn as a calm and hurt pair, then cropped and scaled for the menu.
 
 ### Typeface
 
 IBM Plex Sans Thai Looped, SIL Open Font License 1.1. The license ships as `font-license.txt`.
+
+### Bell Ringer
+
+The Bell Ringer card and paired portraits are original OpenAI image generations using the project?s own art as style references. The illustrations were resized, colour-mapped to the project palette and fitted to the existing brass frame and portrait crops. The forty walker frames were drawn separately with pixel primitives in Pillow and appended to the sprite atlas.

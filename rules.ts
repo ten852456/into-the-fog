@@ -1,3 +1,5 @@
+import { objects } from "./objects.ts";
+import { firstSkill, shared, skillsOf } from "./trades.ts";
 import { C, type Night } from "./config.ts";
 import { T } from "./words.ts";
 import {
@@ -22,10 +24,22 @@ export const skill = (id: number) => ({
   casts: 0,
   // Distance walked since the last cast, for the wide rune.
   walked: 0,
-  awake: false,
 });
 export type Skill = ReturnType<typeof skill>;
+// Bound engines sit in the skill list too, numbered far after the skills.
+export const ENGINE = 100;
+export const isEngine = (s: { id: number }) => s.id >= ENGINE;
+// The engine these two skills belong to, or -1.
+export const pairOf = (a: number, b: number) =>
+  C.engines.findIndex((e) => e.parts.includes(a) && e.parts.includes(b));
 // Fire, bell, soot, shard, mark, none: what a hit brings with it.
+export const validFind = (key: unknown) => {
+  if (typeof key !== "string") return false;
+  const p = /^p(\d+)-(\d)$/.exec(key);
+  return p
+    ? !!C.fits[Number(p[1])]?.includes(Number(p[2]))
+    : /^(s[0-3]|r[0-5]|n[0-5]|a\d|e[0-7])$/.test(key);
+};
 export const FIRE = 0,
   BELL = 1,
   SOOT = 2,
@@ -35,6 +49,7 @@ export const FIRE = 0,
 // Empty when the rune fits, otherwise the reason it does not.
 export function refusal(s: Skill, r: number) {
   if (!T.runes[r]) return T.noRune;
+  if (isEngine(s)) return T.engineRune;
   if (!C.fits[s.id].includes(r)) return T.refuse[r];
   if (s.r.length >= C.sockets) return T.runeFull;
   return "";
@@ -58,7 +73,8 @@ export function profile(s: Skill) {
     damage:
       damage * (1 + (s.l - 1) * C.levelGain) * (has(0) ? C.rune.split : 1),
     // Targets beyond the first.
-    extra: Number(s.id === 10) + Number(top && [0, 5, 7, 11].includes(s.id)),
+    extra:
+      Number(s.id === 10) + Number(top && [0, 5, 7, 11, 13].includes(s.id)),
     // Quick repeats from where you stand now.
     repeat: Number(s.id === 8) + Number(top && [1, 6, 8].includes(s.id)),
     hops: Number(s.id === 7) + Number(top && s.id === 9),
@@ -73,6 +89,8 @@ export function profile(s: Skill) {
 export type Card = {
   kind: "new" | "up" | "stat" | "heal" | "coins";
   id: number;
+  // The rune picked together with a last level.
+  rune?: number;
 };
 // Shapes of The Street Wakes.
 export const WALL = 0,
@@ -100,6 +118,27 @@ export type March = {
   // Ring: place from one edge of the gap to the other, and how far behind.
   place?: number;
   back?: number;
+};
+// A running engine. Each kind uses only the fields it needs.
+export type Engine = {
+  k: number;
+  parts: number[];
+  skill: Skill;
+  since: number;
+  next: number;
+  angle: number;
+  // Wheel: when it has to stop, and when it may turn again.
+  hot: number;
+  quiet: number;
+  // Where the walker was, newest last.
+  trail: (Point & { at: number })[];
+  // Snow patches and candles.
+  falls: (Point & { at: number; until: number; next: number })[];
+  waves: (Point & { at: number; sharp: boolean; done: Set<Mob> })[];
+  // The train's head, and whether it is on its way home.
+  head?: Point & { to: Point; home: boolean; gone: number; done: Set<Mob> };
+  // When each enemy may be touched again.
+  hits: Map<Mob, number>;
 };
 export type Mob = Point & {
   // Where the picture is pushed to. Never changes where the enemy stands.
@@ -132,6 +171,8 @@ export type Mob = Point & {
   guest?: boolean;
   // One of the many. Weak, plain and quick to fall.
   small?: boolean;
+  // A small scissors that dashes like the big ones.
+  keen?: boolean;
   // How empty its hands are, from 0 to 1.
   poor?: number;
   // How far it leads the walker, and to which side it swings out.
@@ -141,6 +182,10 @@ export type Mob = Point & {
   side?: number;
   // Its place in a horde, until the shape breaks up.
   march?: March;
+  // Throwing at someone who holds a spot: from how far, and when next.
+  post?: { far: number; next: number };
+  // A hard one that walks through the blows.
+  brute?: boolean;
   // Speed of the last step, for the test drivers.
   vx?: number;
   vy?: number;
@@ -214,6 +259,8 @@ export class Run {
     at: number;
     until: number;
     hot?: boolean;
+    // Thrown by one of the crowd: smaller, and gone as soon as it has landed.
+    thrown?: boolean;
   })[] = [];
   // Main trade object. Only the fields of the chosen trade ever change.
   nextPool = 0;
@@ -274,6 +321,31 @@ export class Run {
   meet(key: string) {
     this.seen.add(key);
   }
+  // The object worked: worn things that answer to it.
+  stir() {
+    this.meet("relic");
+    const quick = this.kit.lines[7];
+    if (quick && this.t >= this.hurried) {
+      this.hurried = this.t + 2;
+      for (const s of this.skills) s.next -= quick;
+      if (this.engine) this.engine.next -= quick;
+    }
+  }
+  // The hand bell's waves: out from where it tolled, then back to the walker.
+  tolls: (Point & {
+    at: number;
+    back: boolean;
+    radius: number;
+    done: Set<Mob>;
+  })[] = [];
+  get bellNeed() {
+    return (
+      ((this.is(3, 0) ? C.branch.full.need : C.bell.need) *
+        (this.own(7) ? 0.7 : 1)) /
+      this.tempo /
+      (this.rushing ? 2 : 1)
+    );
+  }
   // One activation of the trade's object.
   // With an angle it only reaches enemies inside the mirror's arc.
   release(
@@ -284,17 +356,13 @@ export class Run {
     touch: number,
     angle?: number,
   ) {
-    this.meet("relic");
-    const quick = this.kit.lines[7];
-    if (quick && this.t >= this.hurried) {
-      this.hurried = this.t + 2;
-      for (const s of this.skills) s.next -= quick;
-    }
+    this.stir();
     this.bursts.push({
       x: q.x,
       y: q.y,
       from: { x: from.x, y: from.y },
-      kind: this.path,
+      // Numbers above 2 are reactions, so later trades count downwards.
+      kind: this.path > 2 ? -this.path : this.path,
       at: this.t,
       radius,
       angle,
@@ -327,12 +395,14 @@ export class Run {
     const b = C.branch,
       own = by === "relic" || by === "react",
       worn = typeof by === "string" && !own;
+    if (!worn) amount *= this.force;
     if (this.stage && this.branch < 0 && !worn)
       amount *= C.storyDamage[this.path] ?? 1;
     let boost = own ? this.kit.object : this.kit.damage;
     if (by === "relic") {
       boost *= 1 + this.kit.lines[9] / 100;
       if (this.woken) amount *= C.woken.power;
+      amount *= 1 + this.boon("object");
     }
     let d = amount * (1 + this.stats[0] * C.powerStep) * boost;
     if (this.sheltered(m)) d *= C.canopy.guard;
@@ -384,16 +454,14 @@ export class Run {
       (m) => m !== except && m.hp > 0 && dist(m, q) <= radius + bulk(m),
     );
   }
-  name(text: string, at: Point) {
-    if (this.seen.has(text)) return;
-    this.seen.add(text);
-    this.labels.push({
-      x: at.x,
-      y: at.y,
-      text,
-      // Two at most on screen. Later names wait for their turn.
-      until: Math.max(this.t, this.labels.at(-2)?.until ?? 0) + C.firstUse,
-    });
+  // Everything the player has met so far, from the save, and what is new.
+  // Keys: s state, r reaction, n rune, p skill and rune, a attack.
+  known = new Set<string>();
+  news: (Point & { key: string; at: number })[] = [];
+  discover(key: string, at: Point) {
+    if (this.known.has(key)) return;
+    this.known.add(key);
+    this.news.push({ x: at.x, y: at.y, key, at: this.t });
   }
   // Plain state changes. These never start a reaction.
   ignite(m: Mob, damage: number, by?: Skill) {
@@ -401,19 +469,19 @@ export class Run {
     m.burnHit = Math.max(this.has(m.burn) ? (m.burnHit ?? 0) : 0, damage);
     m.burnBy = by;
     m.burn = this.t + C.burn.seconds * this.night("burn");
-    this.name(T.states[0].name, m);
+    this.discover("s0", m);
   }
   smear(m: Mob) {
     m.soot = this.t + C.soot.seconds;
-    this.name(T.states[1].name, m);
+    this.discover("s1", m);
   }
   seal(m: Mob) {
     m.mark = this.t + C.mark.seconds;
-    this.name(T.states[2].name, m);
+    this.discover("s2", m);
   }
   split(m: Mob) {
     m.crack = this.t + C.crack.seconds;
-    this.name(T.states[3].name, m);
+    this.discover("s3", m);
   }
   // A hit brings a state. If it meets another state the two react, once.
   affect(m: Mob, touch: number, damage: number, by?: Skill) {
@@ -474,7 +542,7 @@ export class Run {
     m.calm = this.t + C.react.rest;
     this.recent++;
     this.reactions++;
-    this.name(T.reactions[kind].name, m);
+    this.discover("r" + kind, m);
     this.bursts.push({
       x: m.x,
       y: m.y,
@@ -500,7 +568,7 @@ export class Run {
       until: this.t + C.cloud.seconds,
       radius: Math.min(C.cloud.most, old ? old.radius + C.cloud.grow : radius),
     };
-    this.name(T.reactions[3].name, q);
+    this.discover("r3", q);
   }
   // Fire touching the cloud sets all of it off.
   light(q: Point) {
@@ -509,7 +577,7 @@ export class Run {
     this.cloud = undefined;
     this.recent++;
     this.reactions++;
-    this.name(T.reactions[0].name, c);
+    this.discover("r0", c);
     this.bursts.push({
       x: c.x,
       y: c.y,
@@ -541,11 +609,6 @@ export class Run {
       if (m.doors && this.t > (m.born ?? 0) + C.doors.seconds) this.opened(m);
     }
     if (this.cloud) {
-      const follow = this.skills.find((s) => s.id === 4 && s.awake);
-      if (follow) {
-        this.cloud.x += (this.p.x - this.cloud.x) * Math.min(1, dt * 5);
-        this.cloud.y += (this.p.y - this.cloud.y) * Math.min(1, dt * 5);
-      }
       if (this.t >= this.cloud.until) this.cloud = undefined;
       else
         for (const m of this.around(this.cloud, this.cloud.radius)) {
@@ -612,7 +675,7 @@ export class Run {
   // Current numbers of the object, after waking and the branch.
   get furnaceNeed() {
     if (this.rushing) return C.furnace.need / 2;
-    const k = this.own(1) ? 0.7 : 1;
+    const k = (this.own(1) ? 0.7 : 1) / this.tempo;
     if (this.path !== 0 || this.branch < 0)
       return Math.ceil(C.furnace.need * k);
     return Math.ceil(C.branch[this.branch ? "sooty" : "ember"].need * k);
@@ -623,193 +686,26 @@ export class Run {
   }
   get blockEvery() {
     return (
-      (this.is(1, 0) ? C.branch.guard.every : C.mirror.every) *
-      (this.own(3) ? 0.65 : 1)
+      ((this.is(1, 0) ? C.branch.guard.every : C.mirror.every) *
+        (this.own(3) ? 0.65 : 1) *
+        (this.stage ? 1 : C.free.block)) /
+      this.tempo
     );
+  }
+  // How much faster the object works.
+  get tempo() {
+    return 1 + this.boon("valve");
   }
   get rankCap() {
     return this.is(2, 0) ? C.branch.hunt.cap : C.stamp.cap;
   }
-  relicStep() {
-    const { furnace, mirror, stamp, branch, woken } = C;
-    if (this.path === 0 && this.charge >= this.furnaceNeed) {
-      this.fullAt ||= this.t;
-      if (this.t >= this.fullAt + furnace.hold) {
-        this.charge = this.fullAt = 0;
-        const ember = this.is(0, 0),
-          sooty = this.is(0, 1),
-          touch = ember ? FIRE : SOOT,
-          radius =
-            (ember
-              ? branch.ember.radius
-              : sooty
-                ? branch.sooty.radius
-                : furnace.radius) * (this.own(1) ? 0.85 : 1),
-          damage = furnace.damage * (ember ? branch.ember.damage : 1);
-        this.release(this.p, this.p, radius, damage, touch);
-        if (this.woken)
-          this.pending.push({
-            at: this.t + woken.furnace.delay,
-            fn: () => {
-              this.release(
-                this.p,
-                this.p,
-                radius * woken.furnace.wider,
-                damage * woken.furnace.share,
-                touch,
-              );
-              if (sooty) this.gatherCloud(this.p, branch.sooty.cloud);
-            },
-          });
-        else if (sooty) this.gatherCloud(this.p, branch.sooty.cloud);
-      }
-    }
-    if (this.path === 1 && !this.echo && this.t >= this.swingAt) {
-      const foe = this.nearest(this.p, mirror.near);
-      if (foe) {
-        this.swingAt = this.t + mirror.swing * (this.rushing ? 0.5 : 1);
-        this.echo = {
-          ...this.p,
-          at: this.t + mirror.lag,
-          face: this.face,
-          foe,
-          strong: false,
-        };
-      }
-    }
-    if (this.path === 1 && this.echo && this.t >= this.echo.at) {
-      const e = this.echo,
-        alive = this.mobs.includes(e.foe as Mob) && (e.foe as Mob).hp > 0,
-        aim =
-          alive && dist(e, e.foe) <= mirror.radius
-            ? e.foe
-            : (this.nearest(e, mirror.radius) ?? e.foe),
-        angle = Math.atan2(aim.y - e.y, aim.x - e.x),
-        damage =
-          mirror.damage *
-          (this.own(3) ? 0.85 : 1) *
-          (1 + (this.level - 1) * mirror.level) *
-          (e.strong ? (this.is(1, 0) ? branch.guard.block : mirror.block) : 1);
-      let value = 0;
-      if (e.strong && this.is(1, 0))
-        value = this.release(e, e, mirror.radius, damage, SHARD);
-      else {
-        value = this.release(e, e, mirror.radius, damage, SHARD, angle);
-        // Awake, a second reflection covers your back.
-        if (this.woken)
-          value += this.release(
-            e,
-            e,
-            mirror.radius,
-            damage * woken.mirror.share,
-            SHARD,
-            angle + Math.PI,
-          );
-      }
-      if (this.is(1, 1))
-        for (const m of this.around(e, branch.shards.reach)
-          .sort((a, b) => dist(b, e) - dist(a, e))
-          .slice(0, branch.shards.count)) {
-          value += this.touchRelic(m, damage * branch.shards.share, SHARD);
-          this.hits.push({
-            x: m.x,
-            y: m.y,
-            from: { x: e.x, y: e.y },
-            line: false,
-            time: this.t,
-            color: C.skills[7][4],
-            radius: 26,
-            skill: 7,
-            rune: -1,
-          });
-        }
-      if (value)
-        this.callout = {
-          x: e.x,
-          y: e.y,
-          value: Math.round(value),
-          at: this.t,
-          strong: e.strong,
-        };
-      this.echo = undefined;
-    }
-    if (this.path === 2) {
-      if (
-        this.marked &&
-        (!this.mobs.includes(this.marked) ||
-          dist(this.marked, this.p) > stamp.near * 1.5)
-      )
-        this.marked = undefined;
-      if (!this.marked && this.t >= this.moveAt)
-        for (const m of this.mobs)
-          if (m.hp > (this.marked?.hp ?? 0) && dist(m, this.p) <= stamp.near)
-            this.marked = m;
-      if (this.marked && this.t >= this.stampAt) {
-        const m = this.marked,
-          damage = stamp.damage * (1 + this.rank * stamp.grow);
-        this.stampAt =
-          this.t +
-          stamp.every *
-            (this.woken ? woken.stamp.every : 1) *
-            (this.rushing ? 0.5 : 1) *
-            (this.own(5) ? 1.15 : 1);
-        this.pressed = this.t;
-        this.presses++;
-        this.release(
-          m,
-          this.p,
-          stamp.radius *
-            (this.woken ? woken.stamp.wider : 1) *
-            (this.own(5) ? 1.6 : 1),
-          damage,
-          MARK,
-        );
-        if (this.is(2, 0) && this.presses % branch.hunt.each === 0)
-          this.rank = Math.min(this.rankCap, this.rank + 1);
-        if (this.is(2, 1))
-          for (const n of this.around(m, branch.chain.reach, m)
-            .filter((n) => dist(n, m) > stamp.radius)
-            .slice(0, branch.chain.count)) {
-            this.touchRelic(n, damage * branch.chain.share, MARK);
-            this.hits.push({
-              x: n.x,
-              y: n.y,
-              from: { x: m.x, y: m.y },
-              line: false,
-              time: this.t,
-              color: C.skills[10][4],
-              radius: 24,
-              skill: 9,
-              rune: -1,
-            });
-          }
-      }
-    }
+  relicStep(dt = 1 / 60) {
+    objects[this.path]?.step(this, dt);
   }
   presses = 0;
   died(m: Mob) {
     this.wornDeath(m);
-    if (
-      this.path === 0 &&
-      !m.relic &&
-      dist(m, this.p) <= C.furnace.near &&
-      this.charge < this.furnaceNeed
-    )
-      this.charge += m.small ? 0.34 : 1;
-    if (m === this.marked) {
-      this.marked = undefined;
-      // The hunter's mark goes off when its target falls.
-      if (this.is(2, 0))
-        this.release(
-          m,
-          m,
-          C.branch.hunt.radius,
-          C.branch.hunt.blast * (1 + this.rank * C.stamp.grow),
-          NONE,
-        );
-      this.rank = Math.min(this.rankCap, this.rank + 1);
-      this.moveAt = this.t + C.stamp.move;
-    }
+    objects[this.path]?.died?.(this, m);
   }
   // Regular enemies' health multiplier. The objects keep pace with it.
   get toughness() {
@@ -836,11 +732,15 @@ export class Run {
   dashStep(m: Mob, d: number, c: typeof C.dash = C.dash) {
     if (!m.dash) {
       if (
-        this.t < c.start ||
+        (this.t < c.start && !this.camped) ||
         this.t < (m.rest ?? 0) ||
         d > c.near ||
         d < c.min ||
-        this.mobs.filter((n) => n.dash).length >= this.most(c)
+        this.mobs.filter((n) => n.dash).length >=
+          (this.stage && m.id === 1
+            ? Math.min(C.swarm.lanes, this.most(c) + 1)
+            : this.most(c)) +
+            (this.camped > 6 ? 1 : 0)
       )
         return false;
       const aim = this.ahead(c.windup + d / c.speed),
@@ -852,7 +752,7 @@ export class Run {
         at: this.t + c.windup,
         end: this.t + c.windup + (length + c.past) / c.speed,
       };
-      this.meet("dash");
+      this.discover(m.id === 8 ? "a7" : "a0", m);
     }
     const { from, to, at, end } = m.dash,
       k = Math.max(0, Math.min(1, (this.t - at) / (end - at)));
@@ -868,12 +768,12 @@ export class Run {
   poolStep(m: Mob, d: number) {
     const c = C.pool;
     if (
-      this.t < c.start ||
+      (this.t < c.start && !this.camped) ||
       this.t < (m.rest ?? 0) ||
       d > c.near ||
       d < c.min ||
       this.t < this.nextPool ||
-      this.pools.filter((q) => !q.hot).length >= this.most(c)
+      this.pools.filter((q) => !q.hot && !q.thrown).length >= this.most(c)
     )
       return;
     const q = this.ahead(c.windup),
@@ -883,15 +783,18 @@ export class Run {
     q.y += Math.sin(wide) * off;
     // Leave gaps between puddles so there is always a way out.
     if (this.pools.some((v) => dist(v, q) < c.radius * 1.5)) return;
-    m.rest = this.t + c.rest * (0.8 + Math.random() * 0.4);
-    this.nextPool = this.t + c.gap;
+    const held = this.camped > 0;
+    m.rest =
+      this.t + (held ? C.camp.pot : c.rest) * (0.8 + Math.random() * 0.4);
+    this.nextPool =
+      this.t + (held ? C.camp.pot : this.stage ? C.swarm.splash : c.gap);
     this.pools.push({
       ...q,
       from: { x: m.x, y: m.y },
       at: this.t + c.windup,
       until: this.t + c.windup + c.seconds,
     });
-    this.meet("pool");
+    this.discover("a1", q);
   }
   sparks: Spark[] = [];
   level = 1;
@@ -922,7 +825,7 @@ export class Run {
     return true;
   }
   mend(amount: number) {
-    const less = this.kit.lines[5] ? 0.7 : 1;
+    const less = (this.kit.lines[5] ? 0.7 : 1) * (1 - this.flaw("thin"));
     this.hp = Math.min(this.full, this.hp + amount * this.night("heal") * less);
   }
   // Most health this walker can have.
@@ -938,14 +841,8 @@ export class Run {
     if (this.open && this.branch < 0 && this.path >= 0 && this.can("branch"))
       return "branch";
     if (this.bargain) return "risk";
-    if (this.runes && this.runed < this.skills.length) return "rune";
-    if (
-      this.t >= C.awaken &&
-      !this.awakened &&
-      this.sleepers.length &&
-      this.can("awaken")
-    )
-      return "awaken";
+    if (this.embers) return "stoke";
+    if (this.bindable.length) return "bind";
     if (this.queued) return "level";
     return "";
   }
@@ -974,10 +871,30 @@ export class Run {
       .sort((a, b) => a.l - b.l)[0];
   }
   get runed() {
-    return this.skills.filter((s) => s.r.length).length;
+    return this.skills.filter((s) => s.r.length || isEngine(s)).length;
   }
-  get sleepers() {
-    return this.skills.filter((s) => s.l === C.maxLevel && s.r.length);
+  // Engines whose two skills are both finished. Asked once in a run.
+  get bindable() {
+    if (this.engine || this.apart || this.t < C.bind || !this.can("bind"))
+      return [];
+    return C.engines.flatMap((e, k) =>
+      e.path === this.path && e.parts.every((id) => this.finished(id))
+        ? [k]
+        : [],
+    );
+  }
+  finished(id: number) {
+    return this.skills.some((s) => s.id === id && s.l === C.maxLevel);
+  }
+  // Skills that belong together and are both carried. For the scripted players:
+  // nothing on screen tells which these are.
+  get couples() {
+    return C.engines.flatMap(({ path, parts }, k) =>
+      path === this.path &&
+      parts.every((id) => this.skills.some((s) => s.id === id))
+        ? [{ k, parts, ready: parts.every((id) => this.finished(id)) }]
+        : [],
+    );
   }
   // The very last level waits for the late hour, so no build is done too soon.
   get waiting() {
@@ -985,7 +902,7 @@ export class Run {
       this.skills.length === C.slots &&
       this.missing > 0 &&
       this.missing <= 2 &&
-      this.t < C.awaken
+      this.t < C.bind
     );
   }
   // Three things to choose from at a level.
@@ -998,9 +915,7 @@ export class Run {
       return a;
     };
     const fresh = shuffle(
-      this.skills.length < this.limit
-        ? this.pool.filter((i) => !this.skills.some((s) => s.id === i))
-        : [],
+      this.skills.length < this.limit ? this.unmet : [],
     ).map((id): Card => ({ kind: "new", id }));
     const ups = shuffle(
       this.waiting ? [] : this.skills.filter((s) => s.l < C.maxLevel),
@@ -1019,18 +934,29 @@ export class Run {
     if (this.choice % 2 && stats.length) rest.unshift(stats.shift()!);
     return [...first, ...rest, ...stats, ...spare].slice(0, 3);
   }
+  // Those not carried yet. What went into an engine does not come back.
+  get unmet() {
+    return this.pool.filter(
+      (i) =>
+        !this.skills.some((s) => s.id === i) && !this.engine?.parts.includes(i),
+    );
+  }
   // Skills this run can still meet: three shared ones and three of the trade.
   get pool() {
-    const own = this.path * 3 + 3;
-    return this.path < 0 ? [0, 1, 2] : [0, 1, 2, own, own + 1, own + 2];
+    return [...shared, ...skillsOf(this.path)];
   }
   take(c: Card) {
     if (!this.claim()) return false;
     if (c.kind === "new") this.learn(c.id);
     if (c.kind === "up") {
+      if (c.rune !== undefined && C.fits[c.id].includes(c.rune))
+        this.fate[c.id] = c.rune;
       const also = this.partner(c.id);
       for (const s of [this.skills.find((s) => s.id === c.id), also])
-        if (s) s.l = Math.min(C.maxLevel, s.l + 1);
+        if (s) {
+          s.l = Math.min(C.maxLevel, s.l + 1);
+          this.crown(s);
+        }
     }
     if (c.kind === "stat") this.stats[c.id] = C.statCap;
     if (c.kind === "heal") this.mend(C.spare.heal);
@@ -1038,46 +964,91 @@ export class Run {
     if (!this.unfinished) this.spike("cap");
     return true;
   }
-  // Rune and skill pairs to choose from, different skills first. Each choice
-  // also gives a second bare skill a rune that suits it.
-  runeCards(): { s: Skill; i: number; also?: { s: Skill; i: number } }[] {
-    const open = this.skills
-      .flatMap((s) => T.runes.map((_, i) => ({ s, i, k: Math.random() })))
-      .filter(({ s, i }) => compatible(s, i))
-      .sort((a, b) => a.k - b.k);
-    const first = open.filter(
-      (o, n) => open.findIndex((v) => v.s === o.s) === n,
-    );
-    return [...first, ...open.filter((o) => !first.includes(o))]
-      .slice(0, 3)
-      .map(({ s, i }, n) => {
-        const rest = first.filter((o) => o.s !== s),
-          also = rest[n % Math.max(1, rest.length)];
-        return { s, i, also: also && { s: also.s, i: also.i } };
-      });
+  // Whether the next level of this skill is its last and brings a rune.
+  crowns(id: number) {
+    const s = this.skills.find((s) => s.id === id);
+    return !!s && s.l === C.maxLevel - 1 && !s.r.length && this.can("rune");
   }
-  // Runes come from bosses, rune carriers, the post office and the bargain.
+  // A finished skill brings its rune by itself. Which one is settled the first
+  // time it is asked, so its card can show it.
+  fate: Record<number, number> = {};
+  runeOf(id: number) {
+    const fits = C.fits[id];
+    return (this.fate[id] ??= fits[Math.floor(Math.random() * fits.length)]);
+  }
+  crown(s: Skill) {
+    if (s.l === C.maxLevel && !s.r.length && this.can("rune"))
+      socket(s, this.runeOf(s.id));
+  }
+  // Embers wait for a choice. They come from giants, visiting bosses, the post
+  // office and the bargain, and only so many fit into one object.
+  embers = 0;
+  cinders: {
+    k: number;
+    left: number;
+    need: number;
+    at: number;
+    gone?: number;
+  }[] = [];
   award() {
     if (!this.can("rune")) return;
-    this.runes++;
-    this.cashRunes();
     const ward = this.night("ward", 0);
     if (ward) this.ward = Math.max(this.ward, this.t + ward);
+    if (
+      this.path >= 0 &&
+      this.cinders.length + this.embers <
+        (this.stage ? C.stoke.stage : C.stoke.free)
+    )
+      this.embers++;
+    else {
+      this.coins += C.coins.rune;
+      this.say(T.say.stoked(C.coins.rune), "coin", "+" + C.coins.rune);
+    }
   }
-  engrave(s: Skill, i: number, also?: { s: Skill; i: number }) {
-    if (!this.runes || !socket(s, i)) return false;
-    if (also) socket(also.s, also.i);
-    this.runes--;
-    this.cashRunes();
+  // Three it does not hold yet. The same three until one is taken.
+  tray: number[] = [];
+  get cinderCards() {
+    if (!this.tray.length)
+      this.tray = C.cinders
+        .map((_, k) => ({ k, n: Math.random() }))
+        .filter(({ k }) => !this.cinders.some((c) => c.k === k))
+        .sort((a, b) => a.n - b.n)
+        .slice(0, 3)
+        .map(({ k }) => k);
+    return this.tray;
+  }
+  stoke(k: number) {
+    if (!this.embers || !this.cinderCards.includes(k)) return false;
+    const need = C.stoke.burn[this.path] ?? 3;
+    this.embers--;
+    this.tray = [];
+    this.cinders.push({ k, left: need, need, at: this.t });
     return true;
   }
-  // With every socket of all five skills filled, spare runes become coins.
-  cashRunes() {
-    if (this.runed < C.slots || !this.runes) return;
-    const coins = this.runes * C.coins.rune;
-    this.runes = 0;
-    this.coins += coins;
-    this.say(T.say.runesDone(coins), "coin", "+" + coins);
+  // The object worked once more. Its flaws are that much closer to gone.
+  burnt?: Point & { k: number; at: number };
+  temper() {
+    for (const c of this.cinders) {
+      if (!c.left || --c.left) continue;
+      c.gone = this.t;
+      this.burnt = { ...this.p, k: c.k, at: this.t };
+      this.say(T.say.burnt(T.cinders[c.k].flaw), "cinder" + c.k, "✓");
+    }
+  }
+  // What a cinder gives, or 0. A flaw only counts while it is still there.
+  boon(key: string): number {
+    for (const c of this.cinders) {
+      const v = C.cinders[c.k][key];
+      if (v) return v;
+    }
+    return 0;
+  }
+  flaw(key: string): number {
+    for (const c of this.cinders) {
+      const v = c.left && C.cinders[c.k][key];
+      if (v) return v;
+    }
+    return 0;
   }
   // `sign` and `amount` are what the screen shows. The sentence is for readers
   // of the screen by ear.
@@ -1087,13 +1058,40 @@ export class Run {
     this.amount = amount;
     this.until = this.t + 3;
   }
-  wakeSkill(s: Skill) {
-    if (this.awakened || this.t < C.awaken || !this.sleepers.includes(s))
-      return false;
-    s.awake = true;
-    this.awakened = s;
-    this.spike("awaken");
+  // Two skills become one engine, and the second slot is free again.
+  bind(k: number) {
+    if (!this.bindable.includes(k)) return false;
+    const { parts } = C.engines[k],
+      [a, b] = parts.map((id) => this.skills.find((s) => s.id === id)!),
+      made = skill(ENGINE + k);
+    made.l = C.maxLevel;
+    made.damage = 0;
+    this.scrapped = [a, b];
+    this.skills = this.skills
+      .filter((s) => s !== b)
+      .map((s) => (s === a ? made : s));
+    this.engine = {
+      k,
+      parts,
+      skill: made,
+      since: this.t,
+      next: this.t + 0.4,
+      angle: 0,
+      hot: this.t + (C.engines[k].run ?? 0),
+      quiet: 0,
+      trail: [],
+      falls: [],
+      waves: [],
+      hits: new Map(),
+    };
+    // Its name is on the big sign already, so it is no news.
+    this.known.add("e" + k);
+    this.spike("bind");
     return true;
+  }
+  // Keeping both skills is an answer too, and it is final.
+  leave() {
+    this.apart = true;
   }
   choosePath(branch: number) {
     if (!this.open || this.branch >= 0 || !T.branches[this.path]?.[branch])
@@ -1130,18 +1128,19 @@ export class Run {
   numbers: (Point & { value: number; at: number })[] = [];
   claimed = new Set<number>();
   hold = 0;
-  runes = 0;
   bargain = false;
   coins = 0;
   ward = 0;
   branch = -1;
-  awakened?: Skill;
+  engine?: Engine;
+  apart = false;
+  // The two skills that went into the engine, for the damage list.
+  scrapped: Skill[] = [];
   message = "";
   sign = "";
   amount = "";
   until = 0;
   seen = new Set<string>();
-  labels: (Point & { text: string; until: number })[] = [];
   defeated: (Point & { id: number; at: number })[] = [];
   get event() {
     if (this.stage) return -1;
@@ -1213,7 +1212,7 @@ export class Run {
   veteran = false;
   constructor(
     path = -1,
-    start = path < 0 ? 0 : 3 + path * 3,
+    start = firstSkill(path),
     night = -1,
     stage?: Stage,
     kit: Kit = bare,
@@ -1337,16 +1336,23 @@ export class Run {
       this.skills.length < this.limit &&
       !this.skills.some((s) => s.id === id)
     )
-      this.skills.push({ ...skill(id), l: C.freshLevel });
+      // The slot an engine freed is filled in one go: its skill comes finished,
+      // with a rune, so binding never asks for more choices than it saves.
+      this.skills.push(
+        this.engine
+          ? {
+              ...skill(id),
+              l: C.maxLevel,
+              r: this.can("rune") ? [this.runeOf(id)] : [],
+            }
+          : { ...skill(id), l: C.freshLevel },
+      );
   }
   // What a level could bring now, leaving out ready-made extras. Two skills
   // left to raise are one choice, because one card lifts both.
   get options(): Card[] {
     const low = this.waiting ? [] : this.skills.filter((s) => s.l < C.maxLevel),
-      fresh =
-        this.skills.length < this.limit
-          ? this.pool.filter((i) => !this.skills.some((s) => s.id === i))
-          : [];
+      fresh = this.skills.length < this.limit ? this.unmet : [];
     return [
       ...fresh.map((id): Card => ({ kind: "new", id })),
       ...low
@@ -1435,6 +1441,7 @@ export class Run {
     if (m.elite || boss(m.id)) return;
     if (!all && Math.random() >= C.swarm.small) return;
     m.small = true;
+    m.keen = m.id === 1 && Math.random() < C.swarm.keen;
     // Quick by its own measure, but never as fast as a walker.
     m.pace = Math.min(
       C.swarm.fastest / C.enemies[m.id][1],
@@ -1452,6 +1459,97 @@ export class Run {
     const [near, far] = C.swarm.stay;
     return Math.max(0, Math.min(1, (far - this.strays) / (far - near)));
   }
+  // Seconds on the same spot, counted from the end of the calm start.
+  anchor = { x: 0, y: 0 };
+  nextBrute = 0;
+  nextStab = 0;
+  get camped() {
+    const c = C.camp;
+    return this.stage && this.t > c.calm
+      ? Math.max(0, this.t - Math.max(c.calm - c.from, this.stood) - c.from)
+      : 0;
+  }
+  stood = 0;
+  // How far this walker's own blows reach without moving.
+  get grasp() {
+    return Math.max(
+      120,
+      ...this.skills.map((s) => {
+        if (isEngine(s)) {
+          const e = C.engines[s.id - ENGINE];
+          return Math.min(230, e.long ?? e.far ?? e.range ?? e.radius ?? 0);
+        }
+        const f = this.reckon(s);
+        return f.range ? Math.min(230, f.range * 0.8) : f.radius;
+      }),
+    );
+  }
+  campStep() {
+    const c = C.camp;
+    if (dist(this.p, this.anchor) > c.spot) {
+      this.anchor = { ...this.p };
+      this.stood = this.t;
+      // They give it up at once and hunt again.
+      for (const m of this.mobs) m.post = undefined;
+    }
+    const held = this.camped;
+    if (!held || this.glowing || (this.won && !this.street)) return;
+    // Throwers take their places among the small ones already here, or arrive.
+    const posts = this.mobs.filter((m) => m.post).length,
+      want = Math.min(c.most, 1 + Math.floor(held / c.each));
+    for (let i = posts; i < want && this.mobs.length < C.swarm.cap; i++) {
+      const far = this.grasp + c.off,
+        free = this.mobs.find(
+          (m) => m.small && !m.post && !m.march && dist(m, this.p) > far - 30,
+        ),
+        m = free ?? this.spawn(this.stage!.foes[0][0]);
+      if (!free) this.shrink(m, true);
+      m.post = {
+        far: far + Math.random() * 26,
+        next: this.t + 0.5 + Math.random(),
+      };
+    }
+    if (this.t >= this.nextBrute) {
+      this.nextBrute = this.t + c.brute.every;
+      const m = this.spawn(this.newcomer());
+      m.hp = m.most = m.hp * c.brute.health;
+      m.brute = true;
+    }
+    // Scissors that see somebody stand still do not wait for their turn.
+    if (
+      this.t >= this.nextStab &&
+      this.stage!.foes.some(([id]) => id === 1) &&
+      held > 2
+    ) {
+      this.nextStab = this.t + c.dash;
+      const m = this.spawn(1),
+        k = 235 / (dist(m, this.p) || 1);
+      m.x = this.p.x + (m.x - this.p.x) * k;
+      m.y = this.p.y + (m.y - this.p.y) * k;
+      m.hp = m.most = m.hp * 5;
+      m.rest = 0;
+    }
+  }
+  // Stands off, just out of reach, and throws at the spot being held.
+  postStep(m: Mob, d: number, dt: number) {
+    const o = m.post!,
+      c = C.camp.throw,
+      k = Math.min(1, (95 * dt) / Math.max(1, Math.abs(d - o.far))),
+      to = d + (o.far - d) * k;
+    m.x = this.p.x + ((m.x - this.p.x) * to) / d;
+    m.y = this.p.y + ((m.y - this.p.y) * to) / d;
+    if (this.t < o.next || Math.abs(d - o.far) > 30) return;
+    o.next = this.t + c.every * (0.85 + Math.random() * 0.3);
+    this.pools.push({
+      x: this.p.x + Math.random() * 24 - 12,
+      y: this.p.y + Math.random() * 24 - 12,
+      from: { x: m.x, y: m.y },
+      at: this.t + c.windup,
+      until: this.t + c.windup + 0.12,
+      thrown: true,
+    });
+    this.discover("a9", m);
+  }
   // How strongly newcomers press in: calm, build, horde, breath, build and so on.
   get tide() {
     const c = C.swarm,
@@ -1463,7 +1561,7 @@ export class Run {
       build = Math.min(1, since / 45);
     return (
       (0.55 + 0.6 * build) *
-      (this.t < 20 ? 0.6 : 1) *
+      (this.t < 11 ? 0.32 : this.t < 20 ? 0.6 : 1) *
       (this.horde ? 0.6 : 1) *
       (1 + this.loiter * C.swarm.gather) *
       // The last stretch has no breath in it.
@@ -1699,7 +1797,7 @@ export class Run {
       hp:
         C.enemies[id][0] *
         (boss(id) ? (this.stage?.bossHealth ?? 1) : this.toughness) *
-        (this.stage?.health ?? 1) *
+        (this.stage?.health ?? C.free.health) *
         (1 + (this.alley?.tough ?? 0)) *
         (elite ? C.elites.health : 1),
       elite,
@@ -1736,21 +1834,12 @@ export class Run {
     )
       return;
     if (this.wornGuard()) return;
-    if (this.path === 1 && this.t >= this.readyAt) {
-      this.immune = this.t + C.iframes;
-      this.readyAt = this.t + this.blockEvery;
-      this.meet("relic");
-      this.echo = {
-        ...this.p,
-        at: this.t + C.mirror.lag,
-        face: this.face,
-        foe: m === this.p ? { ...m } : m,
-        strong: true,
-      };
-      return;
-    }
+    if (objects[this.path]?.block?.(this, m)) return;
     this.source = id;
-    this.attack = attack;
+    this.attack =
+      this.stage && attack === "bump" && !boss(id) && this.crush >= C.swarm.pile
+        ? "crush"
+        : attack;
     this.direction = blast
       ? 8
       : (Math.round(
@@ -1765,13 +1854,18 @@ export class Run {
     if (this.stage && attack === "bump" && !boss(id)) {
       damage *=
         ((m as Mob).small ? C.swarm.harm : 1) *
+        ((m as Mob).brute ? C.camp.brute.harm : 1) *
         (1 + this.loiter * C.swarm.spite) *
         Math.min(C.swarm.pressMost, 1 + C.swarm.press * (this.crush - 1));
     }
+    if (this.stage && ["dash", "boil", "trail"].includes(attack) && id > 0)
+      damage *= C.swarm.aimed;
     const before = this.hp;
     this.hp -=
       (damage *
         (this.stage?.bite ?? 1) *
+        (id < 0 ? 1 : this.tender) *
+        ((1 + this.flaw("sore")) / (1 + this.boon("tough"))) *
         (this.kit.lines[4] && this.still >= 1
           ? 1 - this.kit.lines[4] / 100
           : 1) *
@@ -1793,21 +1887,94 @@ export class Run {
         if (n.small && dist(n, this.p) < C.swarm.recoil * 2)
           this.shove(n, C.swarm.recoil);
     this.wornHurt();
+    if (this.engine)
+      this.engine.quiet = this.t + (C.engines[this.engine.k].silent ?? 0);
     if (this.hp <= 0) this.cause = "hit";
   }
   interval(s: Skill) {
+    if (isEngine(s)) return 1;
     const { lines } = this.kit,
       hot = lines[5] && this.hp < this.full / 2 ? 1 - lines[5] / 100 : 1;
     return (
-      C.skills[s.id][1] *
+      (C.skills[s.id][1] / (1 + this.boon("quick"))) *
+      (1 + this.flaw("dull")) *
       hot *
       (lines[8] ? 1.05 : 1) *
       (s.id === 3 && this.own(0) ? 1.15 : 1)
     );
   }
+  // A skill as it is in this run: its own numbers, then trade, crowd and gear.
+  // cast() fights with these, and facts() shows them.
+  reckon(s: Skill) {
+    const f = profile(s),
+      wide = 1 + this.boon("wide");
+    f.radius *= wide;
+    f.range *= wide;
+    // In the stages' dense crowds a wide brush needs no help and a single shot
+    // does, so every trade can hold its ground.
+    if (this.stage) {
+      f.radius *= C.swarm.reach[this.path] ?? 1;
+      if (f.range && ![2, 4].includes(s.id))
+        f.extra += C.swarm.shots[this.path] ?? 0;
+    }
+    if (s.id === 3 && this.own(0)) f.radius *= 1.35;
+    if (s.id === 13 && this.own(6)) f.radius *= 0.8;
+    if (s.id === 6 && this.own(2)) {
+      f.damage *= 0.8;
+      f.repeat++;
+    }
+    return f;
+  }
+  // How much of a hit gets through, for this trade in this mode.
+  get tender() {
+    return this.stage ? 1 : (C.free.bite[this.path] ?? 1);
+  }
+  // A trade's own strength in the stages, higher with every fog level.
+  get force() {
+    const { force, rise } = C.swarm;
+    if (!this.stage) return C.free.force[this.path] ?? 1;
+    if (this.stage.level < 5) return 1;
+    return (
+      (force[this.path] ?? 1) *
+      (1 + (rise[this.path] ?? 0) * (this.stage.rank - 1))
+    );
+  }
+  // What a skill's damage is multiplied by, whoever it hits.
+  get might() {
+    return (
+      this.force *
+      (this.stage && this.branch < 0 ? (C.storyDamage[this.path] ?? 1) : 1) *
+      (1 + this.stats[0] * C.powerStep) *
+      this.kit.damage
+    );
+  }
+  // Numbers for a card. `second` is an estimate: every aim finds somebody.
+  facts(s: Skill) {
+    const f = this.reckon(s),
+      x = C.rune,
+      damage = f.damage * this.might * (f.wide ? 0.9 : 1),
+      every = this.interval(s),
+      // 0 means everybody inside the circle.
+      targets = f.range
+        ? ((f.split ? 3 : 1) + f.extra) * (1 + f.hops + (f.bounce ? x.hops : 0))
+        : 0,
+      times =
+        1 +
+        f.repeat * 0.67 +
+        (f.echo ? x.ghostShare : 0) +
+        (s.id === 13 ? 0.6 : s.id === 14 && s.l === C.maxLevel ? 0.7 : 0);
+    return {
+      damage: Math.round(damage),
+      every: Math.round(every * 100) / 100,
+      area: Math.round(f.radius) / 10,
+      targets,
+      second: Math.round((damage * times * Math.max(1, targets)) / every),
+    };
+  }
   // `from` is where a repeat starts. Repeats never repeat again.
   cast(s: Skill, from?: Point, scale = 1) {
-    const f = profile(s),
+    if (isEngine(s)) return;
+    const f = this.reckon(s),
       x = C.rune,
       p = { ...(from ?? this.p) },
       full = f.wide ? Math.min(1, s.walked / x.walk) : 0,
@@ -1817,24 +1984,23 @@ export class Run {
       f.damage *= 0.9 + full * x.heavy;
     }
     f.damage *= scale;
-    // In the stages' dense crowds a wide brush needs no help and a single shot
-    // does, so every trade can hold its ground.
-    if (this.stage) {
-      f.radius *= C.swarm.reach[this.path] ?? 1;
-      if (f.range && ![2, 4].includes(s.id))
-        f.extra += C.swarm.shots[this.path] ?? 0;
-    }
-    if (s.id === 3 && this.own(0)) f.radius *= 1.35;
-    if (s.id === 6 && this.own(2)) {
-      f.damage *= 0.8;
-      f.repeat++;
-    }
+    // Long Toll keeps a beat: every third ring goes far, later every second.
+    if (
+      s.id === 12 &&
+      !from &&
+      (s.casts + 1) % (s.l === C.maxLevel ? 2 : 3) === 0
+    )
+      f.radius *= 1.55;
     const targets = this.mobs
       .filter((m) => m.hp > 0 && dist(m, p) <= f.range + (m.elite ? 20 : 0))
       .sort((a, b) => dist(a, p) - dist(b, p));
     if ([2, 11].includes(s.id)) targets.reverse();
     if (f.range && !targets.length) return;
     if (!from) {
+      if (s.r.length) {
+        this.discover("n" + s.r[0], this.p);
+        this.discover("p" + s.id + "-" + s.r[0], this.p);
+      }
       s.next = this.t + this.interval(s);
       s.casts++;
       this.swings.push({
@@ -1919,13 +2085,12 @@ export class Run {
             fn: () => m.hp > 0 && this.affect(m, FIRE, damage, s),
           });
         if (s.id === 1 && s.l === C.maxLevel && !from) this.split(m);
-        if (s.id === 1 && !heavy(m) && m.hp > 0) {
+        if ([1, 12].includes(s.id) && !heavy(m) && m.hp > 0) {
           if (!f.pull) {
             const k = C.bellPush / (dist(m, p) || 1);
             m.x += (m.x - p.x) * k;
             m.y += (m.y - p.y) * k;
           }
-          if (s.awake) m.still = this.t + 0.8;
           // Ringing the bell also breaks a dash that is still being aimed.
           if (m.dash && this.t < m.dash.at) {
             m.dash = undefined;
@@ -1946,14 +2111,24 @@ export class Run {
           x.zone,
         );
     };
-    if (s.awake && !from) this.awakenStep(s, f, p, targets, strike);
-    if (!f.range) strike(p, p);
+    if (s.id === 14) {
+      // The note is left here and sounds after the walker has gone on.
+      const sound = (share: number) => {
+        strike(p, p, { share });
+        for (const m of this.around(p, f.radius))
+          if (!heavy(m)) m.still = this.t + 0.5;
+      };
+      this.notes.push({ ...p, at: this.t, until: this.t + 0.85 });
+      this.pending.push({ at: this.t + 0.85, fn: () => sound(1) });
+      if (s.l === C.maxLevel)
+        this.pending.push({ at: this.t + 1.5, fn: () => sound(0.7) });
+    } else if (!f.range) strike(p, p);
     else {
       const more =
         Number(this.is(1, 1) && [6, 7].includes(s.id)) +
         Number(this.is(2, 1) && [9, 10].includes(s.id)) +
         Number(s.id === 9 && this.own(4)) +
-        (s.awake && s.id === 9 ? 4 : 0);
+        Number(s.id === 13 && this.own(6));
       const angle = (m: Point) => Math.atan2(m.y - p.y, m.x - p.x);
       let aims: Mob[] = [];
       if (f.split) {
@@ -1972,7 +2147,13 @@ export class Run {
         if (aims.length < 1 + f.extra + more && !aims.includes(m)) aims.push(m);
       for (const m of aims) {
         let q = { x: m.x, y: m.y };
-        strike(p, q, { line: s.awake && s.id === 7 ? true : undefined });
+        strike(p, q);
+        // The fallen bell rings once more where it lies.
+        if (s.id === 13)
+          this.pending.push({
+            at: this.t + 0.5,
+            fn: () => strike(q, q, { share: 0.6, radius: 1.15 }),
+          });
         if (s.id === 11) {
           const origin = q;
           this.pending.push({
@@ -1982,9 +2163,7 @@ export class Run {
                 (v) => v.hp > 0 && this.has(v.mark),
               );
               let at = origin;
-              const stops = marked
-                .slice(0, s.awake ? 5 : 1)
-                .map((v) => ({ x: v.x, y: v.y }));
+              const stops = marked.slice(0, 1).map((v) => ({ x: v.x, y: v.y }));
               for (const v of stops.length ? stops : [{ ...this.p }]) {
                 strike(at, v);
                 at = v;
@@ -2003,13 +2182,14 @@ export class Run {
           strike(a, q, {
             share: f.bounce ? 0.8 * x.hop ** (i + 1) : 0.8,
             hop: i + 1,
-            line: s.awake && s.id === 7 ? true : undefined,
           });
         }
       }
     }
     if (!from) s.walked = 0;
   }
+  // Notes that wait to sound.
+  notes: (Point & { at: number; until: number })[] = [];
   ghosts: (Point & {
     face: Face;
     skill: number;
@@ -2028,50 +2208,274 @@ export class Run {
         best = m;
     return best;
   }
-  // What an awakened skill adds to each of its own casts.
-  awakenStep(
-    s: Skill,
-    f: ReturnType<typeof profile>,
-    p: Point,
-    targets: Mob[],
-    strike: (
-      a: Point,
-      q: Point,
-      o?: { radius?: number; share?: number; line?: boolean },
-    ) => void,
-  ) {
-    const ring = (n: number, r: number, turn = 0) =>
-      Array.from({ length: n }, (_, i) => ({
-        x: p.x + Math.cos((i * 2 * Math.PI) / n + turn) * r,
-        y: p.y + Math.sin((i * 2 * Math.PI) / n + turn) * r,
-      }));
-    if (s.id === 0 && s.casts % 2)
-      for (const q of ring(8, 190)) strike(p, q, { line: true, share: 0.7 });
-    if (s.id === 2)
-      for (const q of ring(3, 130, s.casts)) strike(p, q, { share: 0.7 });
-    if (s.id === 3)
-      this.pending.push({
-        at: this.t + 0.25,
-        fn: () => strike(this.p, this.p, { radius: 1.5, share: 0.6 }),
-      });
-    if (s.id === 4) this.gatherCloud(p);
-    if (s.id === 5)
-      for (const q of ring(3, 92, s.casts * 0.7))
-        this.scorch(q, s, f.damage * 0.2, 46, 0.9);
-    if (s.id === 6)
-      for (const m of targets.slice(0, 2)) {
-        const q = { x: m.x, y: m.y };
-        this.pending.push({
-          at: this.t + 0.45,
-          fn: () => strike(q, this.p, { line: true, radius: 0.4, share: 0.8 }),
+  // One touch of the engine: damage, then whatever the material brings.
+  grind(m: Mob, touch: number, share = 1) {
+    const e = this.engine!,
+      damage =
+        C.engines[e.k].damage *
+        share *
+        // The trade's own piece for one of its parts still helps.
+        (e.k % 2 === 0 && this.own(e.k) ? 1.2 : 1) *
+        (1 + (C.maxLevel - 1) * C.levelGain) *
+        this.keep ** 0.5;
+    this.deal(m, damage, e.skill);
+    this.affect(m, touch, damage, e.skill);
+  }
+  // Whether the engine runs right now, and how far it is from running again.
+  get engineRest(): number {
+    const e = this.engine;
+    if (!e) return 0;
+    const c = C.engines[e.k];
+    if (e.k === 0)
+      return this.t < e.hot ? 0 : (e.hot + c.rest! - this.t) / c.rest!;
+    if (e.k === 2) return Math.max(0, (e.quiet - this.t) / c.silent!);
+    if (e.k === 3) return this.moving ? 0 : 1;
+    if (e.k === 4) return e.head ? 1 : 0;
+    if (e.k === 6)
+      return e.skill.casts % c.cars!
+        ? 0
+        : Math.max(0, (e.next - this.t) / c.rest!);
+    return Math.max(0, (e.next - this.t) / c.every!);
+  }
+  // A ring that is only seen: who it hits is settled by the caller.
+  chime(q: Point, radius: number, color: string, k: number) {
+    this.hits.push({
+      x: q.x,
+      y: q.y,
+      from: { x: q.x, y: q.y },
+      radius,
+      color,
+      time: this.t,
+      skill: ENGINE + k,
+      line: false,
+      rune: -1,
+    });
+  }
+  // The engine's own numbers in this run.
+  get machine() {
+    const c = C.engines[this.engine!.k],
+      w = 1 + this.boon("wide");
+    return w === 1
+      ? c
+      : {
+          ...c,
+          long: (c.long ?? 0) * w,
+          wide: (c.wide ?? 0) * w,
+          radius: (c.radius ?? 0) * w,
+          far: (c.far ?? 0) * w,
+          range: (c.range ?? 0) * w,
+          past: (c.past ?? 0) * w,
+        };
+  }
+  engineStep(dt: number) {
+    const e = this.engine;
+    if (!e) return;
+    const c = this.machine,
+      { p, t } = this,
+      // Each enemy is touched at most once in `again` seconds.
+      ready = (m: Mob) => {
+        if (m.hp <= 0 || t < (e.hits.get(m) ?? 0)) return false;
+        e.hits.set(m, t + c.again!);
+        return true;
+      };
+    if (e.hits.size > 160)
+      for (const [m, at] of e.hits) if (at < t) e.hits.delete(m);
+    e.trail.push({ ...p, at: t });
+    while (e.trail[0].at < t - 1.4) e.trail.shift();
+    const before = (seconds: number) =>
+      e.trail.find((q) => q.at >= t - seconds) ?? { ...p, at: t };
+    if (e.k === 0) {
+      if (t >= e.hot + c.rest!) e.hot = t + c.run!;
+      if (t >= e.hot) return;
+      const turned = c.turn! * dt;
+      e.angle += turned;
+      for (const m of this.mobs) {
+        const d = dist(m, p),
+          far = d - bulk(m);
+        if (far > c.long!) continue;
+        const a = Math.atan2(m.y - p.y, m.x - p.x),
+          gap = (2 * Math.PI) / c.arms!,
+          // How far behind the nearest arm it stands.
+          off = (((e.angle - a) % gap) + gap) % gap,
+          reach = turned + (c.wide! + bulk(m)) / Math.max(30, d);
+        if ((off < reach || gap - off < reach) && ready(m)) this.grind(m, FIRE);
+      }
+    }
+    if (e.k === 1) {
+      if (t >= e.next) {
+        e.next = t + c.every!;
+        const q = before(c.late!);
+        e.falls.push({
+          x: q.x,
+          y: q.y,
+          at: t,
+          until: t + c.stay!,
+          next: t + 0.2,
         });
       }
-    if (s.id === 8) strike(p, p, { radius: 1.7, share: 0.8 });
-    if (s.id === 10)
-      for (const m of this.mobs
-        .filter((m) => m.hp > 0 && this.has(m.mark))
-        .slice(0, 8))
-        strike(m, m, { radius: 1.7, share: 0.9 });
+      e.falls = e.falls.filter((q) => t < q.until);
+      for (const m of this.mobs)
+        if (e.falls.some((q) => t > q.next && dist(m, q) < c.radius! + bulk(m)))
+          if (ready(m)) this.grind(m, SOOT);
+    }
+    if (e.k === 2) {
+      if (t >= e.next && t >= e.quiet) {
+        e.next = t + c.every!;
+        // Glass first, then the note that shatters what the glass cracked.
+        e.waves.push({
+          ...p,
+          at: t,
+          sharp: !(e.skill.casts++ % 2),
+          done: new Set(),
+        });
+      }
+      e.waves = e.waves.filter((w) => t < w.at + c.grow!);
+      for (const w of e.waves) {
+        const r = c.radius! * Math.min(1, (t - w.at + dt) / c.grow!);
+        for (const m of this.mobs)
+          if (m.hp > 0 && !w.done.has(m) && dist(m, w) < r + bulk(m)) {
+            w.done.add(m);
+            this.grind(m, w.sharp ? SHARD : BELL);
+          }
+      }
+    }
+    if (e.k === 3 && this.moving) {
+      const [a, b] = this.beam!;
+      const dx = b.x - a.x,
+        dy = b.y - a.y,
+        size = dx * dx + dy * dy || 1;
+      for (const m of this.mobs) {
+        const u = Math.max(
+          0,
+          Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / size),
+        );
+        if (
+          dist(m, { x: a.x + u * dx, y: a.y + u * dy }) < c.wide! + bulk(m) &&
+          ready(m)
+        )
+          this.grind(m, SHARD);
+      }
+    }
+    if (e.k === 4) {
+      if (!e.head && t >= e.next) {
+        // Out through the thickest part of the crowd.
+        const near = this.mobs.filter((m) => m.hp > 0 && dist(m, p) < c.far!);
+        let aim: Mob | undefined,
+          most = 0;
+        for (const m of near.slice(0, 40)) {
+          const n = near.filter((v) => dist(v, m) < 90).length;
+          if (n > most) [aim, most] = [m, n];
+        }
+        if (aim) {
+          const a = Math.atan2(aim.y - p.y, aim.x - p.x);
+          e.head = {
+            ...p,
+            to: {
+              x: p.x + Math.cos(a) * c.far!,
+              y: p.y + Math.sin(a) * c.far!,
+            },
+            home: false,
+            gone: t,
+            done: new Set(),
+          };
+          e.skill.casts++;
+        }
+      }
+      const h = e.head;
+      if (h) {
+        const goal = h.home ? p : h.to,
+          d = dist(h, goal),
+          k = Math.min(1, (c.speed! * dt) / (d || 1));
+        h.x += (goal.x - h.x) * k;
+        h.y += (goal.y - h.y) * k;
+        e.trail[e.trail.length - 1] = { x: h.x, y: h.y, at: t };
+        for (const m of this.mobs)
+          if (m.hp > 0 && !h.done.has(m) && dist(m, h) < c.wide! + bulk(m)) {
+            h.done.add(m);
+            this.grind(m, MARK);
+          }
+        if (d < 26 && !h.home) {
+          h.home = true;
+          h.done.clear();
+        } else if (d < 26) {
+          e.head = undefined;
+          e.next = t + c.wait!;
+        }
+      }
+    }
+    if (e.k === 6) {
+      e.angle += c.turn! * dt;
+      if (t >= e.next) {
+        // One bell after another. After the last of a round they all rest.
+        const n = e.skill.casts++ % c.cars!,
+          a = e.angle + (n * 2 * Math.PI) / c.cars!,
+          q = { x: p.x + Math.cos(a) * c.far!, y: p.y + Math.sin(a) * c.far! };
+        e.next = t + (n === c.cars! - 1 ? c.rest! : c.every!);
+        e.hot = n;
+        this.chime(q, c.radius!, c.color, 6);
+        for (const m of this.around(q, c.radius!)) {
+          this.grind(m, e.skill.casts % 2 ? SHARD : BELL);
+          this.shove(m, 26, q);
+        }
+      }
+    }
+    if (e.k === 7) {
+      const last = e.falls.at(-1);
+      if (!last || dist(last, p) > c.past!) {
+        e.falls.push({ ...p, at: t, until: t + 99, next: 0 });
+        if (e.falls.length > c.most!) e.falls.shift();
+      }
+      if (t >= e.next) {
+        e.next = t + c.every!;
+        e.skill.casts++;
+        for (const q of e.falls) this.chime(q, c.radius!, c.color, 7);
+        // Where chimes overlap, one is enough.
+        for (const m of this.mobs)
+          if (m.hp > 0 && e.falls.some((q) => dist(m, q) < c.radius! + bulk(m)))
+            this.grind(m, BELL);
+      }
+    }
+    if (e.k === 5) {
+      if (t >= e.next && e.falls.length < c.most!) {
+        const near = this.mobs.filter((m) => m.hp > 0 && dist(m, p) < c.range!),
+          m = near[Math.floor(Math.random() * near.length)];
+        if (m) {
+          e.next = t + c.every!;
+          e.skill.casts++;
+          e.falls.push({ x: m.x, y: m.y, at: t, until: t + c.wick!, next: 0 });
+        }
+      }
+      for (const q of e.falls.filter((q) => t >= q.until)) {
+        this.hits.push({
+          x: q.x,
+          y: q.y,
+          from: { x: q.x, y: q.y },
+          radius: c.radius!,
+          color: c.color,
+          time: t,
+          skill: ENGINE + 5,
+          line: false,
+          rune: -1,
+        });
+        for (const m of this.around(q, c.radius!)) this.grind(m, FIRE);
+      }
+      e.falls = e.falls.filter((q) => t < q.until);
+    }
+  }
+  // Twin Lantern: from past the walker to past the shadow.
+  get beam(): [Point, Point] | undefined {
+    const e = this.engine;
+    if (!e || e.k !== 3 || !e.trail.length) return;
+    const c = this.machine,
+      { p } = this,
+      s = e.trail.find((q) => q.at >= this.t - c.lag!) ?? p,
+      d = dist(p, s) || 1,
+      x = (p.x - s.x) / d,
+      y = (p.y - s.y) / d;
+    return [
+      { x: p.x + x * c.past!, y: p.y + y * c.past! },
+      { x: s.x - x * c.past!, y: s.y - y * c.past! },
+    ];
   }
   step(dt: number, x: number, y: number) {
     this.t += dt;
@@ -2080,6 +2484,7 @@ export class Run {
     const v =
       (C.speed *
         this.night("walk") *
+        (1 - this.flaw("heavy")) *
         (this.kit.lines[9] ? 0.96 : 1) *
         (this.own(4) ? 0.95 : 1) *
         (1 + C.speedStep * this.stats[1]) *
@@ -2104,6 +2509,7 @@ export class Run {
     if (this.stage) this.streetStep(dt);
     if (this.stage) this.closeStep();
     if (this.stage) this.glowStep();
+    this.engineStep(dt);
     this.wornStep(dt);
     this.velocity = {
       x: (this.p.x - old.x) / dt,
@@ -2129,14 +2535,24 @@ export class Run {
     for (const q of this.pools)
       if (
         this.t >= q.at &&
-        dist(q, this.p) < (q.hot ? C.press.radius : C.pool.radius)
+        dist(q, this.p) <
+          (q.hot
+            ? C.press.radius
+            : q.thrown
+              ? C.camp.throw.radius
+              : C.pool.radius)
       )
         this.hurt(
-          q.hot ? 6 : 2,
+          q.hot ? 6 : q.thrown ? 0 : 2,
           q,
           true,
           q.hot ? "trail" : "boil",
-          q.hot ? C.press.damage : C.pool.damage,
+          q.hot
+            ? C.press.damage
+            : q.thrown
+              ? // Hard-biting stages keep the same few seconds to walk away.
+                C.camp.throw.damage / Math.max(1, this.stage?.bite ?? 1) ** 0.6
+              : C.pool.damage,
         );
     this.numbers = this.numbers.filter((v) => this.t - v.at < 0.53);
     this.sparks = this.sparks.filter((s) => {
@@ -2157,6 +2573,7 @@ export class Run {
       this.nextSteam += C.steam.interval * this.night("steam");
       if (!this.mobs.some((m) => boss(m.id)))
         this.steam = { ...this.p, at: this.t + C.warning };
+      this.discover("a4", this.p);
     }
     if (this.steam && this.t >= this.steam.at) {
       if (dist(this.steam, this.p) < C.blast) this.hurt(-1, this.steam, true);
@@ -2168,14 +2585,12 @@ export class Run {
     }
     this.treat();
     this.eventStep(dt);
-    this.labels = this.labels.filter((n) => this.t < n.until);
     this.defeated = this.defeated.filter((n) => this.t - n.at < 0.44);
     if (this.t >= C.mini && !this.mini) {
       this.mini = true;
       if (this.stage) {
-        // Halfway through a story stage: slot five, a rune and the branch.
+        // Halfway through a story stage: slot five and the branch.
         this.open = true;
-        this.award();
         if (this.stage.guest >= 0) {
           const m = this.spawn(this.stage.guest);
           m.guest = true;
@@ -2222,6 +2637,7 @@ export class Run {
         m.hp = m.most = m.hp * 9;
         m.rest = 0;
       }
+      this.campStep();
       this.hordeStep(dt);
       this.rush = Math.max(0, this.rush - dt / C.swarm.rushFade);
       const slow = Math.min(1, dt / 9);
@@ -2257,7 +2673,7 @@ export class Run {
     for (const h of this.pending.filter((h) => h.at <= this.t)) h.fn();
     this.pending = this.pending.filter((h) => h.at > this.t);
     for (const s of this.skills) if (this.t >= s.next) this.cast(s);
-    this.relicStep();
+    this.relicStep(dt);
     this.stateStep(dt);
     // Resolve overlap locally, including densely packed waves.
     const cells = new Map<number, Mob[]>(),
@@ -2289,6 +2705,7 @@ export class Run {
     this.mobs = this.mobs.filter((m) => {
       if (m.hp <= 0) {
         this.kills++;
+        this.mend(this.boon("warm") * (m.small ? 1 : 12));
         this.count += m.small ? C.swarm.worth : 1;
         this.rush = Math.min(1, this.rush + (m.small ? 1 : 3) / C.swarm.rush);
         this.died(m);
@@ -2371,13 +2788,19 @@ export class Run {
           m.y += (this.velocity.x / v) * by;
         }
       }
+      if (m.post) {
+        this.postStep(m, d, dt);
+        m.vx = (m.x - m.vx!) / dt;
+        m.vy = (m.y - m.vy!) / dt;
+        return true;
+      }
       if (m.march && this.marchStep(m, dt)) {
         if (d < bulk(m) + C.playerRadius) this.hurt(m.id, m);
         m.vx = (m.x - m.vx!) / dt;
         m.vy = (m.y - m.vy!) / dt;
         return true;
       }
-      if (m.id === 1 && !m.small && this.dashStep(m, d)) {
+      if (m.id === 1 && (!m.small || m.keen) && this.dashStep(m, d)) {
         if (
           m.dash &&
           this.t >= m.dash.at &&
@@ -2405,6 +2828,7 @@ export class Run {
           (m.pace ?? 1) *
           (!boss(m.id) ? Math.min(C.hasteMost, 1 + this.dusk * C.haste) : 1) *
           this.night("speed") *
+          (1 + this.flaw("haste")) *
           (this.alley?.pace ?? 1) *
           (this.puddles.length && this.wading(m) ? C.more.rain.wade : 1) *
           (this.has(m.soot) ? C.soot.speed : 1) *
@@ -2432,8 +2856,10 @@ export class Run {
       m.vx = (m.x - m.vx!) / dt;
       m.vy = (m.y - m.vy!) / dt;
       if (d < bulk(m) + C.playerRadius) this.hurt(m.id, m);
-      if (boss(m.id) && (!this.warning || this.t > this.warning.at + C.pulse))
+      if (boss(m.id) && (!this.warning || this.t > this.warning.at + C.pulse)) {
         this.warning = { ...this.p, at: this.t + C.warning };
+        this.discover("a8", this.p);
+      }
       if (
         boss(m.id) &&
         this.warning &&
@@ -2485,7 +2911,7 @@ export class Run {
     this.bursts.push({
       ...this.p,
       from: { ...this.p },
-      kind: this.path,
+      kind: this.path > 2 ? -this.path : this.path,
       at: this.t,
       radius: w.reach,
     });
@@ -2510,7 +2936,7 @@ export class Run {
     if (this.has(m.shut) || this.t < (m.rest ?? 0) || d > 380) return;
     m.shut = this.t + c.seconds;
     m.rest = this.t + c.every * (0.85 + Math.random() * 0.3);
-    this.meet("canopy");
+    this.discover("a3", m);
   }
   pressStep(m: Mob, d: number) {
     const c = C.press;
@@ -2525,7 +2951,7 @@ export class Run {
       until: this.t + c.seconds,
       hot: true,
     });
-    this.meet("press");
+    this.discover("a2", m);
   }
   // The street's own rule in each district.
   lamps: Lamp[] = [];
@@ -2616,7 +3042,7 @@ export class Run {
         to.y = from.y + (to.y - from.y) * k;
       }
       this.closing = { step, from, to, at: this.t + c.notice };
-      this.meet("closing");
+      this.discover("a6", this.p);
     }
     const now = this.safe;
     if (now && dist(this.p, now) > now.r)
@@ -2674,6 +3100,7 @@ export class Run {
       const v = c.vents;
       if (this.t >= this.nextVent) {
         this.nextVent = this.t + v.every * this.pace;
+        this.discover("a4", this.p);
         this.vents = grates
           .map((g) => ({ ...g, k: dist(g, this.p) + Math.random() * 160 }))
           .sort((a, b) => a.k - b.k)
@@ -2699,6 +3126,7 @@ export class Run {
         const y = [...v.tracks].sort(
           (a, b) => Math.abs(a - this.p.y) - Math.abs(b - this.p.y),
         )[Math.random() < 0.75 ? 0 : 1];
+        this.discover("a5", this.p);
         this.tram = {
           y,
           way: Math.random() < 0.5 ? 1 : -1,

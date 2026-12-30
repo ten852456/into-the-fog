@@ -1,7 +1,7 @@
 // The few pieces every panel is made of: one header, one set of line icons, and
 // one info view that always opens and closes in the same corner.
 import { T } from "./words.ts";
-import { icon, thing } from "./instrument.ts";
+import { cinderArt, skillArt, thing } from "./instrument.ts";
 import { ic, lines } from "./lines.ts";
 import { fresh, sign } from "./signs.ts";
 export { ic, sign, fresh };
@@ -13,7 +13,7 @@ export const use = (s: Show) => (show = s);
 export const sr = (text: string) => `<span class="sr">${text}</span>`;
 // A picture with a number, and the full meaning for screen readers.
 export const chip = (picture: string, value: string | number, label = "") =>
-  `<span class="chip">${picture}<span>${value}</span>${label ? sr(label) : ""}</span>`;
+  `<span class="chip" ${label ? `data-hold="text:${label.replace(/"/g, "&quot;")}"` : ""}>${picture}<span>${value}</span>${label ? sr(label) : ""}</span>`;
 export const tap = (picture: string, label: string, more = "", look = "") =>
   `<button class="round ${look}" aria-label="${label}" ${more}>${picture}</button>`;
 // Skill levels, fog levels and tasks: filled and empty dots.
@@ -26,7 +26,7 @@ export const named = (
   word: string,
   value: string | number = "",
 ) =>
-  `<span class="chip">${picture}${value === "" ? "" : `<span>${value}</span>`}${fresh(key) ? `<span>${word}</span>` : sr(word)}</span>`;
+  `<span class="chip" data-hold="text:${word}">${picture}${value === "" ? "" : `<span>${value}</span>`}${fresh(key) ? `<span>${word}</span>` : sr(word)}</span>`;
 // Small button: a picture over one word.
 export const tile = (picture: string, word: string, more = "") =>
   `<button ${more.includes("class=") ? "" : 'class="tile"'} ${more}>${picture}<span>${word}</span></button>`;
@@ -53,7 +53,8 @@ export function info(
 export function signOf(name: string, size = 24): string {
   if (name === "coin" || name === "scrap" || name === "memory")
     return thing(name);
-  if (name.startsWith("skill")) return icon(Number(name.slice(5)));
+  if (name.startsWith("skill")) return skillArt(Number(name.slice(5)));
+  if (name.startsWith("cinder")) return cinderArt(Number(name.slice(6)));
   if (name === "horde") return ic("bell", size);
   if (name.startsWith("street"))
     return ic(["drop", "near", "flame"][Number(name.slice(6))], size);

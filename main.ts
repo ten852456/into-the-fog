@@ -1,14 +1,20 @@
 import {
   icon,
+  skillArt,
+  runeIcon,
   tool,
   bust,
   face,
   chart,
   pointers,
   demo,
+  act,
   thing,
   memoryArt,
   figure,
+  engineArt,
+  cinderArt,
+  skillIcon,
 } from "./instrument.ts";
 import {
   bar,
@@ -30,6 +36,10 @@ import {
 } from "./kit.ts";
 import * as gear from "./gear.ts";
 import * as hub from "./hub.ts";
+import { cardOf, fan, fanned, nameOfCard, released, tarot } from "./deck.ts";
+import { firstSkill, skillsOf, trades } from "./trades.ts";
+import * as holding from "./hold.ts";
+import { catalog, metWith, nameOfFind } from "./found.ts";
 import * as feel from "./feel.ts";
 import { nameOf, ranks, stage, tune, type Stage } from "./stages.ts";
 import { build as paintTown } from "./town.ts";
@@ -38,10 +48,12 @@ import { asset, cards as deck, extras, load } from "./atlas.ts";
 import Phaser from "phaser";
 import "./style.css";
 import {
+  ENGINE,
+  isEngine,
   Run,
   boss as isBoss,
   reward,
-  profile,
+  skill as blank,
   refusal,
   type Card,
   type Skill,
@@ -49,7 +61,7 @@ import {
 import * as saves from "./save.ts";
 import { put as store, refused } from "./store.ts";
 import { NAME_HTML } from "./name.ts";
-import { T, nameOf as wordFor, speak } from "./words.ts";
+import { T, nameOf as wordFor, skillText, speak } from "./words.ts";
 import { C } from "./config.ts";
 import { bodies, field, scene, title, warm } from "./art.ts";
 // Add ?minutes=3 to the address to feel a shorter run.
@@ -72,7 +84,9 @@ const time = (n: number) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 // Screens of a run. Everything found so far is stored if the page closes there.
 const inRun =
-  "play choose level info pause words map settings versus ask bank".split(" ");
+  "play choose turn level info pause words map settings versus ask bank".split(
+    " ",
+  );
 function show(m: string, html = "", actions: (() => void)[] = []) {
   gauge.hidden = m !== "play";
   hud.inert = false;
@@ -104,8 +118,8 @@ function offer() {
     gear: found,
     branch,
     risk,
-    rune,
-    awaken,
+    stoke,
+    bind,
     level,
   };
   screens[r.decision]?.();
@@ -152,6 +166,7 @@ function bank() {
     } else learned.push(c);
   }
   save.pity = [...r.pity];
+  save.known = [...r.known];
   strongest = Math.max(strongest, gear.power(saves.kit(save, r.path)));
   // After a clear the stage is already paid, so nothing is left to rescue.
   save.live = paid
@@ -331,6 +346,8 @@ function start(path: number, skill: number) {
   stowed = bits = strongest = 0;
   paid = bonus = undefined;
   r.reach = saves.reached(save);
+  r.known = new Set(save.known);
+  shown = undefined;
   learned = [];
   saves.keep(save);
   bank();
@@ -359,7 +376,8 @@ function home() {
             going = stage(0);
             trade();
           }
-        : () => hub.map(),
+        : // The next stage lies open, so playing is four taps away.
+          () => hub.map(Math.min(saves.reached(save), 1e4)),
       ...(bagged ? [() => hub.gearView(0, "", home)] : []),
       ...(memo ? [() => hub.memoryView(home)] : []),
       () => {
@@ -402,37 +420,106 @@ hub.open({
   },
 });
 let replay = false;
-const tint = ["#f0d59a", "#86cfc4", "#cfe3a4"],
-  reach = ["trade.close", "trade.defence", "trade.long"];
 const both = (n: { bad: string; good: string }) =>
   `${ic("down", 20, "bad")} ${n.bad}<br>${ic("up", 20, "good")} ${n.good}`;
-// Everything about a run is decided here, before the clock starts.
-function trade(path = save.last) {
-  const tonight = going ? -1 : saves.roll(save);
-  save.last = path;
+// Before a new stage and before a night: who goes. Every card is alike and none
+// is chosen beforehand. `lifted` only comes back from this screen's own details.
+function trade(lifted = -1) {
+  const tonight = going ? -1 : saves.roll(save),
+    hand = crowd(),
+    // Nobody has played yet, so nothing was played last.
+    last = save.picked || save.veteran ? save.last : -1;
+  let chosen = lifted;
   saves.keep(save);
   show(
     "trade",
-    `<article style="--c:${tint[path]}">${bar(T.trade.head)}
+    `<article>${bar(T.trade.head)}
 ${tonight < 0 ? "" : `<div class="chips night">${early("night." + tonight) ? `<span class="chip">${nightSign(tonight)}<span>${T.nights[tonight].name}</span></span>` : ""}${nightChips(tonight)}</div>`}
-<div class="portrait">${bust(path)}</div>
-<div class="about"><strong>${T.trades[path]}</strong><p>${T.brief.trades[path]}</p></div>
-<div class="chips">${named(reach[path], sign(reach[path]), T.range[path])}${named("relic" + path, tool(path), T.relics[path].name)}</div>
-<div class="deck">${T.trades
-      .map(
-        (p, i) =>
-          `<button class="pickTrade" aria-label="${p}" aria-pressed="${i === path}" style="--c:${tint[i]}">${face(i)}</button>`,
-      )
+<div class="hand ${fanned(hand.length) ? "fan" : lifted < 0 ? "tall" : ""} ${hand.length === 4 ? "four" : ""}" style="--frame:url(${new URL(asset("frame.png"), document.baseURI)})">${hand
+      .map((f) => {
+        const { tint, reach } = trades[f.path];
+        return `<button class="tarot card" data-path="${f.path}" aria-pressed="false" aria-label="${nameOfCard(f)}, ${f.name}" style="--c:${tint}">${tarot(f)}<strong>${f.name}</strong><span class="how">${sign(reach)}${sr(T.range[f.path])}</span>${f.path === last ? `<span class="last">${T.trade.last}</span>` : ""}</button>`;
+      })
       .join("")}</div>
-<div class="go">${going ? "" : tap(ic("bag"), T.trade.shop)}<button class="main">${going ? T.trade.enter : T.trade.go}</button></div></article>`,
+<div class="stand"><canvas aria-hidden="true"></canvas><div class="about" role="status"></div></div>
+<div class="go">${going ? "" : tap(ic("bag"), T.trade.shop)}<button class="main" disabled>${going ? T.trade.enter : T.trade.go}</button></div></article>`,
     [
       () =>
         going && (save.picked || save.veteran) ? hub.map(going.level) : home(),
-      () => tradeInfo(path),
-      ...T.trades.map((_, i) => () => trade(i)),
+      () => (chosen < 0 ? tradeList() : tradeInfo(chosen)),
+      ...hand.map((_, i) => () => lift(i)),
       ...(going ? [] : [shop]),
-      () => start(path, save.begin[path]),
+      () => start(chosen, save.begin[chosen]),
     ],
+  );
+  const cards = [...main.querySelectorAll<HTMLElement>(".tarot")],
+    canvas = main.querySelector("canvas")!,
+    about = main.querySelector(".about")!,
+    go = main.querySelector<HTMLButtonElement>(".go .main")!;
+  // Twice the shown size keeps the pixel figures clean.
+  const fit = () => {
+    canvas.width = canvas.clientWidth * 2;
+    canvas.height = canvas.clientHeight * 2;
+  };
+  if (fanned(hand.length)) fan(main.querySelector(".hand")!);
+  function lift(i: number) {
+    const { path } = hand[i],
+      // Worn pieces that only another trade can use. A fact, not advice.
+      others = saves
+        .wornBy(save)
+        .flatMap((v) => (v && v.own >= 0 ? [v.own] : []))
+        .filter((own) => gear.owns[own].trade !== path);
+    chosen = path;
+    cards.forEach((c, k) => c.setAttribute("aria-pressed", String(k === i)));
+    main
+      .querySelector<HTMLElement>("article")!
+      .style.setProperty("--c", trades[path].tint);
+    main.querySelector(".stand")!.classList.add("lit");
+    main.querySelector(".hand")!.classList.remove("tall");
+    fit();
+    about.innerHTML = `<p>${T.brief.trades[path]}</p>${others.length ? `<span class="chip others">${others.map((n) => thing("own" + n)).join("")}<span>${T.trade.others}</span></span>` : ""}`;
+    go.disabled = false;
+    if (fanned(hand.length)) {
+      const c = cards[i],
+        box = c.parentElement!;
+      box.scrollTo({
+        left: c.offsetLeft + (c.offsetWidth - box.clientWidth) / 2,
+        behavior: still() ? "auto" : "smooth",
+      });
+    }
+    act(canvas, path, { ...blank(save.begin[path]), l: 1 });
+  }
+  if (lifted >= 0) lift(hand.findIndex((f) => f.path === lifted));
+  // Nothing is singled out before the player does it.
+  else (document.activeElement as HTMLElement)?.blur();
+}
+// In development ?deck=22 shows a full deck, made of the cards there are.
+function crowd() {
+  const deck = released(),
+    n =
+      import.meta.env.DEV &&
+      Number(new URLSearchParams(location.search).get("deck"));
+  return n
+    ? Array.from({ length: Math.min(22, n) }, (_, arcana) => ({
+        ...deck[arcana % deck.length],
+        arcana,
+      }))
+    : deck;
+}
+// Who there is, before one is chosen.
+function tradeList() {
+  info(
+    T.trade.head,
+    released()
+      .map(({ path }) =>
+        row(
+          sign(trades[path].reach),
+          `${T.trades[path]}. ${T.range[path]}`,
+          `${T.brief.trades[path]}.<br>${T.playstyle[path][1]}`,
+        ),
+      )
+      .join(""),
+    () => trade(),
   );
 }
 // The object, the record and the first skill, which is chosen here.
@@ -452,11 +539,15 @@ function tradeInfo(path: number, note = "") {
       .starts(path)
       .map(
         (id) =>
-          `<button aria-pressed="${id === first}">${icon(id, 48)}<span>${T.skills[id][0]}<br><small>${T.skills[id][1]}</small></span>${saves.owned(save, id) ? "" : chip(thing("coin"), C.startCost, T.coins(""))}</button>`,
+          `<button aria-pressed="${id === first}">${skillArt(id, 48)}<span>${T.skills[id][0]}<br><small>${T.skills[id][1]}</small></span>${saves.owned(save, id) ? "" : chip(thing("coin"), C.startCost, T.coins(""))}</button>`,
       )
       .join("")}</div><div class="note" role="status">${note}</div>` +
       row(tool(path), T.relics[path].name, T.relics[path].line) +
-      row(sign(reach[path]), T.playstyle[path][0], T.playstyle[path][1]) +
+      row(
+        sign(trades[path].reach),
+        T.playstyle[path][0],
+        T.playstyle[path][1],
+      ) +
       (n ? row(nightSign(save.tonight), n.name, both(n)) : "") +
       row(
         ic("up", 32),
@@ -468,7 +559,7 @@ function tradeInfo(path: number, note = "") {
         `${T.home.free}: ${T.trade.record}`,
         record(String(path)) +
           T.branches[path]
-            .map((b, i) => `<br>${b.name}: ${record(path + "." + i)}`)
+            .map((_, i) => `<br>${T.trade.sides[i]}: ${record(path + "." + i)}`)
             .join(""),
       ),
     () => trade(path),
@@ -516,29 +607,78 @@ function shop() {
   );
 }
 type Option = {
-  // The card: picture, name, a few words, and the change it brings.
+  // What kind of card it is, by shape and one word.
+  kind:
+    "bound" | "fresh" | "more" | "cinder" | "body" | "gift" | "path" | "pass";
   art: string;
   name: string;
   brief: string;
+  // A plain change, for cards that have nothing to show moving.
   foot?: string;
-  badge?: string;
-  // The same in full, behind the details button and for screen readers.
+  // Read out by screen readers, and in the details of the whole screen.
   full: string;
   act: () => void;
-  // Shows the skill before and after this rune.
+  // Shown after it instead of the street, and the card's own mark.
+  then?: () => void;
+  key?: string;
+  // Shown while held: rows of label, now and after.
+  facts?: Fact[];
+  lines?: string[];
+  // Loops on the card. With a rune: before and after.
   preview?: [Skill, number];
+  // Half a card: 1 for the left half, 2 for the right.
+  half?: number;
+  // Said once above both halves.
+  head?: string;
+  // Places on the skill bar this card fills or raises.
+  slots?: number[];
 };
-// One layout for every choice made during a run.
+type Fact = [
+  label: string,
+  now: string | number | undefined,
+  after: string | number,
+];
+const shapes = {
+  fresh: "plus",
+  more: "up",
+  cinder: "flame",
+  body: "heart",
+  gift: "gift",
+  path: "arrow",
+  pass: "arrow",
+  bound: "link",
+};
+// The bar as it will be: five places, the last one shut until its hour.
+const places = () => Array.from({ length: C.slots }, (_, i) => r.skills[i]);
+let offered: Option[] = [];
 function choose(head: string, note: string, list: Option[], again = false) {
   if (!again) feel.sound.play("level");
+  offered = list;
+  const hint = !again && early("hold");
   show(
     "choose",
-    `<article class="picks">${bar(head, false)}${list
+    `<article class="picks">${bar(head, false)}<div class="cards">${list
       .map(
-        (o) =>
-          `<button class="card pick ${o.preview ? "rune" : ""}"><span class="pic">${o.art}</span><span class="say"><strong>${o.name}</strong><span>${o.brief}</span>${o.foot ? `<span class="foot">${o.foot}</span>` : ""}</span>${o.badge ? `<span class="badge">${o.badge}</span>` : ""}${o.preview ? '<canvas class="demo" width="640" height="144"></canvas>' : ""}</button>`,
+        (o, i) =>
+          `${o.half === 1 ? `<div class="halves"><div class="both">${o.head}<span class="badge">${ic(shapes[o.kind], 20)}${T.kinds[o.kind]}</span></div>` : ""}<button class="card pick ${o.kind} ${o.half ? "half" : ""}" data-hold="card:${i}" ${o.key ? `data-key="${o.key}"` : ""} aria-keyshortcuts="E" aria-description="${plain(o.full)}"><span class="pic">${o.art}</span><span class="say">${o.half ? sr(o.name) : `<strong>${o.name}</strong>`}<span>${o.brief}</span>${o.foot ? `<span class="foot">${o.foot}</span>` : ""}</span>${o.half ? "" : `<span class="badge">${ic(shapes[o.kind], 20)}${T.kinds[o.kind]}</span>`}${
+            o.slots
+              ? `<span class="where" aria-hidden="true">${places()
+                  .map(
+                    (_, k) =>
+                      `<i class="${o.slots!.includes(k) ? "on" : ""}"></i>`,
+                  )
+                  .join("")}</span>`
+              : ""
+          }${o.preview ? `<canvas class="demo" width="${o.half ? 320 : 640}" height="144"></canvas>` : ""}</button>${o.half === 2 ? "</div>" : ""}`,
       )
-      .join("")}</article>`,
+      .join("")}</div>
+<div class="kit">${places()
+      .map((v, k) =>
+        v
+          ? `<span class="place" data-place="${k}" data-hold="skill:${v.id}" tabindex="0" role="img" aria-label="${isEngine(v) ? skillText(v.id)[0] : T.levelN(T.skills[v.id][0], v.l)}">${skillIcon(v.id)}${isEngine(v) ? "" : pips(v.l, 3)}</span>`
+          : `<span class="place none" data-place="${k}">${k >= r.limit ? ic("lock", 20) : ""}</span>`,
+      )
+      .join("")}</div>${hint ? `<p class="hint">${T.hold}</p>` : ""}</article>`,
     [
       () =>
         info(
@@ -551,15 +691,95 @@ function choose(head: string, note: string, list: Option[], again = false) {
         o.act();
         tutorial = false;
         updateGauge();
-        play();
+        (o.then ?? play)();
       }),
     ],
   );
-  const shown = list.flatMap((o) => (o.preview ? [o.preview] : []));
+  // Nothing is singled out. The focus shows once a key is used.
+  (document.activeElement as HTMLElement)?.blur();
+  if (!again) holding.opened();
+  main.querySelectorAll<HTMLElement>(".pick").forEach((el, i) => {
+    const light = (on: boolean) =>
+      list[i].slots?.forEach((k) =>
+        main.querySelector(`[data-place="${k}"]`)?.classList.toggle("lit", on),
+      );
+    el.addEventListener("show", () => light(true));
+    el.addEventListener("shut", () => light(false));
+    el.addEventListener("focus", () => light(el.matches(":focus-visible")));
+    el.addEventListener("blur", () => light(false));
+  });
+  const shown = list.filter((o) => o.preview);
   main
     .querySelectorAll<HTMLCanvasElement>(".demo")
-    .forEach((canvas, i) => demo(canvas, r.path, ...shown[i]));
+    .forEach((canvas, i) =>
+      demo(canvas, r.path, ...shown[i].preview!, !!shown[i].half),
+    );
 }
+const plain = (html: string) =>
+  html
+    .replace(/<br>/g, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/"/g, "&quot;");
+// A skill's numbers, and what they become.
+function numbers(s: Skill, after?: Skill): Fact[] {
+  const a = r.facts(s),
+    b = after ? r.facts(after) : a,
+    F = T.facts,
+    many = (n: number) => (n ? String(n) : F.all),
+    row = (
+      label: string,
+      k: keyof typeof a,
+      say: (n: number) => string = String,
+    ): Fact => [label, after ? say(a[k]) : undefined, say(b[k])];
+  return [
+    row(F.damage, "damage"),
+    row(F.every, "every", (n) => T.seconds(n)),
+    row(F.area, "area", (n) => n + " " + T.signs.metres),
+    row(F.targets, "targets", many),
+    row(F.second, "second", (n) => "~" + n),
+  ];
+}
+const table = (rows: Fact[], lines: string[] = []) =>
+  `<dl>${rows
+    .map(
+      ([label, now, after]) =>
+        `<div class="${now !== undefined && now !== after ? "changed" : ""}"><dt>${label}</dt><dd>${now !== undefined && now !== after ? `${now} → <b>${after}</b>` : after}</dd></div>`,
+    )
+    .join("")}</dl>${lines.map((v) => `<p>${v}</p>`).join("")}`;
+// What a held thing says, by its kind and number.
+function told(el: HTMLElement): string {
+  const [kind, key] = (el.dataset.hold ?? "").split(/:(.*)/s),
+    n = Number(key);
+  if (kind === "card") {
+    const o = offered[n];
+    return o ? table(o.facts ?? [], o.lines ?? [o.full]) : "";
+  }
+  if (kind === "skill" && n >= ENGINE) {
+    const [name, does, fault] = T.engines[n - ENGINE];
+    return `<strong>${name}</strong>${table([], [does, fault])}`;
+  }
+  if (kind === "skill") {
+    const s = r.skills.find((v) => v.id === n) ?? {
+        ...blank(n),
+        l: 1,
+      },
+      [name, does, third] = T.skills[n];
+    return `<strong>${T.levelN(name, s.l)}</strong>${table(numbers(s), [
+      does,
+      T.choose.top(third),
+      ...metWith(n, r.known),
+    ])}`;
+  }
+  if (kind === "rune")
+    return `<strong>${T.runes[n]}</strong><p>${T.runeLines[n]}</p>`;
+  if (kind === "item") {
+    const i = saves.piece(save, n);
+    return i ? hub.itemBody(i) : "";
+  }
+  if (kind === "text") return `<p>${key}</p>`;
+  return "";
+}
+holding.listen(told);
 const change = (
   picture: string,
   a: string | number,
@@ -571,32 +791,53 @@ function branch() {
   choose(
     T.choose.path,
     r.stage ? T.choose.half : T.choose.clock,
-    T.branches[r.path].map((b, i) => {
-      const n = C.branchArmor[r.path][i],
-        pct = Math.abs(Math.round(100 - 100 / (1 + n))),
-        armor = n > 0 ? T.choose.less(pct) : T.choose.more(pct);
-      return {
-        art: icon(3 + r.path * 3 + i, 72),
-        name: b.name,
-        brief: T.brief.paths[r.path][i],
-        foot: pct
-          ? chip(
-              sign("number.defence") +
-                ic(n > 0 ? "up" : "down", 20, n > 0 ? "good" : "bad"),
-              pct + "%",
-              armor,
-            )
-          : "",
-        full: `${b.line}. ${b.gain}.${pct ? " " + armor + "." : ""}`,
-        act: () => void r.choosePath(i),
-      };
-    }),
+    // Either side may come first.
+    [0, 1]
+      .sort(() => Math.random() - 0.5)
+      .map((i) => {
+        const b = T.branches[r.path][i],
+          n = C.branchArmor[r.path][i],
+          pct = Math.abs(Math.round(100 - 100 / (1 + n))),
+          armor = n > 0 ? T.choose.less(pct) : T.choose.more(pct);
+        return {
+          kind: "path" as const,
+          key: "side" + i,
+          art: tarot(cardOf(r.path), i, false),
+          name: T.trade.sides[i],
+          brief: T.brief.paths[r.path][i],
+          foot: pct
+            ? chip(
+                sign("number.defence") +
+                  ic(n > 0 ? "up" : "down", 20, n > 0 ? "good" : "bad"),
+                pct + "%",
+                armor,
+              )
+            : "",
+          full: `${b.line}. ${b.gain}.${pct ? " " + armor + "." : ""}`,
+          act: () => void r.choosePath(i),
+          then: turn,
+        };
+      }),
   );
 }
+// The card turns once, then the street goes on by itself. A tap skips it.
+function turn() {
+  const now = () => mode === "turn" && play();
+  show(
+    "turn",
+    `<button class="turning" style="--c:${trades[r.path].tint}">${tarot(cardOf(r.path), r.branch)}<strong>${T.trade.sides[r.branch]}</strong><span>${T.trades[r.path]}</span></button>`,
+    [now],
+  );
+  feel.sound.play("arrival");
+  setTimeout(now, still() ? 900 : 1500);
+}
+const still = () =>
+  !!prefs.quiet || matchMedia("(prefers-reduced-motion: reduce)").matches;
 function risk() {
   const x = C.risk;
   choose(T.risk, T.choose.onlyOnce, [
     {
+      kind: "gift",
       art: icon(17, 72),
       name: T.choose.accept,
       brief: T.choose.bargain,
@@ -608,6 +849,7 @@ function risk() {
       act: () => r.answer(true),
     },
     {
+      kind: "pass",
       art: ic("boot", 64),
       name: T.choose.refuse,
       brief: T.choose.nothing,
@@ -616,89 +858,172 @@ function risk() {
     },
   ]);
 }
-function rune() {
+// Embers for the object: three coals, each with a gain that stays and a flaw that
+// burns away. Both are on the card, and none is said to be better.
+function stoke() {
+  const need = C.stoke.burn[r.path];
   choose(
-    T.choose.rune,
-    T.choose.runeTip,
-    r.runeCards().map(({ s, i, also }) => ({
-      // The skill it changes is the picture, so equal runes still look apart.
-      art: icon(s.id, 72) + sr(T.choose.forSkill(T.skills[s.id][0])),
-      name: `${icon(12 + i)} ${T.runes[i]}`,
-      brief: T.brief.runes[i],
-      foot: also
-        ? chip(
-            ic("plus", 20) + icon(also.s.id) + icon(12 + also.i),
-            "",
-            T.choose.also(T.skills[also.s.id][0], T.runes[also.i]),
-          )
-        : "",
-      full: `${T.choose.forSkill(T.skills[s.id][0])}. ${T.fits[s.id][i]}. ${T.runeLines[i]}.${also ? " " + T.choose.also(T.skills[also.s.id][0], T.runes[also.i]) + "." : ""}`,
-      act: () => void r.engrave(s, i, also),
-      preview: [s, i] as [Skill, number],
-    })),
+    T.choose.stoke,
+    T.burns[r.path](need) + ".",
+    r.cinderCards.map((k) => {
+      const w = T.cinders[k],
+        [more, less] = cinderSays(k);
+      return {
+        kind: "cinder" as const,
+        key: "c" + k,
+        art: cinderArt(k, 3),
+        name: w.name,
+        brief: w.boon,
+        foot: `<span class="flaw">${ic("down", 20, "bad")}${w.flaw}</span><span class="chip burns" aria-hidden="true">${tool(r.path)}<span>×${need}</span></span>`,
+        full: `${more}. ${less}. ${T.burns[r.path](need)}.`,
+        lines: [more, less, T.burns[r.path](need)],
+        act: () => void r.stoke(k),
+      };
+    }),
   );
 }
-function awaken() {
+// A cinder's gain and flaw in numbers, from the rules.
+function cinderSays(k: number): [string, string] {
+  const [up, down] = Object.values(C.cinders[k]) as number[],
+    w = T.cinders[k],
+    pct = (n: number) => Math.round(n * 100);
+  return [
+    w.more(
+      "tough" in C.cinders[k]
+        ? pct(1 - 1 / (1 + up))
+        : "warm" in C.cinders[k]
+          ? Math.round(1 / up)
+          : pct(up),
+    ),
+    w.less(pct(down)),
+  ];
+}
+// Two finished skills can become one engine. Keeping both is an answer too, and
+// neither is said to be better. An engine has no name until it was made once.
+function bind() {
+  const parts = r.bindable.flatMap((k) => C.engines[k].parts),
+    slots = r.skills.flatMap((s, i) => (parts.includes(s.id) ? [i] : []));
   choose(
-    T.choose.awaken,
-    T.choose.awakenTip,
-    r.sleepers.map((s) => ({
-      art: icon(s.id, 72),
-      name: T.awakenings[s.id][0],
-      brief: T.brief.awake[s.id],
-      full: `${T.skills[s.id][0]}. ${T.awakenings[s.id][1]}.`,
-      act: () => void r.wakeSkill(s),
-    })),
+    T.choose.bind,
+    T.choose.bindTip,
+    [
+      ...r.bindable.map((k): Option => {
+        const [name, does, fault] = T.engines[k],
+          [brief, flaw] = T.brief.engines[k],
+          [a, b] = C.engines[k].parts,
+          from = `${T.skills[a][0]} + ${T.skills[b][0]}`;
+        return {
+          kind: "bound",
+          key: "e" + k,
+          art: engineArt(k, 1.5),
+          name: r.known.has("e" + k) ? name : T.choose.unnamed,
+          brief,
+          foot: `<span class="flaw">${ic("down", 20, "bad")}${flaw}</span>`,
+          full: `${from}. ${does}. ${fault}.`,
+          lines: [from, does, fault],
+          slots: r.skills.flatMap((s, i) =>
+            C.engines[k].parts.includes(s.id) ? [i] : [],
+          ),
+          act: () => void r.bind(k),
+        };
+      }),
+      {
+        kind: "pass" as const,
+        key: "apart",
+        art: `<span class="pair">${[...new Set(parts)]
+          .slice(0, 2)
+          .map((id) => skillArt(id, 48))
+          .join("")}</span>`,
+        name: T.choose.apart,
+        brief: T.choose.nothing,
+        full: T.choose.nothing,
+        slots,
+        act: () => r.leave(),
+      },
+    ].sort(() => Math.random() - 0.5),
   );
 }
 function level() {
   choose(
     r.queued > 1 ? T.choose.many(r.queued) : T.choose.card,
     r.waiting
-      ? T.choose.late(time(C.awaken))
+      ? T.choose.late(time(C.bind))
       : tutorial
         ? T.choose.first
         : T.choose.heal(
             Math.round(C.heal * r.night("heal") * (r.stage ? C.swarm.heal : 1)),
           ),
-    r.cards().map((c) => ({ ...cardFace(c), act: () => void r.take(c) })),
+    // In any order: no place on the screen means anything.
+    r
+      .cards()
+      .map((c) => ({ c, k: Math.random() }))
+      .sort((a, b) => a.k - b.k)
+      // Both runes of a last level, in any order, each a card of its own.
+      .flatMap(({ c }): (Card & { half?: number })[] =>
+        C.twoRunes && c.kind === "up" && r.crowns(c.id)
+          ? [...C.fits[c.id]]
+              .sort(() => Math.random() - 0.5)
+              .map((rune, i) => ({ ...c, rune, half: i + 1 }))
+          : [c],
+      )
+      .map((c) => ({
+        ...cardFace(c),
+        half: c.half,
+        act: () => void r.take(c),
+      })),
   );
 }
 function cardFace(c: Card): Omit<Option, "act"> {
   if (c.kind === "new" || c.kind === "up") {
     const [name, desc, third] = T.skills[c.id],
       s = r.skills.find((s) => s.id === c.id);
-    if (!s)
+    if (!s) {
+      // The slot an engine freed is filled in one go.
+      const made = {
+        ...blank(c.id),
+        l: r.engine ? C.maxLevel : C.freshLevel,
+      };
       return {
-        art: icon(c.id, 72),
+        kind: "fresh",
+        art: skillArt(c.id, 72),
         name,
         brief: T.brief.skills[c.id],
-        foot: pips(C.freshLevel, 3, T.hud.level(C.freshLevel)),
-        badge: T.brief.fresh,
-        full: `${T.choose.newSkill}. ${desc}.<br>${T.choose.top(third)}.`,
+        full: `${T.choose.newSkill}. ${desc}. ${T.choose.top(third)}.`,
+        facts: numbers(made),
+        lines: [desc, T.choose.top(third)],
+        slots: [r.skills.length],
+        preview: [made, -1],
       };
-    const power = (s: Skill) =>
-        Math.round(profile(s).damage * (1 + C.powerStep * r.stats[0])),
-      also = r.partner(c.id),
-      [a, b] = [power(s), power({ ...s, l: s.l + 1 })];
+    }
+    const also = r.partner(c.id),
+      crowned = r.crowns(c.id),
+      rune = crowned ? (c.rune ?? r.runeOf(c.id)) : -1,
+      after = { ...s, l: s.l + 1, r: crowned ? [rune] : s.r };
     return {
-      art: icon(c.id, 72),
-      name,
+      kind: "more",
+      art: c.rune === undefined ? skillArt(c.id, 72) : runeIcon(c.rune, 48),
+      head: `${skillArt(c.id, 24)}<strong>${name}</strong>`,
+      name: c.rune === undefined ? name : T.runes[c.rune],
       brief:
-        s.l + 1 === 3
-          ? third[0].toUpperCase() + third.slice(1)
-          : T.brief.skills[c.id],
+        c.rune !== undefined
+          ? T.brief.runes[c.rune]
+          : after.l === 3
+            ? third[0].toUpperCase() + third.slice(1)
+            : T.brief.skills[c.id],
       foot:
-        pips(s.l + 1, 3, T.hud.level(s.l + 1)) +
-        change(sign("number.damage", 24), a, b, T.choose.damage(a, b)) +
-        (also
-          ? chip(
-              icon(also.id) + ic("up", 20, "good"),
-              "",
-              T.choose.alsoLevel(T.skills[also.id][0], also.l + 1),
-            )
-          : ""),
-      full: `${T.choose.upgrade}. ${T.levelN(name, s.l + 1)}. ${desc}.<br>${T.choose.damage(a, b)}. ${T.choose.top(third)}.${also ? "<br>" + T.choose.alsoLevel(T.skills[also.id][0], also.l + 1) + "." : ""}`,
+        crowned && c.rune === undefined
+          ? `<span class="chip">${runeIcon(rune)}${sr(T.runes[rune])}</span>`
+          : "",
+      full: `${T.choose.upgrade}. ${T.levelN(name, after.l)}. ${desc}. ${T.choose.top(third)}.${crowned ? ` ${T.runes[rune]}: ${T.fits[c.id][rune]}.` : ""}${also ? " " + T.choose.alsoLevel(T.skills[also.id][0], also.l + 1) + "." : ""}`,
+      facts: numbers(s, after),
+      lines: [
+        T.choose.top(third),
+        ...(crowned ? [`${T.runes[rune]}: ${T.fits[c.id][rune]}`] : []),
+        ...(also ? [T.choose.alsoLevel(T.skills[also.id][0], also.l + 1)] : []),
+      ],
+      slots: [r.skills.indexOf(s), ...(also ? [r.skills.indexOf(also)] : [])],
+      // The top level brings a rune: what it changes runs beside the old way.
+      preview: [{ ...after, r: [] }, rune],
     };
   }
   if (c.kind === "stat") {
@@ -713,6 +1038,9 @@ function cardFace(c: Card): Omit<Option, "act"> {
         64,
       );
     return {
+      kind: "body",
+      facts: [[T.stats[i], pct(n), pct(C.statCap)]],
+      lines: [T.statLines[i]],
       art: picture,
       name: T.stats[i],
       brief: T.brief.stats[i],
@@ -723,6 +1051,7 @@ function cardFace(c: Card): Omit<Option, "act"> {
   if (c.kind === "heal") {
     const n = C.spare.heal * r.night("heal");
     return {
+      kind: "gift",
       art: ic("heart", 64),
       name: T.choose.tonic,
       brief: T.choose.now,
@@ -732,6 +1061,7 @@ function cardFace(c: Card): Omit<Option, "act"> {
   }
   const n = C.spare.coins * r.night("coins");
   return {
+    kind: "gift",
     art: thing("coin", 3),
     name: T.choose.pouch,
     brief: T.choose.later,
@@ -751,6 +1081,12 @@ function relicState(): [string, number, boolean, string] {
           false,
           Math.floor(r.charge) + "/" + r.furnaceNeed,
         ];
+  if (r.path === 3) {
+    const n = Math.floor((100 * r.charge) / r.bellNeed);
+    return r.tolls.length
+      ? [ic("bell", 20), 1, true, T.relicFull]
+      : [n + "%", n / 100, false, n + "%"];
+  }
   if (r.path === 1) {
     if (r.echo?.strong) return [ic("bolt", 20), 1, true, T.relicStrong];
     if (r.t >= r.readyAt) return [ic("shield", 20), 1, true, T.relicReady];
@@ -769,6 +1105,9 @@ function relicState(): [string, number, boolean, string] {
     r.rank >= r.rankCap ? T.relicMost : T.relicRank(r.rank),
   ];
 }
+// The card as it lies now, small.
+const sideArt = () =>
+  `<span class="mini-card">${tarot(cardOf(r.path), r.branch, false)}</span>`;
 function relicView(back: () => void = play) {
   const m = C.mirror,
     s = C.stamp,
@@ -784,6 +1123,13 @@ function relicView(back: () => void = play) {
         m.block,
       ),
       T.relicHow[2](s.every, Math.round(s.grow * 100), r.rankCap, 0, 0),
+      T.relicHow[3](
+        C.bell.crowd,
+        Math.round(100 * (r.is(3, 1) ? C.branch.back.echo : C.bell.echo)),
+        0,
+        0,
+        0,
+      ),
     ][r.path];
   info(
     name,
@@ -796,40 +1142,46 @@ function relicView(back: () => void = play) {
             (r.woken ? T.wokeNow : T.wakesAt(time(C.wake))) + woke,
           )
         : "") +
-      (b ? row(icon(3 + r.path * 3 + r.branch), b.name, b.line) : ""),
+      (b ? row(sideArt(), T.trade.sides[r.branch], b.line) : "") +
+      r.cinders
+        .map((c) => {
+          const [more, less] = cinderSays(c.k);
+          return row(
+            cinderArt(c.k, 2),
+            T.cinders[c.k].name,
+            `${more}<br>${c.left ? `${less}. ${T.burns[r.path](c.need)}, ${T.flawLeft(c.left)}` : T.flawGone}`,
+          );
+        })
+        .join(""),
     back,
   );
 }
 function skillView(s: Skill, back: () => void = play) {
+  if (isEngine(s)) {
+    const k = s.id - ENGINE,
+      [name, does, fault] = T.engines[k];
+    return info(
+      name,
+      row(engineArt(k), name, does) +
+        row(ic("down", 32, "bad"), "", fault) +
+        C.engines[k].parts
+          .map((id) => row(skillArt(id), T.skills[id][0], T.skills[id][1]))
+          .join(""),
+      back,
+    );
+  }
   const [name, action, third] = T.skills[s.id];
   info(
-    s.awake ? T.awakenings[s.id][0] : name,
+    name,
     row(
-      icon(s.id, 48),
+      skillArt(s.id, 48),
       T.levelN(name, s.l),
       `${action}. ${T.pause.every(r.interval(s).toFixed(1))}<br>${T.choose.top(third)}`,
     ) +
-      row(
-        sign("number.damage"),
-        "",
-        T.pause.attack(
-          Math.round(profile(s).damage * (1 + r.stats[0] * C.powerStep)),
-        ),
-      ) +
-      (s.awake ? row(ic("star", 32), T.wokeNow, T.awakenings[s.id][1]) : "") +
-      (s.r.length
-        ? s.r
-            .map((i) => row(icon(12 + i), T.runes[i], T.fits[s.id][i]))
-            .join("")
-        : T.runes
-            .map((n, i) =>
-              row(
-                icon(12 + i),
-                `${n} ${refusal(s, i) ? "" : ic("check", 20, "good")}`,
-                refusal(s, i) || T.fits[s.id][i],
-              ),
-            )
-            .join("")),
+      row(sign("number.damage"), "", T.pause.attack(r.facts(s).damage)) +
+      metWith(s.id, r.known)
+        .map((v) => row(ic("spark", 32), "", v))
+        .join(""),
     back,
   );
 }
@@ -841,11 +1193,11 @@ function pause() {
   show(
     "pause",
     `<article>${bar(T.pause.head(time(r.t)), false)}
-<div class="face">${face(r.path)}<div class="say"><strong>${T.trades[r.path]}</strong>${b ? `<span>${b.name}</span>` : ""}</div></div>
+<div class="face"><span class="held">${tarot(cardOf(r.path), r.branch)}</span><div class="say"><strong>${T.trades[r.path]}</strong>${b ? `<span>${T.trade.sides[r.branch]}</span>` : ""}</div></div>
 <div class="skills"><button aria-label="${T.relics[r.path].name}">${tool(r.path, 2)}${ic(r.woken ? "star" : "info", 20)}</button>${r.skills
       .map(
         (s) =>
-          `<button aria-label="${T.levelN(T.skills[s.id][0], s.l)}${s.awake ? ", " + T.pause.awake : ""}">${icon(s.id, 48)}<span class="foot">${pips(s.l, 3)}${s.r.map((i) => icon(12 + i)).join("")}</span></button>`,
+          `<button data-hold="skill:${s.id}" aria-label="${isEngine(s) ? skillText(s.id)[0] : T.levelN(T.skills[s.id][0], s.l)}">${skillIcon(s.id)}<span class="foot">${isEngine(s) ? ic("link", 20) : pips(s.l, 3)}${s.r.map((i) => runeIcon(i)).join("")}</span></button>`,
       )
       .join("")}</div>
 <div class="menu">${tile(ic("book", 32), T.pause.words)}${tile(sign("action.map"), T.hud.map)}${tile(sign("action.settings"), T.pause.settings)}${tile(ic("exit", 32), T.pause.leave)}</div>
@@ -865,7 +1217,7 @@ function pause() {
               ? row(nightSign(r.tonight), n.name, both(n))
               : "") +
             (b
-              ? row(icon(3 + r.path * 3 + r.branch), b.name, b.line)
+              ? row(sideArt(), T.trade.sides[r.branch], b.line)
               : !r.stage || r.can("branch")
                 ? row(
                     ic("arrow", 32),
@@ -912,41 +1264,15 @@ function leave() {
 }
 // Every state, meeting and rune as a picture with its name. Tap one to read it.
 function glossary() {
-  const items: { art: string; name: string; line: string }[] = [
-    ...T.states.map((s, i) => ({
-      art: sign("state." + ["burning", "soot", "marked", "cracked"][i]),
-      ...s,
-    })),
-    ...T.reactions.map((s, i) => ({
-      art: sign(
-        "reaction." +
-          [
-            "sootBlast",
-            "secondCut",
-            "shatter",
-            "sootCloud",
-            "hotGlass",
-            "brokenWax",
-          ][i],
-      ),
-      name: s.name,
-      line: `${s.line}. ${T.words.rest(C.react.rest)}`,
-    })),
-    ...T.runes.map((name, i) => ({
-      art: icon(12 + i, 24),
-      name,
-      line: `${T.runeLines[i]}.<br>${T.words.works}${T.skills
-        .filter((_, k) => C.fits[k].includes(i))
-        .map((s) => s[0])
-        .join(", ")}.<br>${T.words.others}${T.refuse[i]}`,
-    })),
-  ];
+  const items = catalog(),
+    known = new Set(save.known),
+    had = items.filter((v) => known.has(v.key));
   const story = (
       r.stage
         ? [
             r.can("wake") ? [C.wake, T.words.wake] : [],
             [C.mini, r.can("branch") ? T.words.slotPath : T.words.slot],
-            r.can("awaken") ? [C.awaken, T.words.awaken] : [],
+            r.can("bind") ? [C.bind, T.words.bind] : [],
             r.stage.boss >= 0
               ? [C.final, T.enemies[r.stage.boss]]
               : [C.duration, T.words.through],
@@ -954,7 +1280,7 @@ function glossary() {
         : [
             [C.wake, T.words.wake],
             [C.mini, T.words.clock],
-            [C.awaken, T.words.awaken],
+            [C.bind, T.words.bind],
             [C.final, T.words.cabinet],
           ]
     ) as [number, string][],
@@ -965,7 +1291,13 @@ function glossary() {
     ];
   show(
     "words",
-    `<article>${bar(T.words.head)}<div class="scroll skills">${items.map((v) => `<button>${v.art}<span>${v.name}</span></button>`).join("")}</div></article>`,
+    `<article>${bar(`${T.words.head} ${had.length}/${items.length}`)}<div class="scroll skills">${items
+      .map((v) =>
+        known.has(v.key)
+          ? `<button data-hold="text:${v.line.replace(/<[^>]*>/g, " ")}">${v.art}<span>${v.name}</span></button>`
+          : `<span class="dark" role="img" aria-label="${T.words.unmet}">${v.art}</span>`,
+      )
+      .join("")}</div></article>`,
     [
       pauseBack,
       () =>
@@ -995,7 +1327,7 @@ function glossary() {
               .join(""),
           glossary,
         ),
-      ...items.map((v) => () => info(v.name, row(v.art, "", v.line), glossary)),
+      ...had.map((v) => () => info(v.name, row(v.art, "", v.line), glossary)),
     ],
   );
 }
@@ -1099,8 +1431,8 @@ function end() {
     // Cleared first, then fell on an extra street.
     fell = win && !!r.cause,
     { stage: here } = r,
-    rows = r.skills.map(
-      (s) => [T.skills[s.id][0], s.damage] as [string, number],
+    rows = [...r.skills, ...r.scrapped].map(
+      (s) => [skillText(s.id)[0], s.damage] as [string, number],
     );
   rows.push([T.relics[r.path].name, r.relicDamage]);
   if (r.reactDamage) rows.push([T.reaction, r.reactDamage]);
@@ -1188,17 +1520,17 @@ function end() {
       onward = win && (story || higher),
       // Won with ease: the next fog level steps forward. A sign, not advice.
       strong = win && story && higher && paid!.left > 80;
-    buttons = `${tile(sign("action.map"), T.end.stages)}${tile(ic("bag", 32), T.end.gear)}${onward ? tile(ic("again", 32), T.again) : ""}${strong ? tile(ic("steam", 32), T.end.nextRank(here.rank + 1), 'data-fog class="tile glow"') : ""}<button class="main">${onward ? T.next : T.again}</button>`;
+    buttons = `<div class="menu">${tile(sign("action.map"), T.end.stages)}${tile(ic("bag", 32), T.end.gear)}${strong ? tile(ic("steam", 32), T.end.nextRank(here.rank + 1), 'data-fog class="tile glow"') : ""}</div>${rematch(!onward)}${onward ? `<button class="main">${T.next}</button>` : ""}`;
     actions = [
       () => hub.map(Math.min(here.level, saves.reached(save)), 0, false),
       () => hub.gearView(0, "", card),
-      ...(onward
-        ? [
-            again,
-            ...(strong ? [() => hub.map(here.level, here.rank + 1)] : []),
-            () => hub.map(story ? next.level : here.level),
-          ]
-        : [again]),
+      ...(strong ? [() => hub.map(here.level, here.rank + 1)] : []),
+      again,
+      () => {
+        going = here;
+        trade();
+      },
+      ...(onward ? [() => hub.map(story ? next.level : here.level)] : []),
     ];
   } else {
     const purse = r.purse;
@@ -1214,13 +1546,16 @@ function end() {
     });
     fresh &&= win || before > 0;
     kept = `<div class="chips">${chip(thing("coin"), "+" + purse, T.end.total(save.coins))}</div>`;
-    buttons = `${tile(ic("back", 32), T.end.home)}${tile(ic("crowd", 32), T.end.trade)}<button class="main">${T.again}</button>`;
+    buttons = `<div class="menu">${tile(ic("back", 32), T.end.home)}</div>${rematch(true)}`;
     actions = [
       home,
-      () => trade(),
       () => {
         going = undefined;
         start(r.path, save.begin[r.path]);
+      },
+      () => {
+        going = undefined;
+        trade();
       },
     ];
   }
@@ -1289,6 +1624,17 @@ ${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%<
           `${T.memories[memo].name}<br><em>${T.memories[memo].lore}</em>`,
           card,
         );
+  // Somebody whose stage this was joins, with the card the player will find.
+  const comer = trades.findIndex((t) => t.after === here?.level),
+    joined = () =>
+      comer < 0
+        ? first()
+        : hub.party(
+            `<span class="guest">${tarot(cardOf(comer))}</span>`,
+            T.end.joins(T.trades[comer]),
+            T.brief.trades[comer],
+            first,
+          );
   if (
     win &&
     here &&
@@ -1303,10 +1649,13 @@ ${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%<
       here.level < 14
         ? T.end.openNext(T.districts[here.look + 1].name)
         : T.end.openDeep,
-      first,
+      joined,
     );
   else first();
 }
+// The same again, or somebody else: two buttons of one size.
+const rematch = (lead: boolean) =>
+  `<div class="rematch ${lead ? "lead" : ""}"><button class="${lead ? "main" : ""} again">${face(r.path)}<span>${T.again}</span></button><button class="change">${ic("swap", 32)}<span>${T.trade.change}</span></button></div>`;
 const gauge = document.createElement("div");
 gauge.id = "gauge";
 gauge.hidden = true;
@@ -1358,18 +1707,64 @@ el("relic").onclick = () => relicView();
 // What just became stronger: one picture and its name.
 function flareText(key: string) {
   const b = T.branches[r.path][r.branch],
-    s = r.awakened,
+    e = r.engine,
     [art, name, line] = {
       wake: [
         tool(r.path),
         T.hud.awake(T.relics[r.path].name),
         T.relics[r.path].woke,
       ],
-      branch: [icon(3 + r.path * 3 + r.branch), b?.name, b?.line],
-      awaken: s ? [icon(s.id), ...T.awakenings[s.id]] : ["", "", ""],
+      branch: [sideArt(), T.trade.sides[r.branch], b?.line],
+      bind: e
+        ? [ic("link"), T.engines[e.k][0], T.engines[e.k][1]]
+        : ["", "", ""],
       cap: [ic("star"), ...T.hud.cap],
     }[key]!;
   return `${art}<span>${name}</span>${sr(line)}`;
+}
+// Something that has just happened for the first time gets its name, once, near
+// where it happened. It waits while a danger mark lies there or bigger news is
+// on screen. No explanation: that is in the glossary, for whoever looks.
+let shown: { key: string; x: number; y: number; until: number } | undefined;
+function announce(busy: boolean) {
+  if (r.news.length && save.known.length !== r.known.size) {
+    save.known = [...r.known];
+    saves.keep(save);
+  }
+  if (shown && r.t > shown.until) shown = undefined;
+  // A rune on one more skill is noted without a word.
+  while (r.news[0]?.key[0] === "p") r.news.shift();
+  if (!shown && !busy && r.news.length) {
+    const n = r.news[0],
+      // Old news is told over the walker's head.
+      late = r.t - n.at > 1.4,
+      spot = late ? { x: r.p.x, y: r.p.y - 76 } : { x: n.x, y: n.y - 44 },
+      x = Math.max(
+        -innerWidth / 2 + 80,
+        Math.min(innerWidth / 2 - 80, spot.x - r.p.x),
+      ),
+      y = Math.max(
+        -innerHeight / 2 + 230,
+        Math.min(innerHeight / 2 - 230, spot.y - r.p.y),
+      );
+    if (feel.danger(r, { x: r.p.x + x, y: r.p.y + y }) > 46) {
+      shown = { key: n.key, x: r.p.x + x, y: r.p.y + y, until: r.t + 2.2 };
+      r.news.shift();
+      feel.sound.play("find");
+    }
+  }
+  const e = shown && nameOfFind(shown.key);
+  put(
+    "tags",
+    e
+      ? `<span class="find" data-key="${shown!.key}">${e.art}<span>${e.name}</span></span>`
+      : "",
+  );
+  if (shown) {
+    const tag = el("tags").firstElementChild as HTMLElement;
+    tag.style.left = innerWidth / 2 + shown.x - r.p.x + "px";
+    tag.style.top = innerHeight / 2 + shown.y - r.p.y + "px";
+  }
 }
 // Written again only when it changed, so nothing blinks or is read out twice.
 function put(id: string, html: string) {
@@ -1407,8 +1802,8 @@ function status() {
           : !r.mini
             ? [T.hud.clockIn, C.mini, figure(bodies[3])]
             : !r.final
-              ? r.t < C.awaken
-                ? [T.hud.awakenIn, C.awaken, ic("star")]
+              ? r.t < C.bind
+                ? [T.hud.bindIn, C.bind, ic("link")]
                 : [T.hud.cabinetIn, C.final, figure(bodies[4])]
               : [T.hud.dawnIn, C.duration, sign("number.goal")]
   ) as [string, number, string];
@@ -1486,17 +1881,23 @@ function status() {
   thing.hidden = false;
   {
     const [text, share, lit, words] = relicState(),
-      key = r.path + text + share.toFixed(2) + lit + r.woken;
+      key =
+        r.path +
+        text +
+        share.toFixed(2) +
+        lit +
+        r.woken +
+        r.cinders.map((c) => c.k + "-" + c.left);
     if (thing.dataset.key !== key) {
       thing.dataset.key = key;
       thing.className =
-        ["sooty", "glass", "wax"][r.path] +
+        (["sooty", "glass", "wax"][r.path] ?? "") +
         (lit ? " lit" : "") +
         (r.woken ? " woke" : "");
       thing.setAttribute("aria-label", T.relics[r.path].name + " " + words);
       thing.style.setProperty("--share", String(share));
-      thing.style.setProperty("--c", tint[r.path]);
-      thing.innerHTML = `<span class="dial">${tool(r.path)}</span><span class="count">${text}</span>`;
+      thing.style.setProperty("--c", trades[r.path].tint);
+      thing.innerHTML = `<span class="dial">${tool(r.path)}</span><span class="count">${text}</span><span class="coals">${r.cinders.map((c) => `<span class="coal ${c.left ? "raw" : ""}">${cinderArt(c.k)}${c.left ? `<span>${c.left}</span>` : ""}</span>`).join("")}</span>`;
     }
   }
   const f = r.flare && r.t - r.flare.at < 2.8 ? r.flare.key : "";
@@ -1532,14 +1933,14 @@ function status() {
       hud.dataset.lesson = "";
     }
   }
-  const key = JSON.stringify(r.skills.map((s) => [s.id, s.l, s.r, s.awake]));
+  const key = JSON.stringify(r.skills.map((s) => [s.id, s.l, s.r]));
   const nav = hud.querySelector("nav")!;
   if (skillKey !== key) {
     skillKey = key;
     nav.innerHTML = r.skills
       .map(
         (s) =>
-          `<button class="${s.awake ? "awake" : ""}" aria-label="${T.hud.skill(T.skills[s.id][0])}">${icon(s.id, 48)}<span class="sockets">${s.r.map((i) => icon(12 + i)).join("")}</span><span class="cool"></span></button>`,
+          `<button class="${isEngine(s) ? "engine" : ""}" aria-label="${T.hud.skill(skillText(s.id)[0])}">${skillIcon(s.id)}<span class="sockets">${s.r.map((i) => runeIcon(i)).join("")}</span><span class="cool"></span></button>`,
       )
       .join("");
     nav.querySelectorAll("button").forEach(
@@ -1550,36 +1951,15 @@ function status() {
         }),
     );
   }
-  nav
-    .querySelectorAll<HTMLElement>(".cool")
-    .forEach(
-      (v, i) =>
-        (v.style.width =
-          100 *
-            Math.max(0, (r.skills[i].next - r.t) / r.interval(r.skills[i])) +
-          "%"),
-    );
-  // One thing at a time: names wait until the big news is over.
-  const tags = (f ? [] : r.labels).filter(
-      (m) => m.until - C.firstUse <= r.t && early("tag." + m.text),
-    ),
-    spot = (m: { x: number; y: number }) => [
-      Math.max(70, Math.min(innerWidth - 70, innerWidth / 2 + m.x - r.p.x)),
-      Math.max(
-        290,
-        Math.min(innerHeight - 240, innerHeight / 2 + m.y - r.p.y - 44),
-      ),
-    ];
-  el("tags").innerHTML = tags
-    .map((m, i) => {
-      let [x, y] = spot(m);
-      if (i) {
-        const [a, b] = spot(tags[0]);
-        if (Math.abs(x - a) < 130 && Math.abs(y - b) < 38) y = b + 38;
-      }
-      return `<span style="left:${x}px;top:${y}px">${m.text}</span>`;
-    })
-    .join("");
+  nav.querySelectorAll<HTMLElement>(".cool").forEach((v, i) => {
+    const s = r.skills[i],
+      rest = isEngine(s)
+        ? r.engineRest
+        : Math.max(0, (s.next - r.t) / r.interval(s));
+    v.style.width = 100 * rest + "%";
+    if (isEngine(s)) v.parentElement!.classList.toggle("idle", rest > 0.02);
+  });
+  announce(!!f);
   if (was !== r.collected) {
     was = r.collected;
   }

@@ -22,6 +22,39 @@ export type Night = {
       | "ward"
   ]?: number;
 };
+// What an engine can use. Each kind fills in only its own numbers.
+type EngineSpec = {
+  path: number;
+  parts: number[];
+  damage: number;
+  color: string;
+} & {
+  [
+    k in
+      | "arms"
+      | "long"
+      | "wide"
+      | "turn"
+      | "again"
+      | "run"
+      | "rest"
+      | "every"
+      | "late"
+      | "radius"
+      | "stay"
+      | "grow"
+      | "silent"
+      | "lag"
+      | "past"
+      | "speed"
+      | "far"
+      | "wait"
+      | "cars"
+      | "range"
+      | "wick"
+      | "most"
+  ]?: number;
+};
 export const C = {
   // The last slot opens when the clock falls.
   slots: 5,
@@ -59,8 +92,9 @@ export const C = {
   duration: 300,
   // When each jump in power arrives. The clock boss opens the branch and slot 5.
   wake: 75,
-  // Also the earliest time the very last skill level can be taken.
-  awaken: 225,
+  // Two finished skills can be bound from here on. Also the earliest time the
+  // very last skill level can be taken.
+  bind: 180,
   // XP per enemy, in the order of `enemies`. Last curve step repeats with growth.
   xp: {
     values: [2, 3, 5, 45, 75, 4, 4, 6, 75],
@@ -155,6 +189,21 @@ export const C = {
     block: 2.5,
     show: 1.1,
   },
+  // The hand bell: `need` is filled by enemies within `near`, `rate` for each and
+  // second of walking, `crowd` of them at most, a full-sized one for `big`. The echo returns after `wait`.
+  bell: {
+    need: 34,
+    near: 140,
+    rate: 0.75,
+    crowd: 9,
+    big: 2.5,
+    radius: 245,
+    grow: 0.42,
+    wait: 0.3,
+    damage: 55,
+    echo: 0.7,
+    push: 95,
+  },
   stamp: {
     near: 300,
     every: 1.15,
@@ -211,7 +260,132 @@ export const C = {
     [37, 1.13, 295, 23, "#fff1ba"],
     [23, 0.62, 315, 28, "#9fe6cf"],
     [48, 1.55, 345, 86, "#e8e2b4"],
+    [46, 1.15, 0, 182, "#ffd592"],
+    [50, 1.2, 300, 86, "#f2b36b"],
+    [78, 1.35, 0, 160, "#ffe9c4"],
   ] as const,
+  // Bound engines: two finished skills of one trade become a single machine.
+  // `damage` is one touch before level and power. `parts` are skill numbers.
+  engines: [
+    // Cinder Wheel: arms of fire turn round the walker, then have to cool.
+    {
+      path: 0,
+      parts: [3, 5],
+      damage: 150,
+      color: "#ffb35c",
+      arms: 3,
+      long: 225,
+      wide: 20,
+      turn: 2.7,
+      again: 0.28,
+      run: 6,
+      rest: 2.4,
+    },
+    // Black Snow: falls where the walker was a moment ago.
+    {
+      path: 0,
+      parts: [2, 4],
+      damage: 80,
+      color: "#9aa7ad",
+      every: 0.7,
+      late: 0.9,
+      radius: 116,
+      stay: 3.2,
+      again: 0.36,
+    },
+    // Glass Chime: rings of glass and sound in turn. A hit silences it.
+    {
+      path: 1,
+      parts: [1, 6],
+      damage: 100,
+      color: "#a6efe6",
+      every: 1.05,
+      radius: 268,
+      grow: 0.55,
+      silent: 4,
+    },
+    // Twin Lantern: a beam between the walker and a late shadow.
+    {
+      path: 1,
+      parts: [7, 8],
+      damage: 132,
+      color: "#cfe9ff",
+      lag: 1.05,
+      past: 130,
+      wide: 42,
+      again: 0.22,
+    },
+    // Paper Train: flies out and home again. It cannot leave before it is back.
+    {
+      path: 2,
+      parts: [9, 11],
+      damage: 280,
+      color: "#fff1ba",
+      speed: 640,
+      far: 390,
+      wide: 64,
+      wait: 0.25,
+      cars: 6,
+    },
+    // Candle Row: wax candles that burn down first, then burst.
+    {
+      path: 2,
+      parts: [0, 10],
+      damage: 400,
+      color: "#ffce78",
+      every: 0.32,
+      range: 290,
+      wick: 1.25,
+      radius: 140,
+      most: 12,
+    },
+    // Rolling Peal: three bells circle the walker and ring in turn, then rest.
+    {
+      path: 3,
+      parts: [12, 13],
+      damage: 260,
+      color: "#ffd592",
+      far: 150,
+      radius: 156,
+      turn: 0.7,
+      every: 0.36,
+      rest: 1.5,
+      cars: 3,
+    },
+    // Cobble Chimes: steps leave chimes, and all of them ring on one beat.
+    {
+      path: 3,
+      parts: [1, 14],
+      damage: 440,
+      color: "#cfe9df",
+      every: 1.4,
+      past: 60,
+      radius: 112,
+      most: 10,
+    },
+  ] as EngineSpec[],
+  // Stoke: a felled giant or visiting boss leaves embers, and one of three
+  // cinders goes into the object. The boon stays. The flaw burns away once the
+  // object has worked `burn` times: bursts, reflections or marks moved on. In a
+  // crowd that is a little over half a minute for every trade.
+  cinders: [
+    // Thick Soot: the object hits harder, the light reaches less far.
+    { object: 0.7, light: 205 },
+    // Quick Spark: skills come sooner, every hit on you hurts more.
+    { quick: 0.18, sore: 0.22 },
+    // Brass Skin: hits hurt less, the walker is slower.
+    { tough: 0.28, heavy: 0.1 },
+    // Warm Ash: every kill heals a little, enemies are faster.
+    { warm: 0.045, haste: 0.12 },
+    // Wide Draft: everything reaches farther, healing is halved.
+    { wide: 0.16, thin: 0.5 },
+    // Loose Valve: the object works sooner, skills come later.
+    { valve: 0.35, dull: 0.14 },
+  ] as Record<string, number>[],
+  // A skill's last level shows both runes that suit it, half a card each. Off,
+  // the rune is dealt and the card shows which.
+  twoRunes: true,
+  stoke: { burn: [9, 8, 36, 5], stage: 2, free: 3 },
   levelGain: 0.32,
   // Pulling stops this far from the walker so a crowd never lands on top.
   pullStop: 110,
@@ -236,7 +410,7 @@ export const C = {
   },
   cloud: { seconds: 3.4, radius: 92, most: 150, grow: 6, burst: 66 },
   // Which state each skill brings. 0 fire, 1 bell, 2 soot, 3 shard, 4 mark, 5 none.
-  touch: [0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5],
+  touch: [0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5, 1, 3, 1],
   // The two runes that suit each skill. What each pair does is in the text.
   fits: [
     [0, 1],
@@ -251,6 +425,9 @@ export const C = {
     [1, 4],
     [0, 3],
     [4, 5],
+    [2, 4],
+    [0, 1],
+    [3, 5],
   ],
   rune: {
     split: 0.8,
@@ -283,17 +460,20 @@ export const C = {
       blast: 40,
     },
     chain: { count: 3, share: 0.95, reach: 200 },
+    full: { need: 27, radius: 1.25, push: 1.7 },
+    back: { pull: 0.55, echo: 1.7, push: 1.7 },
   },
   // Harm shrugged off after choosing, for each trade and branch. Below 0 hurts more.
   branchArmor: [
     [0, -0.1],
     [0.24, 0.2],
     [0.3, 0.14],
+    [0.2, 0.24],
   ],
   // In story stages before the branch is known, so no trade starts behind.
-  storyArmor: [0.62, 0.28, 0.36],
+  storyArmor: [0.62, 0.28, 0.36, 0.36],
   // The same for damage, until the path is chosen.
-  storyDamage: [0.92, 1.3, 1.7],
+  storyDamage: [0.92, 1.3, 1.7, 1.3],
   // Stronger object from `wake` on. A startled crowd arrives `before` seconds
   // ahead, then one wave of light hits everything within `reach`.
   woken: {
@@ -371,11 +551,29 @@ export const C = {
   ] as Night[],
   // The crowd of the stages. Most who come are small: one or two blows each, no
   // tricks of their own, and worth little. The few full-sized ones matter.
+  // Free Night against the plain numbers: enemy health, and for
+  // each trade the harm it takes and the strength it has there. The mirror needs
+  // longer between two blocks, or it never loses.
+  free: {
+    health: 1.4,
+    bite: [1.4, 2.1, 1.1, 1.05],
+    force: [1.1, 0.4, 1.45, 1.95],
+    block: 1.9,
+  },
   swarm: {
     cap: 300,
     small: 0.84,
     health: 1.6,
-    harm: 0.8,
+    harm: 0.66,
+    // Aimed blows are what kills: a dash, a scald or a hot trail in the stages.
+    aimed: 2.1,
+    // Small scissors that dash too, how many lanes at once, and how soon the
+    // next pot may throw.
+    keen: 0.3,
+    lanes: 5,
+    splash: 11,
+    // This many bodies on the walker is a pile, and it is told as one.
+    pile: 6,
     // Slowest, and how much faster the quickest few are.
     pace: [0.9, 0.9],
     fastest: 92,
@@ -413,14 +611,37 @@ export const C = {
     rushFade: 1.5,
     haste: 0.1,
     // Width of every skill, and shots more at a time, for each trade.
-    reach: [1.15, 1.4, 1.85],
-    shots: [0, 2, 2],
+    reach: [1.15, 1.4, 1.85, 1.6],
+    shots: [0, 2, 2, 2],
+    // Strength of everything a trade deals here, and what each fog level adds.
+    // Tough enemies ask more of a trade that strikes many weakly.
+    // The first district teaches, so it has none of this.
+    force: [1, 1.3, 1.75, 1.75],
+    rise: [0, 0.2, 0.05, -0.08],
     // Share of the healing a new level gives in the stages.
     heal: 0.35,
     // How often each kind turns up among those a stage has.
     mix: [1, 0.5, 0.28, 0, 0, 0.35, 0.5, 0.35],
     // Learning time at the start of the very first stage.
     lesson: 24,
+  },
+  // Holding one spot. After a calm start the enemies answer it themselves: some
+  // stop outside the weapons and throw, scissors dash at whoever has not moved,
+  // pots scald the spot, and hard ones walk through the blows.
+  camp: {
+    // A spot is this wide, and nothing happens for the first seconds on it.
+    spot: 95,
+    from: 9,
+    calm: 12,
+    // Throwers: how far they stand from the widest skill, one more every `each`
+    // seconds up to `most`, and what they throw.
+    off: 34,
+    each: 1.6,
+    most: 7,
+    throw: { every: 2.1, windup: 0.95, radius: 40, damage: 12, flight: 0.55 },
+    dash: 3.4,
+    pot: 3,
+    brute: { every: 3.2, health: 9, harm: 1.8 },
   },
   // The Street Wakes: a horde with one clear shape. Times in seconds from the
   // start. A warning by mood only, the shape, then a breath without newcomers.
@@ -628,7 +849,7 @@ export function setMinutes(minutes: number) {
     };
   C.final = minutes * 60 - 30 * Math.max(k, 0.8);
   C.duration = minutes * 60;
-  scale(C, ["mini", "wake", "awaken", "late"], k);
+  scale(C, ["mini", "wake", "bind", "late"], k);
   scale(
     C,
     ["ramp", "growth", "tough", "bite", "bossBite", "haste", "packGrowth"],

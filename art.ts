@@ -1,3 +1,4 @@
+import { trades } from "./trades.ts";
 import { prefs } from "./settings.ts";
 import { C } from "./config.ts";
 import { dial, gauge } from "./signs.ts";
@@ -15,6 +16,7 @@ import {
   type Mob,
   type Point,
   type Zone,
+  ENGINE,
 } from "./rules.ts";
 import { rarities } from "./gear.ts";
 import { cfg } from "./feel/config.js";
@@ -41,6 +43,9 @@ const clips = [
   "envelope",
   "seal",
   "envelope",
+  "wave",
+  "wave",
+  "wave",
 ];
 const shares: Record<string, HTMLCanvasElement> = {};
 function box(x: number, y: number, w: number, h: number, c: string) {
@@ -86,25 +91,28 @@ function rand(i: number) {
   return Math.abs(Math.sin(i * 526.52) * 1734) % 1;
 }
 // Which sprite set the main trade's object is showing, and the light it gives.
-function carried(r: Run): [string, string, number] {
-  if (r.path === 0) {
+const carrying: ((r: Run) => [string, string, number])[] = [
+  (r) => {
     const f = r.charge / r.furnaceNeed;
     return f >= 0.8
       ? ["sweep.full", "#fff1baaa", 15]
       : f >= 0.3
         ? ["sweep.filling", "#b9a87888", 15]
         : ["sweep.empty", "#99513377", 15];
-  }
-  if (r.path === 1)
-    return r.t >= r.readyAt
+  },
+  (r) =>
+    r.t >= r.readyAt
       ? ["mirror.ready", "#88b6ab99", -6]
-      : ["mirror.used", "#36626a77", -6];
-  if (r.path === 2)
-    return r.t - r.pressed < 0.35
+      : ["mirror.used", "#36626a77", -6],
+  (r) =>
+    r.t - r.pressed < 0.35
       ? ["carrier.stamping", "#86eee0aa", 14]
-      : ["carrier.idle", "#3fa79c77", 14];
-  return ["plain", "#fff1baaa", 11];
-}
+      : ["carrier.idle", "#3fa79c77", 14],
+  // Warm light that grows as the bell fills.
+  (r) => ["bell", r.charge > r.bellNeed * 0.7 ? "#ffe0a3cc" : "#e0a45a88", 14],
+];
+const carried = (r: Run): [string, string, number] =>
+  carrying[r.path]?.(r) ?? ["plain", "#fff1baaa", 11];
 const hand = { south: -17, north: 17, east: 19, west: -19 };
 function wedge(q: Point, radius: number, angle: number, c: string) {
   g.fillStyle = c;
@@ -113,21 +121,40 @@ function wedge(q: Point, radius: number, angle: number, c: string) {
   g.arc(q.x, q.y, radius, angle - C.mirror.arc, angle + C.mirror.arc);
   g.fill();
 }
-// The trade's own effect and colour, for auras and object marks.
-const trades = [
-  ["ember", "#fff1ba", "#e9d9a088"],
-  ["shard", "#c2dfc3", "#88b6ab88"],
-  ["seal", "#86eee0", "#3fa79c77"],
-];
+// Thick Soot: the light reaches less far. Danger marks are drawn over it.
+function dusky(reach: number, x: number, y: number, w: number, h: number) {
+  const a = g.createRadialGradient(x, y, reach * 0.7, x, y, reach * 1.35);
+  a.addColorStop(0, "#060a1200");
+  a.addColorStop(1, "#060a12b8");
+  g.fillStyle = a;
+  g.fillRect(x - w, y - h, w * 2, h * 2);
+}
+// Cinders in the object: sparks low around the feet, smoke while a flaw is left.
+const heat = ["#ff9a4a", "#8fc4ff", "#ffe3a0", "#ff8f80", "#b5fff0", "#d3a8f0"];
+function embers(r: Run, t: number) {
+  r.cinders.forEach((c, n) => {
+    const a = t * 1.1 + n * 2.1,
+      x = r.p.x + Math.cos(a) * 26,
+      y = r.p.y + 14 + Math.sin(a) * 9;
+    if (c.left) orb(x, y - 5 - ((t * 12) % 10), 5, "#66757f55");
+    orb(x, y, 4, heat[c.k]);
+    box(x - 1, y - 1, 3, 3, "#fffbe8");
+  });
+  const b = r.burnt,
+    age = b ? r.t - b.at : 9;
+  if (b && age < 0.7)
+    ring(b.x, b.y, 30 + age * 190, heat[b.k], 7 * (1 - age / 0.7));
+}
 // Each jump in power stays visible around the walker for the rest of the run:
 // a turning pair, then a ring, then a crown of light.
 function power(r: Run) {
   if (r.path < 0) return;
   const { x, y } = r.p,
     t = prefs.quiet ? 0 : r.t,
-    [clip, bright, soft] = trades[r.path],
+    [clip, bright, soft] = trades[r.path].aura,
     small = clip === "seal" ? "icons" : "effects";
-  if (r.awakened) glow(x, y, 104, soft);
+  embers(r, t);
+  if (r.engine) glow(x, y, 104, soft);
   if (r.branch >= 0) {
     const n = r.branch ? 12 : 4;
     ring(x, y + 6, 40, soft, 6);
@@ -137,7 +164,7 @@ function power(r: Run) {
     }
   }
   if (r.woken) {
-    const n = r.awakened ? 5 : 2;
+    const n = r.engine ? 5 : 2;
     for (let i = 0; i < n; i++) {
       const a = (i * Math.PI * 2) / n + t * 1.7;
       sprite(
@@ -266,7 +293,7 @@ function tool(r: Run, x: number, y: number) {
   g.translate(x + Math.cos(turn) * 24 * size, y + Math.sin(turn) * 20 * size);
   g.rotate(turn + Math.PI / 4);
   g.scale(size, size);
-  sprite(g, "icons", ["brush", "mirror", "letter"][r.path] ?? "wick", 0, 0);
+  sprite(g, "icons", trades[r.path]?.swing ?? "wick", 0, 0);
   g.restore();
 }
 let shade: HTMLCanvasElement;
@@ -574,15 +601,15 @@ function dangers(r: Run, over: boolean) {
       g.globalAlpha = 1;
       continue;
     }
-    const R = C.pool.radius;
+    const { windup, radius: R } = q.thrown ? C.camp.throw : C.pool;
     if (t < q.at) {
-      threat(q, R, q.at - t, C.pool.windup, over);
+      threat(q, R, q.at - t, windup, over);
       if (!over) continue;
-      const u = 1 - (q.at - t) / C.pool.windup,
+      const u = 1 - (q.at - t) / windup,
         x = q.from.x + (q.x - q.from.x) * u,
         y = q.from.y + (q.y - q.from.y) * u - Math.sin(u * Math.PI) * 74;
       orb(x, y, 8, "#0b111c");
-      orb(x, y, 6, "#c298cc");
+      orb(x, y, 6, q.thrown ? "#d7e3dd" : "#c298cc");
       orb(x - 2, y - 2, 2, "#fff0bf");
       continue;
     }
@@ -924,6 +951,32 @@ function relic(r: Run) {
       "#c2dfc3",
     );
   }
+  for (const w of r.tolls) {
+    const u = (t - w.at) / C.bell.grow;
+    if (u < 0 || u > 1) continue;
+    const q = w.back ? r.p : w,
+      d = Math.max(2, w.radius * (w.back ? 1 - u : u));
+    // Two bright rims close together, thin when the echo comes home.
+    ring(q.x, q.y, d, w.back ? "#f2b36b" : "#ffe0a3", w.back ? 3 : 7);
+    ring(q.x, q.y, Math.max(1, d - 14), "#e0a45a77", 3);
+    for (let i = 0; i < 10; i++) {
+      const a = i * 0.628 + (w.back ? 0.3 : 0);
+      box(
+        q.x + Math.cos(a) * d - 2,
+        q.y + Math.sin(a) * d - 2,
+        4,
+        4,
+        "#fff6dc",
+      );
+    }
+  }
+  for (const n of r.notes) {
+    const u = (t - n.at) / (n.until - n.at);
+    if (u > 1) continue;
+    ring(n.x, n.y, 15, "#0b111c", 6);
+    ring(n.x, n.y, 15, "#ffe9c4", 3, u);
+    sprite(g, "icons", "note", n.x, n.y);
+  }
   // Only the newest reactions are drawn. The object always is.
   const states = r.bursts.filter((b) => b.kind > 2),
     old = new Set(
@@ -936,6 +989,10 @@ function relic(r: Run) {
     if (age > 0.42) continue;
     if (b.kind > 2) {
       reaction(b, b.kind - 3, u, age);
+      continue;
+    }
+    if (b.kind < 0) {
+      ring(b.x, b.y, b.radius * u, trades[r.path].tint, 5);
       continue;
     }
     const kind = ["furnace", "mirror", "stamp"][b.kind];
@@ -999,6 +1056,233 @@ function relic(r: Run) {
     } else ring(b.x, b.y, b.radius * u, "#86eee0", 3);
     sprite(g, "effects", kind, b.x, b.y, age);
   }
+}
+// The bound engine at work. Ours, so it lies under every enemy with the rest.
+function engine(r: Run) {
+  const e = r.engine;
+  if (!e) return;
+  const c = r.machine,
+    { x, y } = r.p,
+    t = r.t,
+    rest = r.engineRest,
+    slow = prefs.quiet ? 0.5 : 1;
+  if (e.k === 6) {
+    // Three bells on one thin rail. The next to ring is lit.
+    ring(x, y, c.far!, "#c98f4533", 3);
+    const next = e.skill.casts % c.cars!;
+    for (let i = 0; i < c.cars!; i++) {
+      const a = e.angle + (i * Math.PI * 2) / c.cars!,
+        px = x + Math.cos(a) * c.far!,
+        py = y + Math.sin(a) * c.far!;
+      if (i === next && !rest) glow(px, py, 30, "#ffe0a388");
+      g.globalAlpha = rest ? 0.5 : 1;
+      sprite(g, "icons", "handbell", px, py);
+      g.globalAlpha = 1;
+    }
+  }
+  if (e.k === 7)
+    for (const q of e.falls) {
+      ring(q.x, q.y, c.radius!, "#cfe9df2e", 2);
+      ring(q.x, q.y, 14, "#cfe9df", 2, 1 - rest);
+      sprite(g, "icons", "handbell", q.x, q.y);
+    }
+  if (e.k === 0) {
+    // Three bent arms of fire on brass spokes. While it cools they smoke.
+    const cold = rest > 0;
+    ring(x, y + 4, 38, "#0b111c", 9);
+    ring(x, y + 4, 38, cold ? "#6c3930" : "#d9983a", 5);
+    if (cold) ring(x, y + 4, 38, "#ffce78", 5, 1 - rest);
+    for (let i = 0; i < c.arms!; i++) {
+      const a = e.angle + (i * Math.PI * 2) / c.arms!;
+      if (!cold) wedge2(x, y, c.long!, a - 0.5, a, "#ff7b3626");
+      for (let j = 0; j < 9; j++) {
+        const d = 42 + (j * (c.long! - 42)) / 8,
+          b = a - j * 0.045,
+          px = x + Math.cos(b) * d,
+          py = y + Math.sin(b) * d;
+        if (cold) orb(px, py - ((t * 14 * slow + j * 5) % 18), 5, "#66757f40");
+        else {
+          orb(px, py, 21 - j * 0.7, "#c8401f77");
+          orb(px, py, 13 - j * 0.5, "#ff7b36cc");
+          orb(px, py, 6 - j * 0.3, "#ffce78");
+          sprite(g, "effects", "ember", px, py + 5, (t + j * 0.05 + i) % 0.34);
+        }
+      }
+      for (const [w, k] of [
+        [7, "#0b111c"],
+        [4, cold ? "#6c3930" : "#ffce78"],
+      ] as [number, string][]) {
+        g.strokeStyle = k;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(x + Math.cos(a) * 34, y + 4 + Math.sin(a) * 34);
+        g.lineTo(x + Math.cos(a) * 58, y + 4 + Math.sin(a) * 58);
+        g.stroke();
+      }
+    }
+  }
+  if (e.k === 1)
+    for (const [n, q] of e.falls.entries()) {
+      // A dark drift, with burnt flakes still coming down on it.
+      const k = Math.min(1, (t - q.at) * 4) * Math.min(1, (q.until - t) * 2);
+      g.globalAlpha = k;
+      orb(q.x, q.y, c.radius!, "#141a22a0");
+      orb(q.x - 14, q.y + 6, c.radius! * 0.7, "#2a333d90");
+      ring(q.x, q.y, c.radius!, "#9aa7ad88", 2);
+      for (let i = 0; i < 16; i++) {
+        const a = rand(i + n * 17 + 3) * 6.28,
+          d = Math.sqrt(rand(i + n * 5)) * c.radius! * 0.9,
+          u = (t * 0.9 * slow + rand(i)) % 1,
+          fx = q.x + Math.cos(a) * d,
+          fy = q.y + Math.sin(a) * d * 0.9 - 46 * (1 - u),
+          hot = i % 4 === 0;
+        box(fx - 2, fy, 5, 1, hot ? "#ff7b36" : "#c3ccd1");
+        box(fx, fy - 2, 1, 5, hot ? "#ffce78" : "#c3ccd1");
+      }
+      g.globalAlpha = 1;
+    }
+  if (e.k === 2) {
+    for (const w of e.waves) {
+      const u = Math.min(1, (t - w.at) / c.grow!),
+        d = c.radius! * u;
+      g.globalAlpha = 1 - u * 0.7;
+      ring(
+        w.x,
+        w.y,
+        d,
+        w.sharp ? "#d7f3ea" : "#ffce78",
+        w.sharp ? 3 : 8 - u * 5,
+      );
+      if (w.sharp)
+        for (let i = 0; i < 12; i++) {
+          const a = i * 0.5236 + 0.2;
+          sprite(
+            g,
+            "effects",
+            "shard",
+            w.x + Math.cos(a) * d,
+            w.y + Math.sin(a) * d,
+            u * 0.3,
+          );
+        }
+      else ring(w.x, w.y, d * 0.82, "#fff1ba", 2);
+      g.globalAlpha = 1;
+    }
+    // Silent: the ring round the walker is cracked and slowly mends.
+    if (rest > 0) {
+      ring(x, y, 44, "#0b111c", 6);
+      ring(x, y, 44, "#88b6ab", 3, 1 - rest);
+      for (let i = 0; i < 5; i++)
+        box(
+          x + Math.cos(i * 1.26) * 44 - 3,
+          y + Math.sin(i * 1.26) * 44 - 3,
+          6,
+          6,
+          "#36626a",
+        );
+    } else
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047 + t * 0.6 * slow;
+        box(
+          x + Math.cos(a) * 42 - 2,
+          y + Math.sin(a) * 34 - 4,
+          4,
+          9,
+          i % 2 ? "#d7f3ea" : "#88b6ab",
+        );
+      }
+  }
+  if (e.k === 3 && r.beam) {
+    const [a, b] = r.beam,
+      s = e.trail.find((q) => q.at >= t - c.lag!) ?? { ...r.p };
+    g.lineCap = "round";
+    if (r.moving)
+      for (const [w, k] of [
+        [c.wide! * 2, "#cfe9ff22"],
+        [c.wide!, "#a6efe644"],
+        [9, "#cfe9ffaa"],
+        [3, "#ffffff"],
+      ] as [number, string][]) {
+        g.strokeStyle = k;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(a.x, a.y);
+        g.lineTo(b.x, b.y);
+        g.stroke();
+      }
+    g.lineCap = "butt";
+    if (r.moving) {
+      ghost(s.x, s.y, r.face, 0.55, t);
+      glow(s.x, s.y, 46, "#a9d2ffaa");
+    } else ring(x, y, 40, "#5b86c288", 3);
+  }
+  if (e.k === 4 && e.head) {
+    // Cars follow the exact way the first one flew.
+    const at = (s: number) => {
+      let q = e.trail[e.trail.length - 1];
+      for (const v of e.trail) if (v.at <= t - s && v.at >= e.head!.gone) q = v;
+      return q;
+    };
+    for (let i = c.cars! - 1; i >= 0; i--) {
+      const q = at(i * 0.062),
+        p = at(i * 0.062 + 0.05),
+        a = Math.atan2(q.y - p.y, q.x - p.x);
+      if (t - i * 0.062 < e.head.gone) continue;
+      if (!prefs.quiet && !(i % 2)) orb(p.x, p.y - 16, 7 + i, "#c3ccd13c");
+      g.save();
+      g.translate(Math.round(q.x), Math.round(q.y));
+      g.rotate(a);
+      if (Math.abs(a) > Math.PI / 2) g.scale(1, -1);
+      box(-15, -10, 30, 20, "#0b111c");
+      box(-13, -8, 26, 16, i ? "#e2d3a2" : "#fff1ba");
+      box(-13, -8, 26, 2, "#ffffff");
+      g.strokeStyle = "#995133";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(-13, -8);
+      g.lineTo(0, 3);
+      g.lineTo(13, -8);
+      g.stroke();
+      if (!i) {
+        orb(12, 2, 6, "#c8401f");
+        orb(12, 2, 3, "#ff7b36");
+      }
+      g.restore();
+    }
+    ring(e.head.x, e.head.y, c.wide!, "#fff1ba55", 2);
+  }
+  if (e.k === 5)
+    for (const q of e.falls) {
+      const u = 1 - (q.until - t) / c.wick!,
+        tall = Math.round(20 - 13 * u),
+        X = Math.round(q.x),
+        Y = Math.round(q.y);
+      ring(X, Y, c.radius!, "#ffce7844", 2);
+      ring(X, Y, c.radius! * u, "#ffce78aa", 3);
+      glow(X, Y - tall, 34, "#ffce7888");
+      box(X - 6, Y - tall - 1, 13, tall + 9, "#0b111c");
+      box(X - 4, Y - tall, 9, tall + 6, "#e7d9b0");
+      box(X - 4, Y - tall, 3, tall + 6, "#fff1ba");
+      box(X - 9, Y + 5, 19, 4, "#d9983a");
+      const f = prefs.quiet ? 0 : Math.round(Math.sin(t * 20 + X));
+      box(X - 3 + f, Y - tall - 9, 6, 8, "#ff7b36");
+      box(X - 1 + f, Y - tall - 12, 2, 10, "#ffce78");
+      box(X - 1, Y - tall - 5, 3, 4, "#fff1ba");
+    }
+}
+function wedge2(
+  x: number,
+  y: number,
+  d: number,
+  a: number,
+  b: number,
+  c: string,
+) {
+  g.fillStyle = c;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.arc(x, y, d, a, b);
+  g.fill();
 }
 // Marks that belong to an enemy or name a blow stay readable above the crowd.
 function relicMarks(r: Run) {
@@ -1091,6 +1375,9 @@ const skillIcons = [
   "letter",
   "seal",
   "return",
+  "toll",
+  "drop",
+  "note",
 ];
 // The fire rune burns in the shape of the skill that dropped it.
 function patch(z: Zone, t: number) {
@@ -1444,7 +1731,7 @@ export function scene(
     h = canvas.height / 2,
     x = w / 2,
     floor = Math.round(h * 0.8),
-    set = ["sweep.empty", "mirror.ready", "carrier.idle"][path] ?? "plain",
+    set = trades[path]?.hero ?? "plain",
     paint = () => {
       if (!canvas.isConnected) return;
       const t = still ? 1.6 : (performance.now() - start) / 1000,
@@ -1685,6 +1972,7 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
     wornGround(r);
     power(r);
     relic(r);
+    engine(r);
     strikes(g, r);
     wornAir(r);
   });
@@ -1709,6 +1997,7 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
   chips(t);
   oil(r);
   for (const s of r.loot) if (seen(s)) loot(r, s);
+  if (r.flaw("light")) dusky(r.flaw("light"), cx, cy, w, h);
   closing(r, w, h, true);
   dangers(r, true);
   g.restore();
@@ -1729,6 +2018,7 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
 }
 // What a rune adds to the look of a hit, in that skill's own colour.
 function runeMark(b: Run["hits"][number], u: number) {
+  if (b.rune < 0) return;
   const k = C.skills[b.skill][4],
     a = Math.atan2(b.y - b.from.y, b.x - b.from.x);
   if (b.rune === 0) {
@@ -1838,6 +2128,9 @@ function many(m: Mob, t: number, thick: boolean) {
     a,
     b,
   );
+  // Rears back before it throws, so the one who did it can be seen.
+  if (m.post && m.post.next - t < 0.3)
+    box(x - 4, y - size - 8, 8, 6, "#ff5836");
   if ((m.soot ?? 0) > t) box(x - size, y + size - 1, size * 2, 3, "#6f7d8a");
   if (!thick) {
     if ((m.burn ?? 0) > t)
@@ -1871,6 +2164,12 @@ export function actors(ctx: Pen, r: Run) {
     if (m.small) {
       many(m, t, thick);
       continue;
+    }
+    if (m.brute) {
+      // Plated: a double brass ring round it.
+      ring(m.x, m.y + 4, bulk(m) + 7, "#0b111c", 6);
+      ring(m.x, m.y + 4, bulk(m) + 7, "#d9983a", 3);
+      ring(m.x, m.y + 4, bulk(m) + 2, "#ffce78", 2);
     }
     const size = bulk(m),
       name = bodies[m.id],
@@ -2058,7 +2357,7 @@ export function strikes(ctx: Pen, r: Run) {
     const plain = n < full,
       age = t - b.time,
       u = Math.min(1, age / C.hitDuration),
-      clip = clips[b.skill];
+      clip = clips[b.skill] ?? "ember";
     g.globalAlpha = Math.max(0, 1 - u * 0.75) * (many > 9 ? 0.72 : 1);
     if (plain) {
       g.globalAlpha *= 0.5;
@@ -2120,6 +2419,29 @@ export function strikes(ctx: Pen, r: Run) {
           b.y + Math.sin(i * 1.05) * b.radius * u * 0.8,
           0,
         );
+    } else if (b.skill >= 12 && b.skill !== ENGINE + 5) {
+      // Bells: a rim that runs out, and what rang in the middle.
+      ring(b.x, b.y, b.radius * u, b.color, 5 * (1 - u) + 2);
+      if (b.skill === 13)
+        sprite(g, "icons", "drop", b.x, b.y - 26 * Math.max(0, 1 - u * 3));
+      else if (b.skill >= ENGINE)
+        sprite(g, "icons", "handbell", b.x, b.y - 4 * Math.sin(u * 9));
+      else sprite(g, "effects", "wave", b.x, b.y, age);
+    } else if (b.skill === ENGINE + 5) {
+      // Candles going up: a flat ring of flame and wax.
+      orb(b.x, b.y, b.radius * u, "#ff7b3640");
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.5236,
+          d = b.radius * (0.25 + 0.65 * u);
+        sprite(
+          g,
+          "effects",
+          "ember",
+          b.x + Math.cos(a) * d,
+          b.y + Math.sin(a) * d,
+          age,
+        );
+      }
     } else if (b.skill === 1 || b.skill === 10)
       sprite(g, "effects", clip, b.x, b.y, age);
     else
@@ -2132,7 +2454,14 @@ export function strikes(ctx: Pen, r: Run) {
   }
   g = old;
 }
-export function previewHero(ctx: Pen, path: number) {
-  const set = ["sweep.empty", "mirror.ready", "carrier.idle"][path] ?? "plain";
-  sprite(ctx, "sprites", set + ".east.idle", 0, 16);
+export function previewHero(ctx: Pen, path: number, seconds = -1) {
+  const set = trades[path]?.hero ?? "plain";
+  sprite(
+    ctx,
+    "sprites",
+    set + (seconds < 0 ? ".east.idle" : ".east.walk"),
+    0,
+    16,
+    Math.max(0, seconds),
+  );
 }

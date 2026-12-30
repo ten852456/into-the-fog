@@ -16,3 +16,5 @@ export function nameOf(key: string) {
     ? T.theStreet
     : ({ k: T.traits, m: T.marks, c: T.memories }[key[0]]?.[n]?.name ?? key);
 }
+// A skill or a bound engine, which are numbered on after the twelve skills.
+export const skillText = (id: number) => T.skills[id] ?? T.engines[id - 100];

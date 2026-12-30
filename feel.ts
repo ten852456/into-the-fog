@@ -1,11 +1,12 @@
 // Turns what the rules report into weight: sound, a push of the picture, debris
 // and a small camera nudge. Nothing here changes the fight or slows walking.
+import { trades } from "./trades.ts";
 import { cfg } from "./feel/config.js";
 import { impact } from "./feel/impact.js";
 import { audio } from "./feel/sound.js";
 import { prefs } from "./settings.ts";
 import { C } from "./config.ts";
-import { boss, type Mob, type Run } from "./rules.ts";
+import { boss, ENGINE, type Mob, type Run } from "./rules.ts";
 type Weight = "light" | "medium" | "heavy";
 // The lab's numbers with this player's settings on top.
 const desk = { ...cfg };
@@ -17,7 +18,6 @@ export function tune() {
   desk.reduceShake = desk.reduceFlash = !!prefs.quiet;
   sound.update();
 }
-const trades = ["Sweep", "Mirror", "Carrier"] as const;
 const skills = [
   "spark",
   "bell",
@@ -31,9 +31,27 @@ const skills = [
   "letter",
   "seal",
   "return",
+  // The bell ringer: rings weigh like the bell, a note is lighter.
+  "bell",
+  "bell",
+  "mirror",
 ] as const;
-export const weightOf = (id: number) =>
-  cfg.weights[cfg.skills[skills[id]] as Weight];
+// Fire wheel and candles hit hard, paper and light barely make a sound.
+const engines: Weight[] = [
+  "heavy",
+  "medium",
+  "medium",
+  "light",
+  "light",
+  "heavy",
+  "medium",
+  "medium",
+];
+const weigh = (id: number) =>
+  id < skills.length
+    ? (cfg.skills[skills[id]] as Weight)
+    : engines[id - ENGINE];
+export const weightOf = (id: number) => cfg.weights[weigh(id)];
 const materials = [
   "china",
   "iron",
@@ -101,13 +119,13 @@ const chip = (r: Run, m: Mob, n: number, force: number) => {
 };
 // Call after every step of the rules.
 export function after(r: Run) {
-  const trade = trades[r.path] ?? "Sweep",
+  const trade = trades[r.path]?.feel ?? "Sweep",
     t = r.t,
     now = t * 1000;
   stage.chips = stage.chips.filter((c) => t - c.at < c.life);
   for (const s of r.swings) {
     if (s.skill >= 3) stage.swing = s;
-    hit.wind(trade, cfg.skills[skills[s.skill]] as Weight);
+    hit.wind(trade, weigh(s.skill));
   }
   // One response for each enemy, and only the strongest few are heard.
   const seen = new Map<Mob, { real: number; by: Run["blows"][number]["by"] }>();
@@ -130,7 +148,7 @@ export function after(r: Run) {
             ? "medium"
             : "heavy"
           : id >= 0
-            ? (cfg.skills[skills[id]] as Weight)
+            ? weigh(id)
             : "light",
       big = !!m.elite || boss(m.id);
     // Quiet answer for the small ones, so one swing is one sound.
@@ -203,8 +221,8 @@ function kick(r: Run, m: Mob, push: number, pause: number, weight: Weight) {
   };
 }
 // Distance from the hero to the edge of the nearest announced danger, 0 inside.
-export function danger(r: Run) {
-  const { p, t } = r;
+export function danger(r: Run, p: { x: number; y: number } = r.p) {
+  const { t } = r;
   let best = Infinity;
   const ring = (q: { x: number; y: number }, radius: number) =>
       (best = Math.min(
@@ -227,7 +245,11 @@ export function danger(r: Run) {
         );
       ring({ x: a.x + x * u, y: a.y + y * u }, half);
     };
-  for (const q of r.pools) ring(q, q.hot ? C.press.radius : C.pool.radius);
+  for (const q of r.pools)
+    ring(
+      q,
+      q.hot ? C.press.radius : q.thrown ? C.camp.throw.radius : C.pool.radius,
+    );
   for (const q of r.vents) ring(q, C.rules.vents.radius);
   for (const q of [r.steam, r.warning]) if (q && q.at > t) ring(q, C.blast);
   for (const m of r.mobs) if (m.dash) lane(m.dash.from, m.dash.to, 26);

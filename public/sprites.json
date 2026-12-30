@@ -1097,6 +1097,142 @@
       ],
       "ms": 210,
       "loop": false
+    },
+    "bell.south.idle": {
+      "frames": [
+        320,
+        321
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "bell.south.walk": {
+      "frames": [
+        322,
+        323,
+        324,
+        325
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "bell.south.hit": {
+      "frames": [
+        326,
+        327
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "bell.south.defeat": {
+      "frames": [
+        328,
+        329
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "bell.north.idle": {
+      "frames": [
+        330,
+        331
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "bell.north.walk": {
+      "frames": [
+        332,
+        333,
+        334,
+        335
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "bell.north.hit": {
+      "frames": [
+        336,
+        337
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "bell.north.defeat": {
+      "frames": [
+        338,
+        339
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "bell.east.idle": {
+      "frames": [
+        340,
+        341
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "bell.east.walk": {
+      "frames": [
+        342,
+        343,
+        344,
+        345
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "bell.east.hit": {
+      "frames": [
+        346,
+        347
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "bell.east.defeat": {
+      "frames": [
+        348,
+        349
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "bell.west.idle": {
+      "frames": [
+        350,
+        351
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "bell.west.walk": {
+      "frames": [
+        352,
+        353,
+        354,
+        355
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "bell.west.hit": {
+      "frames": [
+        356,
+        357
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "bell.west.defeat": {
+      "frames": [
+        358,
+        359
+      ],
+      "ms": 210,
+      "loop": false
     }
   }
 }

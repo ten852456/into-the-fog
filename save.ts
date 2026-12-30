@@ -2,7 +2,10 @@ import { put } from "./store.ts";
 import { C } from "./config.ts";
 import { T, languages, speak, type Language } from "./words.ts";
 import * as gear from "./gear.ts";
+import { skillsOf, trades } from "./trades.ts";
+import { validFind } from "./rules.ts";
 import {
+  company,
   keyOf,
   levelOf,
   rankOf,
@@ -49,9 +52,11 @@ const blank = {
   tasks: [] as string[],
   // Districts whose full set of cards was already paid for.
   sets: [] as number[],
+  // What the player has met: see catalog() in found.ts.
+  known: [] as string[],
   // Starting skill last used by each trade.
-  begin: [3, 6, 9],
-  trade: [0, 0, 0],
+  begin: trades.map((t) => t.skills[0]),
+  trade: trades.map(() => 0),
   // A paid reroll that still waits for a choice.
   offer: null as null | { id: number; at: number; line: gear.Line },
   // Played before stages existed: nothing is locked in their runs.
@@ -105,7 +110,7 @@ export function read(raw: string | null, best: string | null = null): Save {
   }
   const records: Record<string, Best> = {};
   for (const [k, v] of Object.entries(old.records ?? {}))
-    if (/^[0-2](\.[01])?$/.test(k) && v)
+    if (/^\d+(\.[01])?$/.test(k) && trades[parseInt(k)] && v)
       records[k] = {
         runs: number(v.runs),
         wins: number(v.wins),
@@ -170,14 +175,22 @@ export function read(raw: string | null, best: string | null = null): Save {
         )
       : [],
     sets: list(old.sets),
-    begin: [0, 1, 2].map((i) => {
-      const n = old.begin?.[i] ?? 0;
-      return Math.floor(n / 3) === i + 1 &&
-        (n % 3 === 0 || list(old.starts).includes(n))
+    // An older save proves only what a trade cannot be played without: the state
+    // its first skill brings.
+    known: Array.isArray(old.known)
+      ? [...new Set(old.known.filter(validFind))]
+      : trades.flatMap((t, i) =>
+          number(old.trade?.[i]) > 0 || number(old.records?.[i]?.runs) > 0
+            ? [t.proves]
+            : [],
+        ),
+    begin: trades.map((t, i) => {
+      const n = old.begin?.[i] ?? -1;
+      return t.skills.slice(1).includes(n) && list(old.starts).includes(n)
         ? n
-        : 3 + i * 3;
+        : t.skills[0];
     }),
-    trade: [0, 1, 2].map((i) => Math.floor(number(old.trade?.[i]))),
+    trade: trades.map((_, i) => Math.floor(number(old.trade?.[i]))),
     offer:
       target?.lines[old.offer!.at] &&
       gear.kinds[line?.k ?? -1]?.slots.includes(target.slot)
@@ -204,7 +217,13 @@ export function read(raw: string | null, best: string | null = null): Save {
     nights: list(old.nights),
     records,
     best: Math.max(number(old.best), number(Number(best))),
-    last: [0, 1, 2].includes(old.last ?? 0) ? (old.last ?? 0) : 0,
+    // Never somebody this save has not met.
+    last:
+      trades[old.last ?? 0] &&
+      (trades[old.last ?? 0].after === undefined ||
+        (stages[keyOf(trades[old.last ?? 0].after!)]?.wins ?? 0) > 0)
+        ? (old.last ?? 0)
+        : 0,
     tonight: number(old.tonight, -1),
   };
 }
@@ -219,19 +238,29 @@ export function load() {
     } catch {
       put(key + "Broken", raw);
     }
-  return read(raw, localStorage.getItem("best"));
+  const s = read(raw, localStorage.getItem("best"));
+  muster(s);
+  return s;
 }
 export function talk(s: Save, lang: Language) {
   s.lang = lang;
   speak(lang);
   keep(s);
 }
-export const keep = (s: Save) => put(key, JSON.stringify(s));
-export const firstStart = (path: number) => 3 + path * 3;
-export const starts = (path: number) =>
-  [0, 1, 2].map((i) => firstStart(path) + i);
+// Trades this player has met. A later one joins once its stage was cleared.
+export const met = (s: Save, path: number) => {
+  const { after } = trades[path];
+  return after === undefined || cleared(s, keyOf(after));
+};
+export const muster = (s: Save) =>
+  (company.size = trades.filter((_, i) => met(s, i)).length);
+export const keep = (s: Save) => {
+  muster(s);
+  put(key, JSON.stringify(s));
+};
+export const starts = skillsOf;
 export const owned = (s: Save, start: number) =>
-  start % 3 === 0 || s.starts.includes(start);
+  trades.some((t) => t.skills[0] === start) || s.starts.includes(start);
 export const openNights = (s: Save) =>
   C.nights.flatMap((n, i) => (!n.cost || s.nights.includes(i) ? [i] : []));
 export function buy(s: Save, kind: "starts" | "nights", id: number) {

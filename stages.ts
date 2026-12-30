@@ -19,7 +19,7 @@ export type Idea =
   | "vents"
   | "rune"
   | "branch"
-  | "awaken"
+  | "bind"
   | "reroll"
   | "cabinet"
   | "suitcase"
@@ -39,32 +39,32 @@ export const districts = [
 export const ranks = [
   { health: 1, bite: 1, coins: 1, luck: 1, lv: 0, power: 1 },
   {
-    health: 1.3,
-    bite: 1.12,
+    health: 1.12,
+    bite: 1.02,
     coins: 1.4,
     luck: 1.4,
     lv: 3,
     power: 1.12,
   },
   {
-    health: 1.85,
-    bite: 1.35,
+    health: 1.52,
+    bite: 1.1,
     coins: 1.8,
     luck: 1.9,
     lv: 6,
     power: 1.26,
   },
   {
-    health: 2.15,
-    bite: 1.42,
+    health: 1.77,
+    bite: 1.14,
     coins: 2.3,
     luck: 2.5,
     lv: 9,
     power: 1.42,
   },
   {
-    health: 2.5,
-    bite: 1.5,
+    health: 2.06,
+    bite: 1.2,
     coins: 2.8,
     luck: 3.2,
     lv: 12,
@@ -157,7 +157,7 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
     ],
   },
   {
-    ideas: ["awaken", "reroll"],
+    ideas: ["bind", "reroll"],
     foes: [
       [0, 0],
       [6, 0.05],
@@ -233,14 +233,14 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
 // One number for each stage, tuned with `node career.mjs`.
 export const scale = {
   health: [
-    0.56, 0.63, 0.71, 0.91, 1.24, 1.24, 1.24, 1.24, 1.24, 1.6, 1.6, 1.6, 1.6,
-    1.6, 1.91,
+    0.56, 0.63, 0.71, 0.91, 1.24, 1.34, 1.51, 1.51, 1.51, 1.95, 1.95, 1.95,
+    1.95, 1.95, 2.33,
   ],
   bite: [
-    0.68, 0.8, 0.99, 1.32, 2.62, 1.26, 0.72, 1.44, 0.89, 2.19, 0.8, 0.51, 0.83,
-    0.68, 2.03,
+    0.68, 0.8, 0.99, 1.32, 2.62, 1.3, 1.07, 2.6, 1.66, 3.38, 1.37, 1.01, 1.59,
+    1.27, 4.55,
   ],
-  crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 0.92, 0.94, 1, 1, 1],
   boss: [88, 47, 24],
   power: [
     100, 112, 120, 134, 148, 158, 166, 171, 176, 182, 189, 196, 204, 212, 219,
@@ -355,11 +355,14 @@ const lines = [
   [0, 5, 4],
   [1, 3, 6],
   [2, 7, 9],
+  [8, 9, 7],
 ];
+// How many trades the player has. Stages are only known for those.
+export const company = { size: 3 };
 export function star(level: number): Star {
   const d = Math.floor(level / 5) % 3,
     n = level % 5,
-    trade = n < 3 ? n : (d + n) % 3;
+    trade = n < 3 ? n : n === 3 && company.size > 3 ? 3 : (d + n) % 3;
   return {
     trade,
     line: lines[trade][d],

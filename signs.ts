@@ -71,6 +71,7 @@ const spare: Record<string, string> = {
   "trade.close": "near",
   "trade.defence": "shield",
   "trade.long": "far",
+  "trade.wave": "near",
   "law.lamp": "flame",
   "law.steam": "steam",
   "law.tram": "warn",

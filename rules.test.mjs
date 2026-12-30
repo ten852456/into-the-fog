@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Run,
+  isEngine,
   skill,
   profile,
   socket,
@@ -245,7 +246,7 @@ test("optional gifts trigger once, steam spares bosses and carriers", () => {
         r.mobs.map((m) => m.hp),
         [0, 100, 100],
       );
-    if (i === 2) assert.equal(r.runes, 1);
+    if (i === 2) assert.equal(r.embers, 1);
   }
 });
 test("the furnace counts nearby deaths, bursts when full and leaves soot", () => {
@@ -288,7 +289,7 @@ test("the clock opens slot five and one of two branches, once", () => {
       r.step(0.02, 0, 0);
       assert.equal(r.decision, "branch");
       assert.equal(r.limit, C.slots);
-      assert.equal(r.runes, 1);
+      assert.equal(r.embers, 1);
       assert.equal(r.choosePath(2), false);
       assert.ok(r.choosePath(branch));
       assert.equal(r.choosePath(1 - branch), false);
@@ -378,6 +379,8 @@ test("level III adds behaviour, not only damage", () => {
       const r = quiet(1);
       const s = skill(id);
       s.l = l;
+      // Skills that keep a beat are asked on it.
+      s.casts = 1;
       r.skills = [];
       r.mobs = [
         [100, 0],
@@ -386,7 +389,7 @@ test("level III adds behaviour, not only damage", () => {
         [200, 0],
       ].map(([x, y]) => mob(0, x, y, 90000));
       r.cast(s);
-      const waiting = [r.pending.length, r.hits[0].radius];
+      const waiting = [r.pending.length, r.hits[0]?.radius];
       const first = r.mobs.map((m) => [Math.round(m.x), Math.round(m.y)]);
       wait(r, 0.8);
       return JSON.stringify([
@@ -524,8 +527,12 @@ test("both branches of every trade behave differently", () => {
     for (let i = 0; i < 60 && !r.relicDamage; i++) r.step(0.02, 0, 0);
     return [r.blockEvery, r.mobs[1].hp < 9000, r.mobs[2].hp < 9000];
   };
-  assert.deepEqual(mirror(0), [C.branch.guard.every, true, false]);
-  assert.deepEqual(mirror(1), [C.mirror.every, true, true]);
+  assert.deepEqual(mirror(0), [
+    C.branch.guard.every * C.free.block,
+    true,
+    false,
+  ]);
+  assert.deepEqual(mirror(1), [C.mirror.every * C.free.block, true, true]);
   const stamp = (branch) => {
     const r = quiet(2);
     r.branch = branch;
@@ -537,94 +544,250 @@ test("both branches of every trade behave differently", () => {
   assert.deepEqual(stamp(0), [true, false]);
   assert.deepEqual(stamp(1), [false, true]);
 });
-test("one level III skill with a rune awakens after its hour, and acts differently", () => {
-  for (const [id] of C.skills.entries()) {
-    const r = quiet(Math.max(0, Math.floor(id / 3) - 1));
-    const s = skill(id);
-    r.skills = [s];
-    r.t = C.awaken;
+// A run that carries both parts of engine `k`, finished, with nothing else on.
+const pairUp = (k) => {
+  const { path, parts } = C.engines[k],
+    r = quiet(path);
+  r.skills = parts.map((id) => ({ ...skill(id), l: 3 }));
+  r.t = C.bind;
+  return r;
+};
+test("two finished skills of a pair can be bound once, and free a slot", () => {
+  assert.equal(C.engines.length, T.engines.length);
+  for (const [k, { path, parts }] of C.engines.entries()) {
+    const r = pairUp(k);
+    assert.equal(r.decision, "bind", T.engines[k][0]);
+    assert.deepEqual(r.bindable, [k]);
+    assert.equal(r.couples[0].ready, true);
+    // Not before its hour, not half finished, not from another trade.
+    r.t = C.bind - 1;
+    assert.deepEqual(r.bindable, []);
+    r.t = C.bind;
+    r.skills[0].l = 2;
+    assert.ok(!r.bind(k) && !r.couples[0].ready);
+    r.skills[0].l = 3;
+    assert.ok(!r.bind((k + 2) % 6));
+    assert.ok(r.bind(k));
+    assert.equal(r.skills.length, 1);
+    assert.ok(isEngine(r.skills[0]) && r.scrapped.length === 2);
     assert.equal(r.decision, "");
-    s.l = 3;
-    assert.equal(r.wakeSkill(s), false);
-    socket(s, C.fits[id][0]);
-    r.t = C.awaken - 1;
-    assert.equal(r.wakeSkill(s), false);
-    r.t = C.awaken;
-    assert.equal(r.decision, "awaken");
-    const trace = (awake) => {
-      const q = quiet(r.path);
-      q.t = 230;
-      q.mobs = [90, 140, 190, 240].map((x, i) => ({
-        ...mob(0, x, i * 30 - 45, 90000),
-        mark: i < 3 ? 999 : 0,
-      }));
-      // Second cast: some awakenings act on every other one.
-      q.cast({ ...skill(id), l: 3, r: [...s.r], awake, casts: 0 });
-      const still = q.mobs.some((m) => m.still);
-      const n = q.hits.length + q.zones.length;
-      const hp = q.mobs.map((m) => Math.round(m.hp));
-      q.skills = [];
-      wait(q, 0.6);
-      return JSON.stringify([
-        n,
-        hp,
-        still,
-        q.hits.map((h) => h.radius | 0),
-        !!q.cloud,
-        q.mobs.map((m) => Math.round(m.hp)),
-      ]);
-    };
-    if (id !== 4) assert.notEqual(trace(true), trace(false), T.skills[id][0]);
-    assert.ok(r.wakeSkill(s));
-    assert.equal(r.decision, "");
-    if (id === 4) {
-      // The veil's cloud walks with you instead of staying behind.
-      r.mobs = [mob(0, 120, 0, 90000)];
-      r.cast(s);
-      wait(r, 1, 1, 0);
-      assert.ok(dist(r.cloud, r.p) < 60);
-    }
-    const second = skill(0);
-    second.l = 3;
-    second.r = [0];
-    r.skills.push(second);
-    assert.equal(r.wakeSkill(second), false);
+    assert.ok(!r.bind(k));
+    // The parts never come back, and what fills the slot comes finished.
+    r.open = true;
+    r.gain(9999);
+    for (let i = 0; i < 30; i++)
+      assert.ok(
+        !r.cards().some((c) => parts.includes(c.id) && c.kind === "new"),
+      );
+    const rest = r.unmet;
+    assert.equal(rest.length, 4);
+    for (const id of rest) r.learn(id);
+    assert.equal(r.skills.length, C.slots);
+    assert.ok(r.skills.every((s) => s.l === C.maxLevel));
+    assert.equal(r.missing, 0);
+    // An engine takes no rune, and never blocks the rune screen.
+    for (const [i] of T.runes.entries())
+      assert.equal(refusal(r.skills[0], i), T.engineRune);
+    assert.equal(r.runed, C.slots);
+    assert.equal(path, r.path);
   }
+  // Keeping both is final as well.
+  const r = pairUp(0);
+  r.leave();
+  assert.ok(r.decision === "" && !r.bind(0));
 });
-test("runes come from bosses, carriers and map gifts, never from level cards", () => {
+test("every engine hurts a crowd its own way and stops for its own reason", () => {
+  const start = (k) => {
+      const r = pairUp(k);
+      r.bind(k);
+      r.t = 200;
+      r.engine.next = r.engine.quiet = 0;
+      r.engine.hot = r.t + C.engines[k].run;
+      r.mobs = [60, 100, 140, 180].flatMap((d, i) =>
+        [0, 1, 2].map((j) =>
+          mob(
+            0,
+            Math.cos(i * 2 + j * 2.1) * d,
+            Math.sin(i * 2 + j * 2.1) * d,
+            9e5,
+          ),
+        ),
+      );
+      for (const m of r.mobs) m.still = 1e9;
+      return r;
+    },
+    dealt = (r, seconds, x = 0) => {
+      const before = r.engine.skill.damage;
+      wait(r, seconds, x, 0);
+      return r.engine.skill.damage - before;
+    };
+  // Wheel: six seconds of fire, then it has to cool.
+  let r = start(0);
+  assert.ok(dealt(r, 5) > 0 && r.mobs.some((m) => m.burn > 0));
+  wait(r, 1.1);
+  assert.ok(r.engineRest > 0.3);
+  // Old burns would still count for it.
+  for (const m of r.mobs) m.burn = 0;
+  assert.equal(dealt(r, C.engines[0].rest - 0.6), 0);
+  assert.ok(dealt(r, 2) > 0);
+  // Snow: falls where the walker was, so those behind get it.
+  r = start(1);
+  r.mobs = [];
+  wait(r, 3, 1, 0);
+  assert.ok(r.engine.falls.length > 1);
+  assert.ok(r.engine.falls.every((q) => q.x < r.p.x - 60));
+  // Chime: glass cracks, the note after it shatters. A hit silences it.
+  r = start(2);
+  wait(r, 0.7);
+  assert.ok(r.mobs.some((m) => m.crack > r.t));
+  const seen = r.reactions;
+  wait(r, 1.5);
+  assert.ok(r.reactions > seen);
+  r.immune = r.readyAt = 0;
+  r.readyAt = 1e9;
+  r.hurt(0, mob(0, 5));
+  wait(r, C.engines[2].grow);
+  assert.equal(dealt(r, C.engines[2].silent - 1), 0);
+  // Lantern: cuts between the walker and the shadow, only while walking.
+  r = start(3);
+  assert.equal(dealt(r, 1), 0);
+  assert.ok(dealt(r, 1.2, 1) > 0);
+  // Train: gone until it is home again.
+  r = start(4);
+  wait(r, 0.2);
+  assert.ok(r.engine.head && r.engineRest === 1);
+  const casts = r.engine.skill.casts;
+  wait(r, 0.4);
+  assert.equal(r.engine.skill.casts, casts);
+  wait(r, 3);
+  assert.ok(r.engine.skill.casts > casts);
+  assert.ok(r.mobs.some((m) => m.mark > r.t));
+  // Candles: nothing until the first has burned down.
+  r = start(5);
+  assert.equal(dealt(r, C.engines[5].wick - 0.1), 0);
+  assert.ok(r.engine.falls.length > 1 && dealt(r, 0.6) > 0);
+});
+test("giants leave embers, one of three cinders is taken, and only so many fit", () => {
   const r = quiet(2);
-  r.skills = [skill(9), skill(0)];
-  r.gain(5000);
-  for (let i = 0; i < 40; i++)
-    for (const c of r.cards())
-      assert.ok(["new", "up", "stat", "heal", "coins"].includes(c.kind));
-  r.queued = 0;
   r.mobs = [{ ...mob(0, 300, 0, 0), elite: true }];
   r.step(0.02, 0, 0);
-  assert.equal(r.runes, 1);
-  assert.equal(r.decision, "rune");
-  const cards = r.runeCards();
-  assert.equal(new Set(cards.slice(0, 2).map((c) => c.s)).size, 2);
-  // One choice gives two different skills a rune that suits each.
-  assert.notEqual(cards[0].s, cards[0].also.s);
-  assert.ok(r.engrave(cards[0].s, cards[0].i, cards[0].also));
-  assert.equal(r.runed, 2);
-  assert.equal(r.runes, 0);
-  assert.equal(r.engrave(cards[1].s, cards[1].i), false);
-  // With nothing left to engrave a rune waits, or pays coins once all five are done.
-  r.award();
+  assert.equal(r.embers, 1);
+  assert.equal(r.decision, "stoke");
+  const tray = [...r.cinderCards];
+  assert.equal(new Set(tray).size, 3);
+  // Looking again never deals new ones.
+  assert.deepEqual(r.cinderCards, tray);
+  const other = [0, 1, 2, 3, 4, 5].find((k) => !tray.includes(k));
+  assert.equal(r.stoke(other), false);
+  assert.ok(r.stoke(tray[0]));
+  assert.equal(r.stoke(tray[1]), false);
   assert.equal(r.decision, "");
-  r.skills = [3, 0, 1, 2, 9].map((id) => ({ ...skill(id), r: [0] }));
+  for (let i = 1; i < C.stoke.free; i++) {
+    r.award();
+    assert.ok(!r.cinderCards.includes(tray[0]));
+    r.stoke(r.cinderCards[0]);
+  }
   const coins = r.coins;
-  r.cashRunes();
+  r.award();
+  assert.equal(r.embers, 0);
   assert.equal(r.coins, coins + C.coins.rune);
-  assert.equal(r.runes, 0);
+});
+test("a cinder's gain stays and its flaw burns away with the object's own work", () => {
+  const hold = (path, k) => {
+    const r = quiet(path);
+    r.skills = [skill(3 + path * 3)];
+    r.embers = 1;
+    r.tray = [k];
+    assert.ok(r.stoke(k));
+    return r;
+  };
+  // Each trade has its own way to be rid of the flaw.
+  const sweep = hold(0, 0);
+  for (let i = 0; i < C.stoke.burn[0]; i++) {
+    assert.ok(sweep.flaw("light"));
+    sweep.charge = sweep.furnaceNeed;
+    sweep.relicStep();
+    sweep.t += C.furnace.hold + 0.01;
+    sweep.relicStep();
+  }
+  assert.ok(!sweep.flaw("light") && sweep.boon("object") && sweep.burnt);
+  const mirror = hold(1, 2);
+  for (let i = 0; i < C.stoke.burn[1]; i++) {
+    assert.ok(mirror.flaw("heavy"));
+    mirror.t = mirror.readyAt + 1;
+    mirror.ward = mirror.immune = 0;
+    const foe = mob(0, 30);
+    mirror.mobs = [foe];
+    mirror.hurt(0, foe);
+    mirror.t = mirror.echo.at + 0.01;
+    mirror.relicStep();
+  }
+  assert.ok(!mirror.flaw("heavy") && mirror.boon("tough"));
+  const carrier = hold(2, 5);
+  for (let i = 0; i < C.stoke.burn[2]; i++) {
+    assert.ok(carrier.flaw("dull"));
+    carrier.marked = mob(0, 50);
+    carrier.died(carrier.marked);
+  }
+  assert.ok(!carrier.flaw("dull") && carrier.tempo > 1);
+  // What the cards say is what the rules do.
+  const plain = quiet(0);
+  plain.skills = [skill(3)];
+  const s = plain.skills[0],
+    quick = hold(0, 1),
+    wide = hold(0, 4),
+    slow = hold(0, 5);
+  assert.ok(quick.facts(quick.skills[0]).every < plain.facts(s).every);
+  assert.ok(wide.facts(wide.skills[0]).area > plain.facts(s).area);
+  assert.ok(slow.facts(slow.skills[0]).every > plain.facts(s).every);
+  assert.ok(slow.furnaceNeed < plain.furnaceNeed);
+  wide.hp = plain.hp = 10;
+  wide.mend(20);
+  plain.mend(20);
+  assert.equal(wide.hp - 10, (plain.hp - 10) / 2);
+  const harm = (r) => {
+    r.hp = 100;
+    r.immune = r.ward = 0;
+    r.hurt(0, mob(0, 30));
+    return 100 - r.hp;
+  };
+  assert.ok(harm(quick) > harm(quiet(0)) && harm(hold(0, 2)) < harm(quiet(0)));
+  const pace = (r) => {
+    r.p = { x: 0, y: 0 };
+    r.step(0.1, 1, 0);
+    return r.p.x;
+  };
+  assert.ok(pace(hold(0, 2)) < pace(quiet(0)));
+  const warm = hold(0, 3);
+  warm.hp = 50;
+  warm.mobs = Array.from({ length: 20 }, () => mob(0, 900, 0, 0));
+  warm.step(0.02, 0, 0);
+  assert.ok(warm.hp > 50);
+});
+test("a finished skill brings the rune its card showed", () => {
+  const r = quiet(0);
+  r.skills = [{ ...skill(3), l: C.maxLevel - 1 }];
+  const rune = r.runeOf(3);
+  r.queued = 1;
+  r.take({ kind: "up", id: 3 });
+  assert.deepEqual(r.skills[0].r, [rune]);
+  assert.ok(C.fits[3].includes(rune));
+  // Either rune can be picked with the last level, and only one that suits.
+  for (const want of C.fits[3]) {
+    const v = quiet(0);
+    v.skills = [{ ...skill(3), l: C.maxLevel - 1 }];
+    assert.ok(v.crowns(3));
+    v.queued = 1;
+    v.take({ kind: "up", id: 3, rune: want });
+    assert.deepEqual(v.skills[0].r, [want]);
+    assert.ok(!v.crowns(3));
+  }
 });
 test("few strong cards fill a build, then levels pay without a screen", () => {
   const r = quiet(0);
   r.open = true;
   r.branch = 0;
-  r.t = C.awaken - 60;
+  r.t = C.bind - 60;
   let n = 0;
   for (; r.unfinished && n < 60; n++) {
     r.queued = 1;
@@ -632,9 +795,10 @@ test("few strong cards fill a build, then levels pay without a screen", () => {
     if (r.waiting) {
       // The last level is not on offer before its hour.
       assert.ok(!r.cards().some((v) => v.kind === "up" || v.kind === "new"));
-      r.t = C.awaken;
+      r.t = C.bind;
       continue;
     }
+    if (r.decision === "bind") r.leave();
     if (r.decision !== "level") continue;
     const c = r.cards();
     assert.equal(c.length, 3);
@@ -650,7 +814,9 @@ test("few strong cards fill a build, then levels pay without a screen", () => {
   assert.ok(n <= 14, "cards: " + n);
   assert.ok(r.skills.every((s) => s.l === C.maxLevel));
   assert.equal(r.skills.length, C.slots);
-  assert.ok(r.spikes.cap >= C.awaken);
+  assert.ok(r.spikes.cap >= C.bind);
+  // Two of them may still wait for their answer.
+  r.leave();
   r.stats = [2, 2, 2];
   // Hurt levels heal, healthy ones pay coins, and neither opens a screen.
   r.queued = 1;
@@ -818,6 +984,7 @@ test("whole runs reach every jump in order and never finish a build early", () =
         let n = 77 + path * 10 + branch;
         Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
         const r = new Run(path, 3 + path * 3, path + branch);
+        r.knows = true;
         while (!r.cause && r.t < C.duration) {
           const { x, y } = dodge(r);
           r.step(1 / 30, x, y);
@@ -825,14 +992,93 @@ test("whole runs reach every jump in order and never finish a build early", () =
           assert.equal(r.decision, "");
           assert.ok(r.mobs.length <= C.cap + 5);
         }
-        assert.ok(r.t > C.awaken, "died at " + r.t);
+        assert.ok(r.t > C.bind, "died at " + r.t);
         assert.equal(r.branch, branch);
-        const { wake, branch: fork, awaken, cap = 999 } = r.spikes;
-        assert.ok(wake < fork && fork < awaken && cap >= C.awaken);
+        const { wake, branch: fork, bind, cap = 999 } = r.spikes;
+        assert.ok(wake < fork && bind >= C.bind && cap >= C.bind);
         assert.ok(r.skills.every((s) => s.l <= C.maxLevel && s.r.length <= 1));
         assert.ok(r.stats.every((v) => v <= C.statCap));
       }
   } finally {
     Math.random = random;
   }
+});
+
+test("the bell fills by walking among enemies, tolls outwards and the echo comes home", () => {
+  const ring = (branch, own = []) => {
+    const r = quiet(3);
+    r.branch = branch;
+    r.kit = { ...r.kit, owns: own };
+    r.mobs = [
+      mob(0, 80, 0, 90000),
+      mob(0, 0, 90, 90000),
+      mob(0, 180, 0, 90000),
+    ];
+    r.charge = r.bellNeed - 0.01;
+    for (let i = 0; i < 9 && !r.tolls.length; i++) r.step(0.02, 0.1, 0);
+    const far = () => r.mobs.map((m) => Math.hypot(m.x - r.p.x, m.y - r.p.y)),
+      before = far();
+    for (let i = 0; i < 24; i++) r.relicStep((r.t += 0.02) && 0.02);
+    const pushed = far(),
+      hurt = r.mobs.map((m) => 90000 - m.hp);
+    for (let i = 0; i < 60; i++) r.relicStep((r.t += 0.02) && 0.02);
+    return {
+      r,
+      before,
+      pushed,
+      hurt,
+      back: r.mobs.map((m) => 90000 - m.hp),
+      after: far(),
+    };
+  };
+  // Standing still fills nothing.
+  const idle = quiet(3);
+  idle.mobs = [mob(0, 60, 0, 90000)];
+  wait(idle, 3);
+  assert.equal(idle.charge, 0);
+  const plain = ring(-1);
+  assert.ok(plain.pushed.every((d, i) => d > plain.before[i] + 20));
+  assert.ok(plain.hurt.every((n) => n > 0));
+  // Every one of them is struck again by the echo.
+  assert.ok(plain.back.every((n, i) => n > plain.hurt[i]));
+  const upright = ring(0),
+    turned = ring(1);
+  const moved = (v, i = 0) => v.pushed[i] - v.before[i];
+  assert.ok(moved(upright) > moved(plain));
+  assert.ok(turned.pushed[2] < turned.before[2]);
+  assert.ok(turned.after[2] > turned.pushed[2]);
+  assert.ok(quiet(3).bellNeed > upright.r.bellNeed);
+  const waxed = ring(-1, [7]);
+  assert.ok(moved(waxed) < moved(plain));
+  assert.ok(waxed.r.bellNeed < plain.r.bellNeed);
+});
+test("the bell ringer's skills keep a beat, ring twice and stay behind", () => {
+  const r = quiet(3),
+    toll = skill(12),
+    radii = [];
+  for (let i = 0; i < 6; i++) {
+    r.hits = [];
+    r.cast(toll);
+    radii.push(r.hits[0].radius);
+  }
+  assert.deepEqual(
+    radii.map((n) => n > radii[0]),
+    [false, false, true, false, false, true],
+  );
+  const d = quiet(3);
+  d.mobs = [mob(0, 200, 0, 90000)];
+  d.cast(skill(13));
+  const once = 90000 - d.mobs[0].hp;
+  assert.ok(once > 0 && d.has(d.mobs[0].crack));
+  wait(d, 0.7);
+  assert.ok(90000 - d.mobs[0].hp > once * 1.4);
+  const n = quiet(3);
+  const foe = mob(0, 60, 0, 90000);
+  n.mobs = [foe];
+  n.cast(skill(14));
+  assert.equal(foe.hp, 90000);
+  // Gone by the time it sounds, and it still sounds where it was left.
+  n.p = { x: 400, y: 0 };
+  wait(n, 1);
+  assert.ok(foe.hp < 90000);
 });

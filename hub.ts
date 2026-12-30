@@ -1,10 +1,19 @@
 // Screens between runs: town map, gear, forge, option lines, memory cards and
 // save tools. main.ts hands over the few things these need. Every screen shows
 // one decision. Its details button opens the sentences.
+import { shared, skillsOf } from "./trades.ts";
 import * as gear from "./gear.ts";
 import * as saves from "./save.ts";
 import { T } from "./words.ts";
-import { icon, tool, thing, memoryArt, face, figure } from "./instrument.ts";
+import {
+  icon,
+  skillArt,
+  tool,
+  thing,
+  memoryArt,
+  face,
+  figure,
+} from "./instrument.ts";
 import {
   districts,
   keyOf,
@@ -60,7 +69,7 @@ export const itemIcon = (i: gear.Item, scale = 1) =>
 export const itemName = (i: gear.Item) =>
   `${gear.title(i)}, ${T.rarities[i.rarity]}`;
 export const frame = (i: gear.Item, scale = 2) =>
-  `<span class="frame r${i.rarity} ${i.plus >= 7 ? "top" : i.plus >= 4 ? "hot" : ""}">${itemIcon(i, scale)}${i.plus ? `<span class="tag">+${i.plus}</span>` : ""}</span>`;
+  `<span data-hold="item:${i.id}" class="frame r${i.rarity} ${i.plus >= 7 ? "top" : i.plus >= 4 ? "hot" : ""}">${itemIcon(i, scale)}${i.plus ? `<span class="tag">+${i.plus}</span>` : ""}</span>`;
 // What a piece does, as pictures with two or three words each.
 export function traits(i: gear.Item) {
   const part = (picture: string, word: string, off = false) =>
@@ -266,7 +275,7 @@ function sheetOf(level: number, wish: number) {
       : `<div class="tasks">${taskOf(level)
           .map(
             (t) =>
-              `<span class="mark ${done(t) ? "done" : ""}">${sign("task." + t)}${done(t) ? `<span class="tick">${ic("check", 20, "good")}</span>` : ""}${sr(T.tasks[t])}</span>`,
+              `<span data-hold="text:${T.tasks[t]}" class="mark ${done(t) ? "done" : ""}">${sign("task." + t)}${done(t) ? `<span class="tick">${ic("check", 20, "good")}</span>` : ""}${sr(T.tasks[t])}</span>`,
           )
           .join("")}</div>`
   }</div>
@@ -280,7 +289,7 @@ ${
         )
         .join("")}</div>`
 }
-<div class="line foes">${st.foes.map(([id]) => figure(bodies[id]) + sr(T.enemies[id])).join("")}</div>
+<div class="line foes">${st.foes.map(([id]) => `<span data-hold="text:${T.enemies[id]}">${figure(bodies[id])}${sr(T.enemies[id])}</span>`).join("")}</div>
 ${
   beaten
     ? `<div class="ranks">${ic("steam", 32)}${ranks
@@ -293,7 +302,7 @@ ${
 }
 <div class="need ${["over", "hard", ""][feel]}" style="--n:${Math.min(1, ratio)}">${ic(["giant", "warn", "check"][feel])}<span aria-hidden="true">${mine} / ${st.power}</span>${sr(`${T.map.yours} ${mine}. ${T.map.asks(st.power)}, ${T.map.feel[feel]}`)}</div>
 <div class="chips">${pay.first ? chip(ic("gift", 32), "+1", T.map.first) : deep ? "" : chip(thing("own" + known.own), percent(share.own), T.owns[known.own].name)}${chip(thing("coin"), pay.coins, T.map.pays)}${rate < 1 ? chip(ic("down", 24, "bad"), percent(rate), T.map.tooStrong(percent(rate))) : ""}</div>
-<div class="go">${tap(face(s.last), T.trades[s.last], "", "who")}<button class="main">${T.map.enter}</button></div></div>`;
+<div class="go"><button class="who" aria-label="${T.trades[s.last]}. ${T.trade.change}">${face(s.last)}<span>${T.trades[s.last]}</span>${ic("swap")}</button><button class="main">${T.map.enter}</button></div></div>`;
   const more =
     st.rules.map((r) => row(sign(laws[r]), "", T.districts[r].law)).join("") +
     T.ranks
@@ -361,7 +370,8 @@ ${
     acts: [
       ...(beaten ? ranks.map((_, i) => () => map(level, i + 1)) : []),
       () => d.choose(st),
-      () => (s.picked ? d.enter(st) : d.choose(st)),
+      // A stage never tried always asks who goes. After that it is one tap.
+      () => (s.picked && best ? d.enter(st) : d.choose(st)),
     ],
   };
 }
@@ -806,14 +816,14 @@ function memoryCard(k: number, back: Act, id: number) {
     target = saves.piece(s, id),
     inside = s.items.find((i) => i.card === k),
     // Skills this trade can learn come first.
-    pool = [0, 1, 2, ...[0, 1, 2].map((i) => s.last * 3 + 3 + i)],
+    pool = [...shared, ...skillsOf(s.last)],
     fit = m.with.filter((i) => pool.includes(i)),
     n = Math.min(s.pity[k], m.pity);
   const more =
     (own ? row(ic("book", 32), w.name, w.lore) : "") +
     row(ic("spark", 32), "", w.act) +
     row(
-      icon((fit.length ? fit : m.with)[0]),
+      skillArt((fit.length ? fit : m.with)[0]),
       T.memory.works +
         (fit.length ? fit : m.with).map((i) => T.skills[i][0]).join(", "),
       w.link,
@@ -831,7 +841,7 @@ function memoryCard(k: number, back: Act, id: number) {
     `<article>${bar(own ? w.name : T.memory.lost)}
 <div class="anvil ${own ? "" : "lost"}">${own ? memoryArt(m.art, 3) : figure(bodies[k], 3)}</div>
 ${own ? `<p>${w.act}</p>` : `<div class="chips">${figure(bodies[k])}<span>${n}/${m.pity}</span></div><div class="fill" style="--n:${n / m.pity}"></div>`}
-<div class="line">${(fit.length ? fit : m.with).map((i) => icon(i) + sr(T.skills[i][0])).join("")}</div>
+<div class="line">${(fit.length ? fit : m.with).map((i) => skillArt(i) + sr(T.skills[i][0])).join("")}</div>
 ${own && target ? `<div class="go"><button class="main">${inside === target ? T.memory.take : T.memory.put(T.slots[target.slot])}</button></div>` : ""}</article>`,
     [
       back,

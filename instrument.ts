@@ -1,3 +1,4 @@
+import { trades } from "./trades.ts";
 import { actors, ground, previewHero, strikes } from "./art.ts";
 import { prefs } from "./settings.ts";
 import { asset, cards, sheets } from "./atlas.ts";
@@ -6,6 +7,7 @@ import { T } from "./words.ts";
 import { ic } from "./lines.ts";
 import { sign } from "./signs.ts";
 import {
+  ENGINE,
   Run,
   boss,
   dist,
@@ -45,7 +47,6 @@ const pixels = [
   "repeat",
   "pull",
 ];
-const tools = ["furnace", "mirror", "stamp"];
 function pixel(sheet: string, clip: string, scale: number, style = "ico") {
   const s = sheets[sheet],
     n = s.clips[clip].frames[0],
@@ -53,13 +54,30 @@ function pixel(sheet: string, clip: string, scale: number, style = "ico") {
   return `<i aria-hidden="true" class="${style}" style="width:${w * scale}px;height:${h * scale}px;background:url(${s.url ?? asset(sheet + ".png")}) ${-(n % s.columns) * w * scale}px ${-Math.floor(n / s.columns) * h * scale}px/${s.image.width * scale}px ${s.image.height * scale}px"></i>`;
 }
 // Whole multiples of 24 px only, so the pixel icons stay sharp.
+// Skills of later trades, whose numbers start where the runes already are.
+const later: Record<number, string> = { 12: "toll", 13: "drop", 14: "note" };
+export const runeIcon = (i: number, size = 24) => icon(12 + i, size);
+export const skillArt = (id: number, size = 24) =>
+  later[id]
+    ? pixel("icons", later[id], Math.max(1, Math.round(size / 24)))
+    : icon(id, size);
 export function icon(id: number, size = 24) {
   if (id < 18)
     return pixel("icons", pixels[id], Math.max(1, Math.round(size / 24)));
   return `<svg aria-hidden="true" class="ico" width="${size}" height="${size}" viewBox="0 0 32 32"><path d="${marks[id - 18]}" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.25"/></svg>`;
 }
+// A bound engine from engines.png, 48 px each.
+// One coal for the object, by its number in config.
+const coals = ["soot", "quick", "brass", "warm", "wide", "valve"];
+export const cinderArt = (k: number, scale = 1) =>
+  pixel("cinders", coals[k], scale);
+export const engineArt = (k: number, scale = 1) =>
+  pixel("engines", Object.keys(sheets.engines.clips)[k], scale);
+// A skill or an engine at the size of the skill bar.
+export const skillIcon = (id: number) =>
+  id < ENGINE ? skillArt(id, 48) : engineArt(id - ENGINE);
 export const tool = (path: number, scale = 1) =>
-  pixel("icons", tools[path], scale);
+  pixel("icons", trades[path].tool, scale);
 const art = (path: number, part: string, w: number, h: number) =>
   `<img class="art" src="${asset(`portrait-${cards[path]}-${part}.png`)}" width="${w}" height="${h}" alt="" decoding="sync">`;
 // Full figure for the trade, pause and end screens, always at its own size.
@@ -147,7 +165,7 @@ export function pointers(r: Run) {
       .filter((m) => m.elite)
       .map((m) => ({
         ...m,
-        name: r.can("rune") ? T.signs.rune : T.signs.gear,
+        name: r.can("rune") ? T.signs.ember : T.signs.gear,
         art: ic("giant"),
       })),
     ...r.loot.map((l) => ({
@@ -177,73 +195,166 @@ export function pointers(r: Run) {
     })
     .join("");
 }
+// One cast at a moment between 0 and 1, by the rules of the game itself.
+function moment(
+  path: number,
+  s: Skill,
+  runes: number[],
+  points: number[][],
+  phase: number,
+  quiet: boolean,
+) {
+  const run = new Run(path);
+  run.mobs = points.map(([x, y], i) => ({
+    x,
+    y,
+    id: [0, 1, 2, 0][i % 4],
+    hp: 900,
+    flash: 0,
+  }));
+  run.nextSteam = 999;
+  run.cast({ ...s, r: runes, walked: C.rune.walk });
+  const time = phase * 1.4;
+  // Repeats happen at their own moments, in order.
+  for (;;) {
+    const i = run.pending.findIndex((h) => h.at < time);
+    if (i < 0) break;
+    const [h] = run.pending.splice(i, 1);
+    run.t = h.at;
+    h.fn();
+  }
+  const progress = quiet ? 1 : Math.min(1, phase * 3);
+  run.mobs.forEach((m, i) => {
+    m.x = points[i][0] + (m.x - points[i][0]) * progress;
+    m.y = points[i][1] + (m.y - points[i][1]) * progress;
+    m.flash = 0;
+  });
+  run.t = time;
+  for (const h of run.hits)
+    h.time = time - Math.min(0.17, (time - h.time) * 0.46);
+  return run;
+}
+const still = () =>
+  !!prefs.quiet || matchMedia("(prefers-reduced-motion:reduce)").matches;
+// A trade at work: the figure walks in, then uses its first skill, and again.
+export function act(canvas: HTMLCanvasElement, path: number, s: Skill) {
+  const ctx = canvas.getContext("2d")!,
+    w = canvas.width / 2,
+    h = canvas.height / 2,
+    f = profile(s),
+    far = f.range > 0,
+    // Most of a close skill's circle fits, and the figure stays readable.
+    zoom = far ? 1.3 : Math.max(0.95, Math.min(1.3, h / 2 / (f.radius + 14))),
+    // Far skills start at the left edge, close ones from the middle.
+    from = far ? w * 0.2 : w * 0.5,
+    span = far
+      ? Math.min(f.range, (w * 0.72) / zoom)
+      : Math.min(f.radius * 0.72, (w * 0.4) / zoom),
+    points = far
+      ? [
+          [0.62, 0],
+          [0.78, -0.2],
+          [0.86, 0.18],
+          [1, -0.05],
+          [1.02, 0.3],
+        ].map(([x, y]) => [x * span, y * span])
+      : Array.from({ length: 7 }, (_, i) => {
+          const a = (i * Math.PI * 2) / 7 + 0.3;
+          return [Math.cos(a) * span, Math.sin(a) * span * 0.72];
+        }),
+    quiet = still(),
+    start = performance.now(),
+    mine = (canvas.dataset.shows = String(start));
+  const paint = () => {
+    // Another card was lifted, or the screen closed.
+    if (!canvas.isConnected || canvas.dataset.shows !== mine) return;
+    const at = quiet ? 0.8 : ((performance.now() - start) % 2400) / 2400,
+      walk = Math.min(1, at / 0.3),
+      phase = Math.max(0, (at - 0.3) / 0.7);
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.translate(Math.round(from), Math.round(h / 2));
+    ctx.scale(zoom, zoom);
+    const run =
+      walk < 1
+        ? new Run(path)
+        : moment(path, s, [], points, Math.max(0.001, phase), quiet);
+    if (walk < 1)
+      run.mobs = points.map(([x, y], i) => ({
+        x: x * (1.35 - 0.35 * walk),
+        y: y * (1.35 - 0.35 * walk),
+        id: [0, 1, 2, 0][i % 4],
+        hp: 900,
+        flash: 0,
+      }));
+    ground(ctx, run);
+    if (walk === 1) strikes(ctx, run);
+    ctx.save();
+    ctx.translate(-46 * (1 - walk), 0);
+    previewHero(ctx, path, walk < 1 ? at * 2.4 : -1);
+    ctx.restore();
+    actors(ctx, run);
+    if (!quiet) requestAnimationFrame(paint);
+  };
+  paint();
+}
 // Run the same casts and draw the same sprites as the field. Slow down each impact.
 export function demo(
   canvas: HTMLCanvasElement,
   path: number,
   s: Skill,
+  // Below 0 shows the skill alone, across the whole strip.
   rune: number,
+  // Only the side with the rune, on a canvas half as wide.
+  half = false,
 ) {
   const ctx = canvas.getContext("2d")!;
   // Twice the shown size, so the pixel art survives being scaled down.
   ctx.scale(2, 2);
+  if (half) ctx.translate(-160, 0);
   const f = profile(s),
     reach = f.range ? Math.min(134, f.range * 0.78) : f.radius * 0.7;
-  const points = !rune
-    ? [
-        [reach, 0],
-        [reach * 0.36, -47],
-        [reach * 0.36, 47],
-        [reach + 40, 12],
+  const alone = rune < 0,
+    wide = alone ? 305 : 159;
+  const points = alone
+    ? // Spread along the whole strip, so width and reach can be compared.
+      [
+        [70, -30],
+        [105, 28],
+        [150, -8],
+        [195, 34],
+        [225, -34],
+        [280, 6],
+        [330, -26],
+        [360, 30],
       ]
-    : [
-        [reach, 0],
-        [reach + 14, -30],
-        [reach + 30, 31],
-        [reach + 60, 0],
-      ];
-  const quiet =
-    prefs.quiet || matchMedia("(prefers-reduced-motion:reduce)").matches;
+    : !rune
+      ? [
+          [reach, 0],
+          [reach * 0.36, -47],
+          [reach * 0.36, 47],
+          [reach + 40, 12],
+        ]
+      : [
+          [reach, 0],
+          [reach + 14, -30],
+          [reach + 30, 31],
+          [reach + 60, 0],
+        ];
+  const quiet = still();
   const start = performance.now();
   const paint = () => {
     if (!canvas.isConnected) return;
     const phase = quiet ? 0.72 : ((performance.now() - start) % 1750) / 1750;
     ctx.clearRect(0, 0, 320, 72);
-    for (let side = 0; side < 2; side++) {
-      const run = new Run(path);
-      run.mobs = points.map(([x, y], i) => ({
-        x,
-        y,
-        id: [0, 1, 2, 0][i],
-        hp: 900,
-        flash: 0,
-      }));
-      run.nextSteam = 999;
-      run.cast({ ...s, r: side ? [rune] : [], walked: C.rune.walk });
-      const time = phase * 1.4;
-      // Repeats happen at their own moments, in order.
-      for (;;) {
-        const i = run.pending.findIndex((h) => h.at < time);
-        if (i < 0) break;
-        const [h] = run.pending.splice(i, 1);
-        run.t = h.at;
-        h.fn();
-      }
-      const progress = quiet ? 1 : Math.min(1, phase * 3);
-      run.mobs.forEach((m, i) => {
-        m.x = points[i][0] + (m.x - points[i][0]) * progress;
-        m.y = points[i][1] + (m.y - points[i][1]) * progress;
-        m.flash = 0;
-      });
-      run.t = time;
-      for (const h of run.hits)
-        h.time = time - Math.min(0.17, (time - h.time) * 0.46);
+    for (let side = half ? 1 : 0; side < (alone ? 1 : 2); side++) {
+      const run = moment(path, s, side ? [rune] : [], points, phase, quiet);
       ctx.save();
       ctx.translate(15 + 160 * side, 36);
       ctx.beginPath();
-      ctx.rect(-15, -36, 159, 72);
+      ctx.rect(-15, -36, wide, 72);
       ctx.clip();
-      const scale = Math.min(0.62, 131 / (reach + 73));
+      const scale = alone ? 0.72 : Math.min(0.62, (wide - 28) / (reach + 73));
       ctx.scale(scale, scale);
       ground(ctx, run);
       strikes(ctx, run);

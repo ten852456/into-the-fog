@@ -1,5 +1,5 @@
 // node check.mjs              every part side by side, then frame rate alone
-// node check.mjs ui stages    only the named parts (lean, win, ui, hub, back, stages, ranks, runs, built, fps)
+// node check.mjs ui stages    only the named parts (lean, holds, finds, win, ui, hub, back, stages, ranks, runs, built, fps)
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createServer } from "vite";
@@ -65,6 +65,15 @@ async function open(width, url = dev, brisk = false) {
   };
   return { page, errors, click, snap, mobile };
 }
+// Lifts one card on the character screen.
+const lift = (page, path = 0) => page.click(`.tarot[data-path="${path}"]`);
+// From a stage's sheet into it. A stage never tried asks who goes first.
+async function enter(page) {
+  await page.click(".city .main");
+  if (!(await page.locator("main.trade").count())) return;
+  await lift(page, await page.evaluate(() => window.qa.save.last));
+  await page.click(".go .main");
+}
 // The home button for the free five-minute mode.
 const freely = (page) => page.click('[data-to="free"]');
 // Puts the page into one language before anything else happens.
@@ -86,7 +95,7 @@ const fits = () =>
     .filter(
       (e) =>
         // Faces are cropped on purpose.
-        !e.closest(".scroll,#hud,.pickTrade,.who,.node") &&
+        !e.closest(".scroll,#hud,.tarot,.fan,.rematch,.who,.node") &&
         (e.scrollWidth > e.clientWidth + 1 ||
           e.scrollHeight > e.clientHeight + 1),
     )
@@ -113,15 +122,17 @@ const sharp = () => {
 // Losing goes back to the trade screen and tries again, as a player would.
 async function run(width, path, branch) {
   const { page, errors, click, snap } = await open(width, dev, true);
-  const name = ["sweep", "mirror", "carrier"][path] + (branch ? "B" : "A");
+  const name = names[path] + (branch ? "B" : "A");
   let tries = 0,
     won = false;
   const seen = new Set();
+  // The bell ringer is there once the second district is clear.
+  if (path === 3) await dress(page, 10, 0);
   await freely(page);
   while (!won && tries < 6) {
-    if (tries++) await page.locator(".end .tile").nth(1).click();
-    await page.locator(".pickTrade").nth(path).click();
-    assert.equal(await page.evaluate(sharp), names[path] + "-calm.png");
+    if (tries++) await page.click(".end .change");
+    assert.ok(await page.locator(".go .main").isDisabled());
+    await lift(page, path);
     assert.deepEqual(await page.evaluate(fits), []);
     await click(".go .main");
     assert.deepEqual(
@@ -158,15 +169,36 @@ async function run(width, path, branch) {
         seen.add(kind);
         assert.deepEqual(await page.evaluate(fits), []);
       }
-      if (kind === "branch") await page.locator(".pick").nth(branch).click();
+      if (await page.locator(".turning").count())
+        await page.evaluate(() => document.querySelector(".turning")?.click());
+      else if (kind === "branch")
+        await page.click(`[data-key="side${branch}"]`);
       else if (kind === "risk") await page.locator(".pick").last().click();
       else {
         // Build first: skip stat cards while a skill is on offer.
-        const at = await page.locator(".pick").evaluateAll((a) =>
-          Math.max(
-            0,
-            a.findIndex((b) => b.querySelector(".pips")),
-          ),
+        // One pair of this trade goes first, so that its engine is played too.
+        const at = await page.locator(".pick").evaluateAll(
+          async (a, [path, branch]) => {
+            const { C } = await import("/config.ts"),
+              { T } = await import("/words.ts"),
+              names = C.engines[path * 2 + branch].parts.map(
+                (id) => T.skills[id][0],
+              ),
+              find = (f) => a.findIndex(f),
+              pair = find((b) =>
+                names.includes(b.querySelector("strong")?.textContent.trim()),
+              ),
+              bind = find((b) => /^e/.test(b.dataset.key ?? ""));
+            return Math.max(
+              0,
+              bind >= 0
+                ? bind
+                : pair >= 0
+                  ? pair
+                  : find((b) => b.querySelector(".pips")),
+            );
+          },
+          [path, branch],
         );
         await page.locator(".pick").nth(at).click();
       }
@@ -187,7 +219,7 @@ async function run(width, path, branch) {
     return {
       level: r.level,
       runes: r.runed,
-      awake: !!r.awakened,
+      bound: !!r.engine,
       cap: Math.round(r.spikes.cap),
       coins: s.coins,
       records: Object.keys(s.records),
@@ -195,12 +227,12 @@ async function run(width, path, branch) {
   });
   console.log("run", width, name, { won, tries, ...result, errors });
   assert.ok(won);
-  assert.ok(result.awake && result.coins > 0);
+  assert.ok(result.bound && result.coins > 0);
   assert.deepEqual(result.records.sort(), [path + "", path + "." + branch]);
   assert.deepEqual(errors, []);
   await page.context().close();
 }
-const names = ["sweep", "mirror", "carrier"];
+const names = ["sweep", "mirror", "carrier", "bell"];
 async function ui(width) {
   const { page, errors, click, snap, mobile } = await open(width);
   const set = (f, a) => page.evaluate(f, a);
@@ -221,7 +253,7 @@ async function ui(width) {
   await click("[data-back]");
   await click("[data-back]");
   await freely(page);
-  assert.equal(await page.locator(".pickTrade").count(), 3);
+  assert.equal(await page.locator(".tarot").count(), 3);
   assert.ok(await page.locator(".night .bad").count());
   await snap("trade");
   // Tonight's event is settled before the run and survives a reload.
@@ -229,6 +261,7 @@ async function ui(width) {
   await page.reload();
   await freely(page);
   assert.equal(await page.textContent(".night"), night);
+  await lift(page);
   // Coins buy another starting skill and new nights.
   await click("[data-info]");
   await page.locator(".starts button").nth(1).click();
@@ -248,6 +281,7 @@ async function ui(width) {
   });
   await page.reload();
   await freely(page);
+  await lift(page);
   await click("[data-info]");
   await page.locator(".starts button").nth(1).click();
   await tidy();
@@ -259,6 +293,7 @@ async function ui(width) {
   await tidy();
   assert.equal(await page.locator(".shop .card:disabled").count(), 3);
   await click("[data-back]");
+  await lift(page);
   await click(".go .main");
   assert.deepEqual(await set(() => window.qa.run.skills.map((s) => s.id)), [4]);
   assert.equal(await page.locator("#guide button").count(), 1);
@@ -288,19 +323,19 @@ async function ui(width) {
   await page.waitForTimeout(250);
   assert.equal(await set(() => window.qa.run.t), t);
   // Under load the picture may still be on its way.
-  await page.waitForFunction(() => document.querySelector("img.art").complete);
-  assert.equal(await set(sharp), "sweep-calm-face.png");
+  await page.waitForFunction(
+    () => document.querySelector(".held img")?.complete,
+  );
+  assert.ok(await set(() => document.querySelector(".held img").naturalWidth));
   await tidy();
   await click(".menu .tile:nth-of-type(1)");
-  for (const word of [
-    "Burning",
-    "Sooty",
-    "Marked",
-    "Cracked",
-    "Soot Blast",
-    "Pull",
-  ])
-    assert.ok((await page.textContent(".words")).includes(word));
+  // Only what has happened has a name. The rest is a dark shape and a count.
+  {
+    const known = await set(() => window.qa.save.known.length);
+    assert.equal(await page.locator(".words .skills button").count(), known);
+    assert.equal(await page.locator(".words .dark").count(), 32 - known);
+    assert.ok((await page.textContent(".words h2")).endsWith(`${known}/32`));
+  }
   await snap("words");
   await click("[data-back]");
   await click(".menu .tile:nth-of-type(3)");
@@ -327,10 +362,12 @@ async function ui(width) {
   await page.reload();
   // Tutorial can be replayed and skipped, and does not come back by itself.
   await freely(page);
+  await lift(page);
   await click(".go .main");
   assert.equal(await page.locator("#guide button").count(), 0);
   await page.reload();
   await click("#replay");
+  await lift(page);
   await click(".go .main");
   await click("#guide button");
   await page.waitForTimeout(120);
@@ -339,6 +376,7 @@ async function ui(width) {
   assert.equal(await set(() => window.qa.run.stage.key), "1-1");
   await page.reload();
   await freely(page);
+  await lift(page);
   await click(".go .main");
   // Staged moments, each caught as it happens.
   const stage = async (name, path, prepare, ready) => {
@@ -351,7 +389,8 @@ async function ui(width) {
           path,
           branch: -1,
           open: false,
-          awakened: undefined,
+          engine: undefined,
+          apart: true,
           t: 120,
           hp: 100,
           mobs: [],
@@ -361,7 +400,7 @@ async function ui(width) {
           pools: [],
           zones: [],
           ghosts: [],
-          labels: [],
+          news: [],
           cloud: undefined,
           steam: undefined,
           echo: undefined,
@@ -409,7 +448,6 @@ async function ui(width) {
             next: 0,
             casts: 0,
             walked: 190,
-            awake: false,
             ...more,
           };
           r.skills.push(s);
@@ -448,7 +486,7 @@ async function ui(width) {
   await stage(
     "states",
     0,
-    "place(0,-90,-90,{burn:999,burnHit:0});place(0,90,-90,{soot:999});place(2,-90,70,{mark:999});place(1,95,70,{crack:999});['Burning','Sooty','Marked','Cracked'].forEach((n,i)=>r.mobs[i]&&(r.seen.add(n),r.labels.push({x:r.mobs[i].x,y:r.mobs[i].y,text:n,until:999})))",
+    "place(0,-90,-90,{burn:999,burnHit:0});place(0,90,-90,{soot:999});place(2,-90,70,{mark:999});place(1,95,70,{crack:999});r.known.clear();r.discover('s0',r.mobs[0])",
     after(0.2),
   );
   await stage(
@@ -515,9 +553,9 @@ async function ui(width) {
       rune === 3 ? after(0.45) : after(0.12),
     );
   await stage(
-    "awaken",
+    "engine",
     2,
-    "r.t=230;r.branch=1;r.open=true;r.mini=true;ring(12,130,{});const s=give(9,1,{awake:true});r.awakened=s;r.flare={key:'awaken',at:r.t}",
+    "r.t=230;r.branch=1;r.open=true;r.mini=true;ring(12,130,{});give(9,1);give(11,4);r.apart=false;r.bind(4)",
     "qa.run.t>230.2",
   );
   await stage(
@@ -575,13 +613,13 @@ async function ui(width) {
     "r.t=160;r.path=1;r.branch=-1;r.open=true;r.carriers=9;r.settled=true",
   );
   await screen(
-    "rune",
-    "r.skills=[];[6,7,1,2].forEach(i=>r.learn(i));r.runes=1",
+    "stoke",
+    "r.skills=[];[6,7,1,2].forEach(i=>r.learn(i));r.cinders=[];r.tray=[];r.embers=1",
   );
   await screen("level", "r.gain(r.needed)");
   await screen(
-    "awaken-offer",
-    "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=i<4?[[1,0,2,3][i]]:[]})",
+    "bind-offer",
+    "r.t=226;r.apart=false;r.skills.forEach((s,i)=>{s.l=3;s.r=i<4?[[1,0,2,3][i]]:[]})",
   );
   // A finished build takes its levels without a screen.
   await set(() => {
@@ -603,7 +641,8 @@ async function ui(width) {
     r.skills.forEach((s) => (s.next = 9999));
     r.pending = [];
     r.spawn(0);
-    Object.assign(r.mobs.at(-1), r.p);
+    r.engine = undefined;
+    Object.assign(r.mobs.at(-1), r.p, { hp: 9000 });
   });
   await page.waitForSelector(".end");
   assert.equal(await set(sharp), "mirror-hurt-face.png");
@@ -681,6 +720,7 @@ async function story(width, level, trade, rank = 1) {
     [level, rank, trade],
   );
   await page.click("footer .main");
+  await page.click("[data-back]");
   await page.evaluate(async (n) => {
     const st = await import("/stages.ts");
     // The map opens on the newest district.
@@ -698,7 +738,7 @@ async function story(width, level, trade, rank = 1) {
   );
   assert.deepEqual(await page.evaluate(fits), []);
   if (!trade && (level % 5 === 0 || rank > 1)) await snap("map-" + key);
-  await page.click(".city .main");
+  await enter(page);
   await page.evaluate(steerWell);
   await page.evaluate(() => (window.qa.speed = 40));
   const until = Date.now() + 100000;
@@ -798,6 +838,7 @@ async function hub(width, code = "en") {
   await page.click("footer .main");
   await snap("first-trade");
   await tidy();
+  await lift(page);
   await page.click(".go .main");
   assert.equal(await set(() => window.qa.run.stage.key), "1-1");
   assert.equal(await page.locator("#guide button").count(), 1);
@@ -856,7 +897,7 @@ async function hub(width, code = "en") {
   await page.click(".node.next");
   await tidy();
   await snap("map-first");
-  await page.click(".city .main");
+  await enter(page);
   await set(() => {
     const r = window.qa.run;
     r.t = 70;
@@ -885,6 +926,8 @@ async function hub(width, code = "en") {
   await page.waitForTimeout(400);
   await snap("home");
   await page.click("footer .main");
+  // The next stage lies open. Back shows the whole street and its districts.
+  await page.click("[data-back]");
   await page.locator(".tabs button").first().click();
   await page.locator(".node").first().click();
   // Cleared once, so rank 2 is open, chosen already and explained.
@@ -1020,6 +1063,7 @@ async function hub(width, code = "en") {
   assert.ok(await wide());
   await snap("map-large");
   await page.click("[data-back]");
+  await page.click("[data-back]");
   await page.click('[data-to="gear"]');
   assert.ok(await wide());
   await snap("gear-large");
@@ -1067,7 +1111,9 @@ async function lean(width, code, large = false) {
     if (reading) return;
     say(v.words - v.danger <= (play ? 12 : 35), v.words + " words");
     for (const n of v.cards) say(n <= 10, "a card of " + n + " words");
-    for (const [n, text] of v.buttons) say(n <= 3, "button: " + text);
+    // A trade's name is one name, however many words a dictionary finds.
+    for (const [n, text] of v.buttons)
+      say(n <= 3 || languages[code].trades.includes(text), "button: " + text);
   };
   const tap = async (s, n = 0) => page.locator(s).nth(n).click(),
     back = () => tap("[data-back]");
@@ -1080,6 +1126,8 @@ async function lean(width, code, large = false) {
   await look("title");
   await tap("footer .main");
   await look("first-trade");
+  await lift(page);
+  await look("first-trade-lifted");
   await tap("[data-info]");
   await look("first-trade-info", true);
   await back();
@@ -1104,11 +1152,14 @@ async function lean(width, code, large = false) {
   await look("map-info", true);
   await back();
   await back();
+  await look("map-street");
   await tap(".tabs button", 0);
   await tap(".node", 0);
   await look("map-rank");
   await tap(".who");
   await look("trade");
+  await lift(page, 2);
+  await look("trade-lifted");
   await back();
   await back();
   await back();
@@ -1178,6 +1229,7 @@ async function lean(width, code, large = false) {
   await back();
   await tap('[data-to="free"]');
   await look("trade-free");
+  await lift(page, 1);
   await tap("[data-info]");
   await look("trade-info", true);
   await back();
@@ -1185,6 +1237,7 @@ async function lean(width, code, large = false) {
   await look("shop");
   await back();
   // In a run: every choice, the street itself, and what lies behind each sign.
+  await lift(page);
   await tap(".go .main");
   await set(() => {
     window.qa.steer = () => ({ x: 0, y: 0 });
@@ -1221,19 +1274,27 @@ async function lean(width, code, large = false) {
   await screen("level", "r.settled=true;r.gain(r.needed)", true);
   await screen("branch", "r.t=160;r.branch=-1;r.open=true", true);
   await screen(
-    "rune",
-    "r.skills=[];[6,7,1,2].forEach(i=>r.learn(i));r.runes=1",
+    "stoke",
+    "r.skills=[];[6,7,1,2].forEach(i=>r.learn(i));r.cinders=[];r.tray=[];r.embers=1",
     true,
   );
+  // Three skills one level short, so all cards come in halves.
+  await screen(
+    "level-runes",
+    "r.skills.forEach(s=>{s.l=2;s.r=[]});r.stats=[2,2,2];r.gain(r.needed)",
+    true,
+  );
+  await set(() => (window.qa.run.stats = [0, 0, 0]));
   await screen("level-up", "r.skills.forEach(s=>s.l=2);r.gain(r.needed)");
   await screen(
-    "awaken",
-    "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=i<4?[[1,0,2,3][i]]:[]})",
+    "bind",
+    "r.t=226;r.learn(8);r.skills.forEach((s,i)=>{s.l=3;s.r=i<4?[[1,0,2,3][i]]:[]})",
+    true,
   );
   await set(() => {
     const r = window.qa.run;
     r.settled = true;
-    r.labels = [];
+    r.news = [];
     const add = (id, x, y, more) =>
       r.mobs.push({
         id,
@@ -1271,9 +1332,11 @@ async function lean(width, code, large = false) {
   await look("pause");
   await tap(".pause .menu .tile", 0);
   await look("guide");
-  await tap(".words .skills button");
-  await look("guide-one", true);
-  await back();
+  if (await page.locator(".words .skills button").count()) {
+    await tap(".words .skills button");
+    await look("guide-one", true);
+    await back();
+  }
   await back();
   await tap(".pause .menu .tile", 3);
   await look("leave");
@@ -1284,7 +1347,8 @@ async function lean(width, code, large = false) {
     Object.assign(r, { hp: 1, readyAt: 9999, immune: 0, ward: 0, pending: [] });
     r.skills.forEach((s, i) => ((s.next = 9999), (s.damage = 900 - i * 200)));
     r.spawn(0);
-    Object.assign(r.mobs.at(-1), r.p);
+    r.engine = undefined;
+    Object.assign(r.mobs.at(-1), r.p, { hp: 9000 });
   });
   await page.waitForSelector(".end");
   await look("death");
@@ -1296,7 +1360,7 @@ async function lean(width, code, large = false) {
   await page.waitForSelector("footer .main");
   await tap("footer .main");
   await tap(".node", 2);
-  await tap(".sheet .main");
+  await enter(page);
   await set(async () => {
     const g = await import("/gear.ts"),
       r = window.qa.run;
@@ -1455,6 +1519,7 @@ async function winning(seed) {
   await page.reload();
   await page.waitForSelector("footer button");
   await page.click("footer .main");
+  await page.click("[data-back]");
   await page
     .locator(".tabs button")
     .nth(Math.floor(level / 5))
@@ -1468,7 +1533,7 @@ async function winning(seed) {
       .locator(".ranks button")
       .nth(rank - 1)
       .click();
-  await page.click(".sheet .main");
+  await enter(page);
   if (cpu > 1)
     await (
       await page.context().newCDPSession(page)
@@ -1633,6 +1698,7 @@ async function pictureless() {
   await page.reload();
   await page.waitForSelector("footer button");
   await freely(page);
+  await lift(page);
   await page.click(".go .main");
   await page.evaluate(() => {
     const r = window.qa.run;
@@ -1650,6 +1716,227 @@ async function pictureless() {
   });
   await page.context().close();
 }
+// Holding shows numbers and never picks. Touch, mouse and keyboard.
+async function holds(width) {
+  const { page, errors, mobile } = await open(width),
+    set = (f, a) => page.evaluate(f, a),
+    count = (s) => page.locator(s).count();
+  await dress(page, 8, 2, { last: 1 });
+  await page.click("footer .main");
+  await page.click(".node.next");
+  await enter(page);
+  const offer = async () => {
+    await set(() => {
+      const r = window.qa.run;
+      window.qa.steer = () => ({ x: 0, y: 0 });
+      Object.assign(r, {
+        next: 1e9,
+        hordes: 9,
+        stood: 1e9,
+        mobs: [],
+        hp: r.full,
+      });
+      r.gain(r.needed);
+    });
+    await page.waitForSelector(".pick");
+  };
+  // A tap that lands at once is a finger that was still steering.
+  await set(() => {
+    const id = setInterval(() => {
+      const card = document.querySelector(".pick");
+      if (!card) return;
+      clearInterval(id);
+      card.click();
+    }, 5);
+  });
+  await offer();
+  assert.equal(await count(".pick"), 3);
+  // Nothing is singled out, and all cards are the same size.
+  assert.ok(await set(() => document.activeElement === document.body));
+  const sizes = await page
+    .locator(".pick")
+    .evaluateAll((a) => a.map((e) => e.offsetHeight + "x" + e.offsetWidth));
+  assert.equal(new Set(sizes).size, 1, sizes.join());
+  await page.waitForTimeout(450);
+  const cdp = await page.context().newCDPSession(page),
+    touch = (type, x, y) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      }),
+    at = async (s) => {
+      const b = await page.locator(s).first().boundingBox();
+      return [b.x + b.width / 2, b.y + b.height / 3];
+    };
+  const [x, y] = await at(".pick");
+  if (mobile) {
+    await touch("touchStart", x, y);
+    await page.waitForTimeout(120);
+    assert.ok((await page.isVisible("#ring")) && !(await count(".facts")));
+    await page.waitForTimeout(330);
+    assert.equal(await count(".pick.open .facts"), 1);
+    assert.ok(await count(".place.lit, .hint, .pick.gift, .pick.body"));
+    await touch("touchEnd");
+    await page.waitForTimeout(120);
+    assert.deepEqual([await count(".facts"), await count(".pick")], [0, 3]);
+    // Sliding off closes it, and letting go there picks nothing.
+    await touch("touchStart", x, y);
+    await page.waitForTimeout(420);
+    await touch("touchMove", x, y + 60);
+    await page.waitForTimeout(60);
+    assert.equal(await count(".facts"), 0);
+    await touch("touchEnd");
+    await page.waitForTimeout(120);
+    assert.equal(await count(".pick"), 3);
+    // A place on the bar tells its own numbers.
+    const [a, b] = await at(".place[data-hold]");
+    await touch("touchStart", a, b);
+    await page.waitForTimeout(420);
+    assert.ok(
+      (await page.isVisible("#peek")) && (await count("#peek dl div")) === 5,
+    );
+    await touch("touchEnd");
+    assert.ok(!(await page.isVisible("#peek")));
+    // A plain tap still picks.
+    await touch("touchStart", x, y);
+    await touch("touchEnd");
+  } else {
+    // A resting mouse opens it, and a click still picks.
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(420);
+    assert.equal(await count(".pick.open .facts"), 1);
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(60);
+    assert.equal(await count(".facts"), 0);
+    // Pressed for long it only shows.
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(420);
+    await page.mouse.up();
+    assert.equal(await count(".pick"), 3);
+    await page.mouse.move(5, 5);
+    // Keyboard: focus appears with the first key, E opens while it is down.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    assert.ok(
+      await set(() => document.activeElement.matches(".pick:focus-visible")),
+    );
+    await page.keyboard.down("e");
+    assert.equal(await count(".facts"), 1);
+    await page.keyboard.up("e");
+    assert.deepEqual([await count(".facts"), await count(".pick")], [0, 3]);
+    await page.keyboard.press("Enter");
+  }
+  await page.waitForFunction(() => !document.querySelector(".pick"));
+  // The same on the bar in pause.
+  await page.click("#pause");
+  const [a, b] = await at('.pause [data-hold^="skill"]');
+  if (mobile) await touch("touchStart", a, b);
+  else await page.mouse.move(a, b);
+  await page.waitForTimeout(420);
+  assert.equal(await count("#peek dl div"), 5);
+  if (mobile) await touch("touchEnd");
+  assert.equal(await count("main.pause"), 1);
+  console.log("holds", width, { errors });
+  assert.deepEqual(errors, []);
+  await page.context().close();
+}
+// Named once, when it happens. Kept across runs, told in both languages, never
+// over a danger mark and never during a choice.
+async function finds(width, code) {
+  const { page, errors } = await open(width),
+    set = (f, a) => page.evaluate(f, a),
+    W = languages[code];
+  await speaking(page, code);
+  await dress(page, 8, 2, { last: 0 });
+  const go = async () => {
+    await page.click("footer .main");
+    await page.click(".node.next");
+    await enter(page);
+    await set(() => {
+      window.qa.steer = () => ({ x: 0, y: 0 });
+      Object.assign(window.qa.run, {
+        next: 1e9,
+        hordes: 9,
+        stood: 1e9,
+        mobs: [],
+        skills: [],
+        news: [],
+      });
+    });
+    // The first skill may already have found something before it was put away.
+    await page.waitForSelector(".find", { state: "hidden", timeout: 9000 });
+  };
+  const burn = () =>
+    set(() => {
+      const r = window.qa.run;
+      r.mobs = [];
+      const m = r.spawn(0);
+      Object.assign(m, { x: r.p.x + 60, y: r.p.y + 90, hp: 9e3 });
+      r.ignite(m, 1);
+    });
+  await go();
+  // While a red ring lies on the spot it waits.
+  await set(() => {
+    const r = window.qa.run;
+    r.steam = { x: r.p.x, y: r.p.y, at: r.t + 1.2 };
+    r.immune = 1e9;
+  });
+  await burn();
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator(".find").count(), 0);
+  await page.waitForSelector('.find[data-key="s0"]', { timeout: 6000 });
+  assert.equal(await page.textContent(".find"), W.states[0].name);
+  assert.ok(
+    (await set(() => JSON.parse(localStorage.fogSave).known)).includes("s0"),
+  );
+  // It never comes up while a choice is open.
+  await set(() => {
+    const r = window.qa.run;
+    r.gain(r.needed);
+    r.discover("r4", r.p);
+  });
+  await page.waitForSelector(".pick");
+  await page.waitForTimeout(500);
+  assert.ok(!(await page.locator("#hud").isVisible()));
+  await page.locator(".pick").first().click();
+  await page.waitForSelector('.find[data-key="r4"]', { timeout: 6000 });
+  // The second time nothing is said, in this run or in the next. The skill just
+  // taken would find more of its own.
+  await set(() => Object.assign(window.qa.run, { skills: [], news: [] }));
+  await page.waitForSelector(".find", { state: "hidden", timeout: 9000 });
+  await burn();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator(".find").count(), 0);
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await go();
+  await burn();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator(".find").count(), 0);
+  // Held, a skill lists what has happened with it and nothing it could still do.
+  await set(() => {
+    const r = window.qa.run;
+    r.learn(0);
+    r.learn(5);
+  });
+  await page.click("#pause");
+  await page.locator('.pause [data-hold="skill:5"]').hover();
+  await page.waitForFunction(() => document.querySelector("#peek dl"));
+  const told = await page.textContent("#peek"),
+    known = await set(() => window.qa.save.known);
+  assert.ok(known.includes("r4"));
+  // Fire takes part in two meetings. Each is told only if it has happened.
+  for (const k of [0, 4])
+    assert.equal(
+      told.includes(W.reactions[k].name),
+      known.includes("r" + k),
+      told,
+    );
+  console.log("finds", width, code, { errors });
+  assert.deepEqual(errors, []);
+  await page.context().close();
+}
 async function fps(width) {
   const { page, errors, snap } = await open(width);
   // The phone is measured with its processor slowed four times.
@@ -1665,13 +1952,13 @@ async function fps(width) {
   );
   await page.click("footer .main");
   await page.click(".node.next");
-  await page.click(".city .main");
+  await enter(page);
   // Let a cold Chrome finish compiling its own shaders first.
   await page.waitForTimeout(1500);
   const result = await page.evaluate(async () => {
     const r = window.qa.run;
     window.qa.steer = (r) => ({ x: Math.sin(r.t), y: Math.cos(r.t) });
-    // A finished build: every rune, a branch and an awakened skill at once.
+    // A finished build: every rune, a branch and a bound engine at once.
     Object.assign(r, {
       t: 240,
       // Far from the next card.
@@ -1701,8 +1988,8 @@ async function fps(width) {
       r: [rune],
       next: 0,
     }));
-    r.skills[0].awake = true;
-    r.awakened = r.skills[0];
+    r.t = 240;
+    r.bind(1);
     let count = 0,
       paused = 0,
       least = 9999,
@@ -1722,7 +2009,7 @@ async function fps(width) {
       r.xp = 0;
       // Nothing may open a screen: a paused game would measure too well.
       r.loot = [];
-      r.runes = 0;
+      r.embers = 0;
       if (!document.querySelector("main.play")) paused++;
       least = Math.min(least, r.mobs.length);
       await new Promise(requestAnimationFrame);
@@ -1762,15 +2049,291 @@ async function returning(width) {
     await page.click(".node.next");
     assert.deepEqual(await page.evaluate(fits), []);
     await snap("back-" + name.slice(0, 7));
-    await page.click(".city .main");
+    await enter(page);
     // Someone who played before may have to pick a trade once.
-    if (await page.locator("main.trade").count()) await page.click(".go .main");
     await page.waitForFunction(() => window.qa.run.t > 0.5);
     assert.ok(await page.evaluate(() => window.qa.run.can("rune")), name);
     console.log("returning", width, name, { errors });
     assert.deepEqual(errors, []);
     await page.context().close();
   }
+}
+// Who goes: asked before every new stage, never answered beforehand.
+async function characters(width, code) {
+  const { page, errors, snap: shoot } = await open(width),
+    snap = (n) => shoot("who-" + n + "-" + code);
+  await speaking(page, code);
+  const W = languages[code],
+    set = (f, a) => page.evaluate(f, a),
+    // Nothing chosen, every card alike, whole and large enough to tap.
+    fresh = async (last) => {
+      await page.waitForSelector("main.trade");
+      const v = await set(() => ({
+        cards: [...document.querySelectorAll(".tarot")].map((e) => {
+          const b = e.getBoundingClientRect(),
+            s = getComputedStyle(e);
+          return {
+            path: +e.dataset.path,
+            size: [Math.round(b.width), Math.round(b.height)].join(),
+            look: [s.opacity, s.filter, s.translate, s.boxShadow].join(),
+            inside:
+              b.left >= 0 && b.right <= innerWidth && b.bottom < innerHeight,
+            pressed: e.getAttribute("aria-pressed"),
+            last: !!e.querySelector(".last"),
+            focused: e === document.activeElement,
+          };
+        }),
+        shut: document.querySelector(".go .main").disabled,
+      }));
+      assert.equal(v.cards.length, 3);
+      for (const c of v.cards) {
+        assert.equal(c.size, v.cards[0].size);
+        assert.equal(c.look, v.cards[0].look);
+        assert.ok(c.inside && c.pressed === "false" && !c.focused);
+        assert.ok(+c.size.split(",")[0] >= 110);
+        assert.equal(c.last, c.path === last);
+      }
+      assert.ok(v.shut);
+      assert.deepEqual(await set(fits), []);
+    };
+  // A new player: title, card, enter.
+  await page.click("footer .main");
+  await fresh(-1);
+  await snap("new");
+  await lift(page, 1);
+  assert.equal(await page.locator('.tarot[aria-pressed="true"]').count(), 1);
+  // The figure really moves.
+  const seen = () =>
+    set(() => document.querySelector(".stand canvas").toDataURL());
+  const one = await seen();
+  await page.waitForTimeout(300);
+  assert.notEqual(await seen(), one);
+  // Changing one's mind costs one tap, and details come back to the same card.
+  await lift(page, 2);
+  await page.click("[data-info]");
+  await page.click("[data-back]");
+  assert.equal(
+    await page.locator('.tarot[aria-pressed="true"]').getAttribute("data-path"),
+    "2",
+  );
+  await page.click(".go .main");
+  assert.equal(await set(() => window.qa.run.path), 2);
+  assert.equal(await page.locator("#guide button").count(), 1);
+  const lose = async () => {
+    await set(() => {
+      const r = window.qa.run;
+      Object.assign(r, {
+        hp: 1,
+        immune: 0,
+        ward: 0,
+        readyAt: 9999,
+        pending: [],
+      });
+      r.skills.forEach((v) => (v.next = 9999));
+      r.spawn(0);
+      r.swingAt = r.stampAt = r.moveAt = 9999;
+      Object.assign(r.mobs.at(-1), r.p, { hp: 9000 });
+    });
+    await page.waitForSelector("main.end");
+    await page.waitForTimeout(600);
+  };
+  await lose();
+  // The same again with one tap, and a change of equal size beside it.
+  const box = async (s) => await page.locator(s).boundingBox(),
+    [a, b] = [await box(".again"), await box(".change")];
+  assert.ok(
+    Math.abs(a.width - b.width) < 1 && a.height === b.height && a.y === b.y,
+  );
+  assert.ok(
+    (await page.locator(".again img").getAttribute("src")).includes("carrier"),
+  );
+  assert.deepEqual(await set(fits), []);
+  await snap("loss");
+  await page.click(".again");
+  assert.deepEqual(await set(() => [window.qa.run.path, window.qa.run.t < 1]), [
+    2,
+    true,
+  ]);
+  await lose();
+  await page.click(".change");
+  await fresh(2);
+  await lift(page, 0);
+  await page.click(".go .main");
+  assert.equal(await set(() => window.qa.run.path), 0);
+  await lose();
+  // The map: a stage tried before goes with who is shown on its button.
+  await page.locator(".end .tile").first().click();
+  await page.click(".node.next");
+  assert.ok((await page.textContent(".who")).includes(W.trades[0]));
+  await snap("map");
+  assert.deepEqual(await set(fits), []);
+  // Looking at the cards and going back changes nobody.
+  await page.click(".who");
+  await lift(page, 1);
+  await page.click("[data-back]");
+  assert.ok((await page.textContent(".who")).includes(W.trades[0]));
+  await page.click(".city .main");
+  assert.equal(await page.locator("main.trade").count(), 0);
+  // Someone with history and a new stage: title, enter, card, enter stage.
+  await dress(page, 8, 3, {});
+  await set(() => {
+    const s = window.qa.save;
+    s.items[0].own = 2;
+    localStorage.fogSave = JSON.stringify(s);
+  });
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await page.click("footer .main");
+  await page.click(".city .main");
+  await fresh(await set(() => window.qa.save.last));
+  // A worn piece of the mirror maker's is a plain fact for the others.
+  await lift(page, 0);
+  assert.equal(await page.locator(".others").count(), 1);
+  await snap("gear");
+  assert.deepEqual(await set(fits), []);
+  await lift(page, 1);
+  assert.equal(await page.locator(".others").count(), 0);
+  await page.click(".go .main");
+  assert.equal(await set(() => window.qa.run.path), 1);
+  // The card turns by itself, in the street and on the pause screen.
+  await set(() => {
+    const r = window.qa.run;
+    r.mobs = [];
+    r.next = r.nextSteam = 9999;
+    r.open = true;
+  });
+  for (
+    let i = 0;
+    i < 9 && !(await page.locator(".pick[data-key]").count());
+    i++
+  ) {
+    const other = page.locator(".pick:not([data-key])");
+    if (await other.count()) await other.first().click();
+    await page.waitForTimeout(400);
+  }
+  assert.deepEqual(
+    (
+      await page
+        .locator(".pick[data-key]")
+        .evaluateAll((a) => a.map((e) => e.dataset.key))
+    ).sort(),
+    ["side0", "side1"],
+  );
+  await snap("sides");
+  assert.ok(
+    (await page.textContent("article.picks")).includes(W.trade.sides[1]),
+  );
+  // Taps right after a choice opens are not counted.
+  await page.waitForTimeout(400);
+  await page.click('[data-key="side1"]');
+  await page.waitForSelector(".turning .reversed");
+  await snap("turn");
+  await page.waitForFunction(
+    () => window.qa.run.branch === 1 && !document.querySelector(".turning"),
+  );
+  await page.waitForTimeout(200);
+  await page.click("#pause");
+  assert.equal(await page.locator(".held .reversed").count(), 1);
+  assert.deepEqual(await set(fits), []);
+  await snap("pause");
+  // The second district is won for the first time: somebody joins, once.
+  await dress(page, 9, 5, {});
+  assert.equal(await set(() => window.qa.save.begin.length), 4);
+  await page.click("footer .main");
+  await page.click(".city .main");
+  assert.equal(await page.locator(".tarot").count(), 3);
+  await lift(page, 0);
+  await page.click(".go .main");
+  await set(() => {
+    const r = window.qa.run;
+    window.qa.steer = () => ({ x: 0, y: 0 });
+    r.veteran = false;
+    r.t = 211;
+    r.final = r.mini = true;
+    r.open = false;
+    r.next = r.nextSteam = 9999;
+    r.mobs = [];
+    r.spawn(r.stage.boss);
+    r.mobs.at(-1).hp = 0;
+  });
+  let met = 0;
+  for (let i = 0; i < 40 && !(await page.locator("main.end").count()); i++) {
+    if (await page.locator(".guest .tarot-face").count()) {
+      met++;
+      assert.ok((await page.textContent("main")).includes(W.trades[3]));
+      assert.deepEqual(await set(fits), []);
+      if (met === 1) await snap("joins");
+    }
+    await page.waitForTimeout(400);
+    const next = page.locator(
+      "main.party button, .way.home, .pick, .versus .tile",
+    );
+    if (await next.count()) await next.first().click();
+  }
+  assert.ok(met, "nobody joined");
+  await page.waitForTimeout(500);
+  await page.click(".change");
+  await page.waitForSelector(".four");
+  const four = await page.locator(".tarot-face").evaluateAll((a) =>
+    a.map((e) => {
+      const b = e.getBoundingClientRect();
+      return [
+        Math.round(b.width),
+        Math.round(b.height),
+        b.right <= innerWidth && b.bottom < innerHeight,
+      ];
+    }),
+  );
+  assert.equal(four.length, 4);
+  for (const v of four) assert.deepEqual(v, [four[0][0], four[0][1], true]);
+  assert.ok(four[0][0] >= 104);
+  await snap("four");
+  assert.deepEqual(await set(fits), []);
+  await lift(page, 3);
+  assert.ok((await set(read)).words <= 35);
+  await page.waitForTimeout(300);
+  await snap("four-lifted");
+  assert.deepEqual(await set(fits), []);
+  await page.click(".go .main");
+  assert.deepEqual(
+    await set(() => [window.qa.run.path, window.qa.run.skills[0].id]),
+    [3, 12],
+  );
+  // The lesson works for the newcomer as well.
+  await page.reload();
+  await page.waitForSelector("footer button");
+  await page.click("#replay");
+  await lift(page, 3);
+  await page.click(".go .main");
+  assert.equal(await page.locator("#guide button").count(), 1);
+  assert.equal(await set(() => window.qa.run.path), 3);
+  // A deck of 22: swiped, all reachable, one lifted.
+  await page.goto(dev + (dev.includes("?") ? "&" : "?") + "deck=22");
+  await page.waitForSelector("footer button");
+  await freely(page);
+  assert.equal(await page.locator(".fan .tarot").count(), 22);
+  for (const i of [0, 9, 21]) {
+    const card = page.locator(".tarot").nth(i);
+    await card.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    await card.click();
+    assert.equal(await card.getAttribute("aria-pressed"), "true");
+    // It glides to the middle.
+    const off = async () => {
+      const b = await card.boundingBox();
+      return Math.round(b.x + b.width / 2 - width / 2);
+    };
+    for (let n = 0; n < 20 && Math.abs(await off()) > 40; n++)
+      await page.waitForTimeout(150);
+    assert.ok(
+      Math.abs(await off()) <= 40,
+      `card ${i} is off by ${await off()}`,
+    );
+  }
+  await snap("deck22");
+  console.log("characters", width, code, { errors });
+  assert.deepEqual(errors, []);
+  await page.context().close();
 }
 // The shipped build, served from a nested folder at normal speed.
 async function built() {
@@ -1821,7 +2384,7 @@ async function built() {
         );
         assert.equal(await page.evaluate(() => "qa" in window), false);
         await freely(page);
-        await page.locator(".pickTrade").nth(2).click();
+        await lift(page, 2);
         await page.locator(".go .main").click();
         // Walk a wandering square until the object wakes at 1:15.
         const keys = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
@@ -1890,7 +2453,7 @@ try {
       for (const w of [390, 1440]) jobs.push(() => story(w, n, n % 3, rank));
   if (has("runs"))
     for (const w of [390, 1440])
-      for (const p of [0, 1, 2])
+      for (const p of [0, 1, 2, 3])
         for (const b of [0, 1]) jobs.push(() => run(w, p, b));
   if (has("lean"))
     for (const w of [390, 1440])
@@ -1901,6 +2464,23 @@ try {
           () => lean(w, code),
           () => lean(w, code, true),
         );
+  if (has("who"))
+    jobs.push(
+      () => characters(390, "en"),
+      () => characters(390, "th"),
+      () => characters(1440, "en"),
+    );
+  if (has("finds"))
+    jobs.push(
+      () => finds(1440, "en"),
+      () => finds(1440, "th"),
+      () => finds(390, "en"),
+    );
+  if (has("holds"))
+    jobs.push(
+      () => holds(390),
+      () => holds(1440),
+    );
   if (has("win")) {
     // SEEDS=20-39 plays others. The default is the same every time.
     const [a, b] = (process.env.SEEDS || "1-18").split("-").map(Number);
