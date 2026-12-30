@@ -1,0 +1,371 @@
+* {
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+}
+#credits {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  min-width: 70px;
+  padding: 6px 12px;
+  font-size: 15px;
+  color: #f4d294;
+  background: #121b25;
+  border: 1px solid #856e4a;
+  box-shadow: none;
+}
+.credits p {
+  line-height: 1.75;
+  text-align: left;
+}
+article:before {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  background:
+    linear-gradient(#ffb367, #ffb367) center 34% / 52% 2px no-repeat,
+    linear-gradient(#ffb367, #ffb367) 35% 60% / 2px 35% no-repeat,
+    linear-gradient(#ffb367, #ffb367) 66% 49% / 2px 23% no-repeat,
+    #762635;
+  box-shadow:
+    0 0 0 3px #aa4739,
+    0 2px 0 4px #391927;
+}
+body {
+  margin: 0;
+  background: #08121d;
+  color: #f7e9c8;
+  font:
+    16px Tahoma,
+    sans-serif;
+  overflow: hidden;
+  text-align: center;
+}
+canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+main,
+#hud {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #030915a6;
+}
+main.play,
+[hidden] {
+  display: none !important;
+}
+.title {
+  background: linear-gradient(
+    #060b1755,
+    transparent 44%,
+    transparent 64%,
+    #070e1c 90%
+  );
+  text-shadow: 0 3px 2px #070e1c;
+}
+header,
+footer {
+  position: absolute;
+  width: 100%;
+}
+header {
+  top: 9%;
+}
+footer {
+  bottom: 6%;
+}
+h1,
+h2 {
+  color: #ffdb91;
+  margin: 0;
+  font-size: clamp(42px, 10vw, 84px);
+  text-shadow:
+    0 4px #8b4728,
+    0 7px #171628,
+    0 0 32px #ec912953;
+}
+h2 {
+  font-size: 30px;
+  margin: 6px 0 15px;
+  text-shadow: none;
+}
+p {
+  margin: 10px 0;
+  font-size: clamp(14px, 3.5vw, 17px);
+}
+small {
+  font-size: 14px;
+  color: #9ddacf;
+}
+header small {
+  color: #ffc775;
+  font: bold 14px Georgia;
+  letter-spacing: 2px;
+}
+button {
+  font:
+    bold 19px Tahoma,
+    sans-serif;
+  cursor: pointer;
+  color: #341e1b;
+  background: linear-gradient(#ffdc8b, #f6a44e);
+  padding: 12px 32px;
+  min-height: 48px;
+  border: 2px solid #ffe3a1;
+  border-radius: 7px;
+  box-shadow:
+    0 4px #a45127,
+    0 7px #090e1a,
+    0 0 25px #f7983926;
+}
+footer button {
+  width: 250px;
+  font-size: 22px;
+}
+button:hover,
+button:focus-visible {
+  filter: brightness(1.15);
+  transform: translateY(-2px);
+}
+article {
+  width: min(94%, 460px);
+  padding: 20px;
+  background: #101e2ef7;
+  border: 1px solid #7f7257;
+  border-radius: 15px;
+  box-shadow: 0 12px 45px #0007;
+  max-height: 98dvh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+section {
+  padding: 10px;
+  text-align: left;
+  border-top: 1px solid #324353;
+  margin: 7px 0;
+}
+b {
+  float: right;
+  color: #ffd483;
+}
+.card {
+  width: 100%;
+  display: block;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 400;
+  background: #1a3041;
+  color: #fff4da;
+  margin: 10px 0;
+  padding: 14px 8px;
+  line-height: 1.6;
+  border: 1px solid #47606e;
+  box-shadow: 0 3px #091521;
+}
+.card:hover {
+  border-color: var(--c);
+}
+strong {
+  color: var(--c);
+  font-size: 18px;
+}
+em {
+  float: right;
+  font: 12px Tahoma;
+  color: #a3ead7;
+  background: #214943;
+  padding: 3px;
+  border-radius: 4px;
+}
+i {
+  float: left;
+  position: relative;
+  width: 54px;
+  height: 64px;
+  margin-right: 8px;
+  background: radial-gradient(#426070, #101e30 70%);
+  border-radius: 6px;
+}
+i:after,
+i:before {
+  content: "";
+  position: absolute;
+  inset: 25px 20px;
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  animation: pulse 1.3s infinite;
+}
+i:before {
+  background: var(--c);
+  animation-delay: 0.45s;
+}
+.k1:after,
+.k1:before {
+  border-radius: 0;
+  inset: 30px 17px;
+}
+.k2:before,
+.k2:after {
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+.k3:before,
+.k3:after,
+.k4:before,
+.k4:after,
+.k10:before,
+.k10:after {
+  inset: 28px 23px;
+  animation: fly 1.4s infinite;
+}
+.k3:after {
+  animation-name: fork;
+}
+.k4:after {
+  animation-name: bounce;
+}
+.k6:before,
+.k6:after {
+  border-radius: 70% 0 60% 60%;
+  transform: rotate(-45deg);
+  background: #ff8440;
+  animation: flame 1s infinite;
+}
+.k6:after {
+  animation-delay: 0.4s;
+}
+.k7:after {
+  animation-delay: 0.3s;
+}
+.k8:after,
+.k8:before {
+  animation-direction: reverse;
+}
+.k9:before {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.k10:after {
+  animation-delay: 0.22s;
+}
+.k11:after {
+  border-radius: 3px 3px 80% 80%;
+  animation: guard 1.6s infinite;
+}
+@keyframes fly {
+  from {
+    translate: -18px 0;
+  }
+  to {
+    translate: 18px -9px;
+  }
+}
+@keyframes fork {
+  from {
+    translate: -18px 0;
+  }
+  to {
+    translate: 18px 9px;
+  }
+}
+@keyframes bounce {
+  from {
+    translate: -18px 0;
+  }
+  50% {
+    translate: 18px -9px;
+  }
+  to {
+    translate: 0 16px;
+  }
+}
+@keyframes flame {
+  from {
+    translate: 0 14px;
+  }
+  to {
+    translate: 0 -16px;
+    opacity: 0;
+  }
+}
+@keyframes guard {
+  50% {
+    scale: 2.5;
+  }
+}
+@keyframes pulse {
+  to {
+    scale: 3;
+    opacity: 0;
+  }
+}
+#hud {
+  pointer-events: none;
+  background: none;
+  display: block;
+  padding: 14px;
+  text-shadow: 0 2px #000;
+}
+#hud button {
+  pointer-events: auto;
+  float: right;
+  padding: 3px;
+  width: 48px;
+  background: #142738;
+  color: #ffda97;
+  border: 1px solid #ac9366;
+  box-shadow: none;
+}
+aside,
+label {
+  background: #091522db;
+  border: 1px solid #42505b;
+  border-radius: 8px;
+  padding: 9px;
+}
+aside {
+  float: left;
+  width: 205px;
+  text-align: left;
+  color: #ffb19b;
+}
+meter {
+  display: block;
+  width: 100%;
+  height: 12px;
+}
+meter::-webkit-meter-optimum-value {
+  background: #ed735b;
+}
+label {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 14px;
+}
+@media (max-width: 500px) {
+  article {
+    padding: 14px;
+  }
+  header {
+    top: 15%;
+  }
+  footer {
+    bottom: 9%;
+  }
+  header small {
+    font-size: 11px;
+  }
+  .card {
+    font-size: 14px;
+  }
+}

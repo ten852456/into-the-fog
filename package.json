@@ -1,0 +1,22 @@
+{
+  "name": "into-the-fog",
+  "version": "1.0.0",
+  "description": "Original 5-minute survival game.",
+  "scripts": {
+    "test": "node --test rules.test.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "phaser": "^4.2.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
