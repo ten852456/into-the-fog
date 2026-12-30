@@ -1,5 +1,6 @@
 import { prefs } from "./settings.ts";
 import { C } from "./config.ts";
+import { gauge } from "./signs.ts";
 import { T } from "./words.ts";
 import {
   Run,
@@ -1489,12 +1490,59 @@ export function actors(ctx: Pen, r: Run) {
         m.y - size * 0.5,
         (t * 0.6 + m.x * 0.01) % 0.34,
       );
-    if ((m.mark ?? 0) > t)
-      sprite(g, "icons", "seal", m.x + size * 0.4, m.y - size - 10);
     g.globalAlpha = 1;
   }
+  states(r);
   g = old;
 }
+// What an enemy suffers, as small gauges over its head that run empty. Two at
+// most each, and in a crowd only over those that matter or stand closest.
+const STATES = ["stunned", "shielded", "marked", "cracked", "burning", "soot"];
+function states(r: Run) {
+  const t = r.t,
+    list = r.mobs
+      .map((m) => {
+        const left = [
+          (m.still ?? 0) - t,
+          (m.shut ?? 0) - t,
+          (m.mark ?? 0) - t,
+          (m.crack ?? 0) - t,
+          (m.burn ?? 0) - t,
+          (m.soot ?? 0) - t,
+        ];
+        return {
+          m,
+          on: left
+            .map((n, i) => ({ i, share: n / STATE_TIME[i] }))
+            .filter((v) => v.share > 0)
+            .slice(0, 2),
+          far:
+            Math.hypot(m.x - r.p.x, m.y - r.p.y) -
+            (boss(m.id) || m.elite ? 999 : 0),
+        };
+      })
+      .filter((v) => v.on.length)
+      .sort((a, b) => a.far - b.far)
+      .slice(0, C.stateMarks);
+  for (const { m, on } of list)
+    on.forEach(({ i, share }, k) =>
+      gauge(
+        g,
+        STATES[i],
+        Math.min(1, share),
+        m.x + (k - (on.length - 1) / 2) * 14,
+        m.y - bulk(m) - (m.elite ? 58 : 12),
+      ),
+    );
+}
+const STATE_TIME = [
+  1.4,
+  C.canopy.seconds,
+  C.mark.seconds,
+  C.crack.seconds,
+  C.burn.seconds,
+  C.soot.seconds,
+];
 // Our own hits. Drawn under every enemy.
 export function strikes(ctx: Pen, r: Run) {
   const old = g;

@@ -727,3 +727,49 @@ English is the default, Thai is on the title and in settings and is kept in the 
 ## สิ่งที่ต้องลองกับคนจริง
 
 ให้ผู้เล่นใหม่บอกว่าเหตุใดจึงเพิ่มระดับ วิธีรับรางวัล และความต่างของรูนโดยไม่ชี้นำ จับเวลาการอ่านและสังเกตการหลบวงบอส ลองการถือโทรศัพท์มือเดียวบนเครื่องจริงและถามว่าการแจ้งเตือนกับเสียงรบกวนหรือไม่ ยังไม่ได้วัดความหน่วงจากนิ้วถึงจอด้วยอุปกรณ์จริงหรือยืนยันเกณฑ์ 50 มิลลิวินาที
+
+## New interface: one decision a screen
+
+Words visible at 390 x 844, English / Thai, counted by `node check.mjs lean` with the browser's own word segmenter. Numbers and single letters are not words. "Before" is the last finished build.
+
+| Screen | Before | After | Where the rest went |
+|---|---|---|---|
+| Title, home | 41 / 35 | 20 / 22 | Save data and credits are in settings |
+| First trade | 66 / 62 | 17 / 15 | Info: object rules, trade level, records, first skill |
+| Free Night trade | 84 | 17 / 16 | Info, plus tonight's event in words |
+| Map | new | 2 / 2 | A drawn street. Info: the district's rule |
+| Stage sheet | 85 / 89 | 3 / 4 | Info: rules, drop odds, known-for list, tasks in words, record |
+| Stage sheet with fog levels | 78 / 79 | 3 / 4 | The same |
+| Level cards | 50 | 21 / 15 | Info: level 3, partner skill, full lines |
+| Path | 54 | 14 / 12 | Info |
+| Rune | 87 | 17 / 9 | Info. The small before-and-after scenes stay |
+| Awakening | 61 | 25 / 20 | Info |
+| Bargain | 35 | 10 / 7 | Info |
+| Gear | 58 / 62 | 13 / 17 | Info: full trait text, slot meaning, bag space |
+| Compare | 71 / 64 | 18 / 18 | Info: both pieces in full |
+| Found in a run | 40 / 35 | 22 / 18 | Info |
+| Forge | 27 / 21 | 4 / 3 | Info: next chance after a miss, both marks |
+| Reroll | 67 / 63 | 10 / 11 | Info: how it works, odds, every trait |
+| Keep one | 29 / 32 | 8 / 10 | Info |
+| Memories | 121 / 122 | 1 / 3 | Tap a card, then info for its story and odds |
+| Shop | 50 | 9 / 9 | Info |
+| Pause | 50 / 47 | 11 / 7 | Tap a skill or the object. Info: stage rule and stats |
+| Guide | 62 | 22 / 23 | Tap a picture. Info: how a run unfolds, dangers |
+| End | 31 | 9 / 8 | Info: what struck, damage by skill, goals |
+| Playing, first lesson | 19 | 5 / 6 | The hand and the pulsing map or bar show it |
+| Playing, busy moment | 49 | 10 / 8 | Screen reader text only |
+
+Limits tested in both languages, both sizes and with large text: 35 words a screen, 10 a card, 3 a button, 12 while playing apart from a danger warning, 16 px and up, three sizes, two text colours, one main button, a name on every button. Reading views behind the info button hold the sentences and are not limited in words.
+
+### Five-second review
+
+Each screenshot was asked: what is this, what do I press, what do I gain. This was a review by the maker, not by players. Failed at first and changed:
+
+- Loss: the arrow from the enemy looked like a back button. It now points from the enemy to the hurt face.
+- Rune: three cards with the same rune looked alike. The skill it changes is now the large picture.
+- First lesson: Skip lay under the thumb and caught the first drag. It moved below the map.
+- Map: the street was too dark to be seen as a street, and "1-1r2" meant nothing.
+- Playing: skill hint, state names and the big news could stand on screen together. Only one shows now.
+- Short phones: Enter fell below the edge. It now stays at the bottom.
+
+Weak points left: task and event signs have to be learned, and only the details view explains them. State gauges over enemies are 12 px, so on a small phone they are a hint and the body effect says the rest.

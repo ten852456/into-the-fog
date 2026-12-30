@@ -1,5 +1,5 @@
 // node check.mjs              every part side by side, then frame rate alone
-// node check.mjs ui stages    only the named parts (ui, hub, back, stages, ranks, runs, built, fps)
+// node check.mjs ui stages    only the named parts (lean, ui, hub, back, stages, ranks, runs, built, fps)
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createServer } from "vite";
@@ -10,10 +10,12 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 import { languages } from "./words.ts";
+import { read } from "./lean.mjs";
 const { en } = languages;
+// LOOK="390 en" keeps one phone and one language of the lean part.
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round9/";
+const shots = "round11/";
 mkdirSync(shots, { recursive: true });
 const port = Number(process.env.PORT || 5227);
 const server = await createServer({
@@ -64,8 +66,7 @@ async function open(width, url = dev, brisk = false) {
   return { page, errors, click, snap, mobile };
 }
 // The home button for the free five-minute mode.
-const freely = (page, W = en) =>
-  page.locator("footer .menu button", { hasText: W.home.free }).click();
+const freely = (page) => page.click('[data-to="free"]');
 // Puts the page into one language before anything else happens.
 async function speaking(page, code) {
   if (code === "en") return;
@@ -84,7 +85,8 @@ const fits = () =>
   ]
     .filter(
       (e) =>
-        !e.closest(".scroll,#hud") &&
+        // Faces are cropped on purpose.
+        !e.closest(".scroll,#hud,.pickTrade,.who,.node") &&
         (e.scrollWidth > e.clientWidth + 1 ||
           e.scrollHeight > e.clientHeight + 1),
     )
@@ -94,15 +96,15 @@ const fits = () =>
       e.scrollHeight,
       e.clientHeight,
     ]);
-// The figures stay at their own size and on screen.
+// The figures keep whole pixels and stay on screen.
 const sharp = () => {
   const i = document.querySelector("img.art"),
     b = i.getBoundingClientRect();
   return (
-    b.width === i.naturalWidth &&
-    b.height === i.naturalHeight &&
+    b.width % i.naturalWidth === 0 &&
+    b.width / i.naturalWidth === b.height / i.naturalHeight &&
     b.top >= 0 &&
-    b.bottom <= innerHeight &&
+    b.top < innerHeight / 2 &&
     getComputedStyle(i).imageRendering === "pixelated" &&
     i.src.split("portrait-")[1]
   );
@@ -117,7 +119,7 @@ async function run(width, path, branch) {
   const seen = new Set();
   await freely(page);
   while (!won && tries < 6) {
-    if (tries++) await page.locator(".end .go .sub").nth(1).click();
+    if (tries++) await page.locator(".end .tile").nth(1).click();
     await page.locator(".pickTrade").nth(path).click();
     assert.equal(await page.evaluate(sharp), names[path] + "-calm.png");
     assert.deepEqual(await page.evaluate(fits), []);
@@ -163,7 +165,7 @@ async function run(width, path, branch) {
         const at = await page.locator(".pick").evaluateAll((a) =>
           Math.max(
             0,
-            a.findIndex((b) => /New skill|Upgrade/.test(b.textContent)),
+            a.findIndex((b) => b.querySelector(".pips")),
           ),
         );
         await page.locator(".pick").nth(at).click();
@@ -174,7 +176,7 @@ async function run(width, path, branch) {
     );
     assert.equal(
       await page.evaluate(sharp),
-      names[path] + (won ? "-calm.png" : "-hurt.png"),
+      names[path] + (won ? "-calm-face.png" : "-hurt-face.png"),
     );
     assert.deepEqual(await page.evaluate(fits), []);
     if (won || tries === 1) await snap(name + (won ? "-win" : "-loss"));
@@ -214,18 +216,21 @@ async function ui(width) {
   assert.ok((await page.textContent("footer")).includes("321"));
   assert.equal(await set(() => localStorage.fogSaveBroken), "{broken");
   await snap("title");
+  await click("#options");
   await click("#credits");
-  await click(".credits button");
+  await click("[data-back]");
+  await click("[data-back]");
   await freely(page);
   assert.equal(await page.locator(".pickTrade").count(), 3);
   assert.ok(await page.locator(".night .bad").count());
   await snap("trade");
   // Tonight's event is settled before the run and survives a reload.
-  const night = await page.textContent(".night strong");
+  const night = await page.textContent(".night");
   await page.reload();
   await freely(page);
-  assert.equal(await page.textContent(".night strong"), night);
+  assert.equal(await page.textContent(".night"), night);
   // Coins buy another starting skill and new nights.
+  await click("[data-info]");
   await page.locator(".starts button").nth(1).click();
   assert.ok((await page.textContent(".note")).includes("more coins"));
   await tidy();
@@ -243,16 +248,17 @@ async function ui(width) {
   });
   await page.reload();
   await freely(page);
+  await click("[data-info]");
   await page.locator(".starts button").nth(1).click();
   await tidy();
   await snap("trade-records");
-  await page.locator(".go button").nth(1).click();
+  await click("[data-back]");
+  await click(".go .round");
   await page.locator(".shop .card").first().click();
   await snap("shop");
   await tidy();
   assert.equal(await page.locator(".shop .card:disabled").count(), 3);
-  await page.locator(".shop button").last().click();
-  await page.locator(".starts button").nth(1).click();
+  await click("[data-back]");
   await click(".go .main");
   assert.deepEqual(await set(() => window.qa.run.skills.map((s) => s.id)), [4]);
   assert.equal(await page.locator("#guide button").count(), 1);
@@ -281,9 +287,9 @@ async function ui(width) {
   const t = await set(() => window.qa.run.t);
   await page.waitForTimeout(250);
   assert.equal(await set(() => window.qa.run.t), t);
-  assert.equal(await set(sharp), "sweep-calm.png");
+  assert.equal(await set(sharp), "sweep-calm-face.png");
   await tidy();
-  await click(".go button:nth-of-type(2)");
+  await click(".menu .tile:nth-of-type(1)");
   for (const word of [
     "Burning",
     "Sooty",
@@ -294,11 +300,11 @@ async function ui(width) {
   ])
     assert.ok((await page.textContent(".words")).includes(word));
   await snap("words");
-  await page.locator(".words button").last().click();
-  await click(".go button:nth-of-type(4)");
+  await click("[data-back]");
+  await click(".menu .tile:nth-of-type(3)");
   await page.locator('input[data-key="speed"]').press("ArrowLeft");
   await page.locator('input[data-key="large"]').check();
-  await click(".settings .go button");
+  await click("[data-back]");
   await snap("pause-large");
   await tidy();
   await page.reload();
@@ -541,11 +547,11 @@ async function ui(width) {
   await click("#relic");
   await snap("relic");
   await tidy();
-  await click(".info button");
+  await click("[data-back]");
   await click("#mini");
   await snap("map");
   await tidy();
-  await click(".map button");
+  await click("[data-back]");
   // Every choice screen fits.
   const screen = async (name, code) => {
     await set((code) => {
@@ -571,7 +577,7 @@ async function ui(width) {
   await screen("level", "r.gain(r.needed)");
   await screen(
     "awaken-offer",
-    "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=[[1,0,2,3][i]]})",
+    "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=i<4?[[1,0,2,3][i]]:[]})",
   );
   // A finished build takes its levels without a screen.
   await set(() => {
@@ -586,7 +592,7 @@ async function ui(width) {
   await click("nav button");
   await snap("skill");
   await tidy();
-  await click(".info button");
+  await click("[data-back]");
   await set(() => {
     const r = window.qa.run;
     Object.assign(r, { hp: 1, readyAt: 9999, immune: 0, ward: 0 });
@@ -596,7 +602,7 @@ async function ui(width) {
     Object.assign(r.mobs.at(-1), r.p);
   });
   await page.waitForSelector(".end");
-  assert.equal(await set(sharp), "mirror-hurt.png");
+  assert.equal(await set(sharp), "mirror-hurt-face.png");
   await snap("death");
   await tidy();
   await click(".end .main");
@@ -670,7 +676,7 @@ async function story(width, level, trade, rank = 1) {
     },
     [level, rank, trade],
   );
-  await page.click("footer button");
+  await page.click("footer .main");
   await page.evaluate(async (n) => {
     const st = await import("/stages.ts");
     // The map opens on the newest district.
@@ -754,7 +760,7 @@ async function hub(width, code = "en") {
     stored = () => set(() => JSON.parse(localStorage.fogSave));
   // First visit: home, one choice of trade, then playing.
   assert.equal(await page.locator("footer .menu button").count(), 1);
-  await page.click("footer button");
+  await page.click("footer .main");
   await snap("first-trade");
   await tidy();
   await page.click(".go .main");
@@ -771,7 +777,7 @@ async function hub(width, code = "en") {
   await snap("find");
   await tidy();
   assert.equal(await set(() => window.qa.run.t), t);
-  assert.ok((await page.textContent(".big")).includes("▲"));
+  assert.ok(await page.locator(".big .good").count());
   await page.click(".go .main");
   assert.equal((await stored()).worn[0], 1);
   assert.ok(await set(() => window.qa.run.kit.damage > 1));
@@ -811,7 +817,8 @@ async function hub(width, code = "en") {
     [2, null, 1],
   );
   // Losing from inside a stage: rewards first, one tap to play again.
-  await page.click("footer button");
+  await page.click("footer .main");
+  await page.click(".node.next");
   await tidy();
   await snap("map-first");
   await page.click(".city .main");
@@ -828,7 +835,7 @@ async function hub(width, code = "en") {
   await snap("loss");
   await tidy();
   const text = await page.textContent("main.end");
-  assert.ok(text.includes(W.end.got));
+  assert.ok(text.includes(W.end.lost) && /\+\d/.test(text));
   await page.click(".end .main");
   assert.ok(
     await set(() => window.qa.run.t < 1 && window.qa.run.stage.key === "1-1"),
@@ -842,21 +849,28 @@ async function hub(width, code = "en") {
   });
   await page.waitForTimeout(400);
   await snap("home");
-  await page.click("footer button");
+  await page.click("footer .main");
+  await page.locator(".tabs button").first().click();
   await page.locator(".node").first().click();
   // Cleared once, so rank 2 is open, chosen already and explained.
   assert.equal(await page.locator(".ranks button:enabled").count(), 2);
-  assert.ok((await page.textContent(".law")).includes(W.ranks[1]));
-  assert.ok((await page.textContent(".star")).includes(W.map.star));
+  const details = async () => {
+    await page.click("[data-info]");
+    const text = await page.textContent("main");
+    await page.click("[data-back]");
+    return text;
+  };
+  const law = await details();
+  assert.ok(law.includes(W.ranks[1]) && law.includes(W.map.star));
   await tidy();
   await snap("map-rank");
   await page.locator(".ranks button").first().click();
-  assert.ok(!(await page.textContent(".law")).includes(W.ranks[1]));
-  await page.locator(".tabs button").first().click();
+  assert.ok(!(await details()).includes(W.ranks[1]));
+  await page.click("[data-back]");
   await tidy();
   assert.equal(await page.locator(".tabs button:disabled").count(), 2);
-  await button(W.back).click();
-  await page.locator(".menu button", { hasText: W.home.gear }).click();
+  await page.click("[data-back]");
+  await page.click('[data-to="gear"]');
   await set(async () => {
     const g = await import("/gear.ts"),
       v = await import("/save.ts");
@@ -866,10 +880,10 @@ async function hub(width, code = "en") {
   await page.locator(".slot").first().click();
   await snap("gear");
   await tidy();
-  await page.locator(".card.loot").first().click();
+  await page.locator(".loot").first().click();
   await snap("compare");
   await tidy();
-  await page.click(".go .sub");
+  await page.click("[data-back]");
   // Forge to +4: the chance and the price are on screen, then one big moment.
   await button(W.gear.forge).click();
   assert.ok((await page.textContent("main")).includes(W.forge.chance(75)));
@@ -886,13 +900,13 @@ async function hub(width, code = "en") {
   await page.mouse.click(8, 300);
   await page.waitForSelector("main.smith");
   await set(() => Object.assign(window.qa.save, { coins: 5, scrap: 1 }));
-  await page.click(".go .sub");
+  await page.click("[data-back]");
   await button(W.gear.forge).click();
-  assert.ok((await page.textContent(".go")).includes(W.forge.lack("")));
+  assert.ok((await page.textContent("main")).includes(W.forge.lack("")));
   assert.ok(await page.locator(".go .main").isDisabled());
   await snap("forge-short");
   await set(() => Object.assign(window.qa.save, { coins: 900, scrap: 200 }));
-  await page.click(".go .sub");
+  await page.click("[data-back]");
   // A paid reroll waits for its answer even after a reload.
   await button(W.gear.reroll).click();
   await snap("reroll");
@@ -904,7 +918,7 @@ async function hub(width, code = "en") {
   await tidy();
   await page.reload();
   await page.waitForSelector("footer button");
-  await page.locator(".menu button", { hasText: W.home.gear }).click();
+  await page.click('[data-to="gear"]');
   await button(W.gear.reroll).click();
   await page.locator(".card.new").click();
   const line = (await stored()).items.find((i) => i.id === offer.id).lines[
@@ -914,31 +928,33 @@ async function hub(width, code = "en") {
   await page.locator(".lock").click();
   assert.equal(await page.locator('.lock[aria-pressed="true"]').count(), 1);
   await tidy();
-  await page.locator(".go .main").click();
-  await button(W.gear.build).click();
+  await page.click("[data-back]");
+  await page.click(`.loot[aria-label="${W.gear.build}"]`);
+  await page.click(".go .main");
   assert.ok((await page.textContent(".note")).includes(W.gear.got("")));
   await tidy();
   // Memory cards: found first, odds and pity in words, one tap into the socket.
   await button(W.gear.memory).click();
   await snap("memories");
   await tidy();
-  assert.ok(
-    (await page.textContent("main")).includes(W.memory.beaten(300, 1000)),
-  );
-  await page.locator(".memo button").first().click();
+  await page.locator(".page").first().click();
+  assert.ok((await details()).includes(W.memory.beaten(300, 1000)));
+  await page.click(".go .main");
   assert.equal((await stored()).items.filter((i) => i.card >= 0).length, 1);
-  await page.locator(".go .main").click();
+  await page.click("[data-back]");
   await snap("gear-card");
-  await page.locator(".bagHead button").last().click();
+  await page.locator(".loot:has(.plain)").last().click();
+  await page.click(".go .main");
   await tidy();
-  await page.locator(".go .main").click();
+  await page.click("[data-back]");
+  await page.click("#options");
   // Text export, a bad import, a good one, then reset with a second tap.
   await page.click("#saves");
   await snap("saves");
   await tidy();
   const packed = await page.inputValue("textarea");
   await page.fill("textarea", "nonsense");
-  await page.locator(".go button").nth(1).click();
+  await button(W.saves.load).click();
   assert.ok((await page.textContent(".note")).includes(W.saves.bad));
   await button(W.saves.reset).click();
   assert.ok((await stored()).items.length > 0);
@@ -948,12 +964,14 @@ async function hub(width, code = "en") {
     [(await stored()).items.length, (await stored()).coins],
     [0, 0],
   );
+  await page.click("#options");
   await page.click("#saves");
   await page.fill("textarea", packed);
-  await page.locator(".go button").nth(1).click();
+  await button(W.saves.load).click();
   await button(W.saves.sure).click();
   assert.ok((await stored()).items.length > 2);
-  await page.locator(".go .main").click();
+  await page.click("[data-back]");
+  await page.click("[data-back]");
   // Large text may scroll on a phone, never sideways.
   await set(() => (localStorage.fogSettings = JSON.stringify({ large: true })));
   await page.reload();
@@ -963,15 +981,321 @@ async function hub(width, code = "en") {
       const a = document.querySelector("article");
       return a.scrollWidth <= a.clientWidth + 1;
     });
-  await page.click("footer button");
+  await page.click("footer .main");
   assert.ok(await wide());
   await snap("map-large");
-  await page.locator(".go button", { hasText: W.back }).click();
-  await page.locator(".menu button", { hasText: W.home.gear }).click();
+  await page.click("[data-back]");
+  await page.click('[data-to="gear"]');
   assert.ok(await wide());
   await snap("gear-large");
   console.log("hub", width, { mobile, errors });
   assert.deepEqual(errors, []);
+  await page.context().close();
+}
+// Every screen in one language: how many words, sizes and colours it shows.
+// Reading views hold the sentences, so only their type is checked.
+const counts = {};
+async function lean(width, code, large = false) {
+  const { page, errors, snap: shoot } = await open(width),
+    set = (f, a) => page.evaluate(f, a),
+    faults = [],
+    tag = `${width} ${code}${large ? " large" : ""}`,
+    log = (counts[tag] = {});
+  page.setDefaultTimeout(9000);
+  const look = async (name, reading = false) => {
+    await shoot(`${name}-${code}${large ? "-large" : ""}`, 320);
+    const v = await set(read);
+    log[name] = v.words;
+    const say = (ok, what) => ok || faults.push(`${tag} ${name}: ${what}`),
+      play = v.mode === "play";
+    const lost = await set(() =>
+      [...document.querySelectorAll('path[d="undefined"]')].map((p) =>
+        p.parentElement.parentElement.outerHTML.slice(0, 200),
+      ),
+    );
+    say(!lost.length, "an icon without a drawing " + lost);
+    say(!v.small, v.small + " texts under 16 px");
+    say(!v.mute, v.mute + " buttons without a name");
+    say(v.mains <= 1, v.mains + " main buttons");
+    say(v.sizes.length <= 3, "sizes " + v.sizes);
+    say(v.colours.length <= 2, "colours " + v.colours);
+    const wide = await set(() => {
+      const a = document.querySelector("article");
+      return !!a && a.scrollWidth > a.clientWidth + 1;
+    });
+    say(!wide, "wider than the screen");
+    // Only details and lists may scroll at the normal text size.
+    if (!large) {
+      const cut = await set(fits);
+      say(!cut.length, "cut off " + JSON.stringify(cut));
+    }
+    if (reading) return;
+    say(v.words - v.danger <= (play ? 12 : 35), v.words + " words");
+    for (const n of v.cards) say(n <= 10, "a card of " + n + " words");
+    for (const [n, text] of v.buttons) say(n <= 3, "button: " + text);
+  };
+  const tap = async (s, n = 0) => page.locator(s).nth(n).click(),
+    back = () => tap("[data-back]");
+  if (large)
+    await set(() => (localStorage.fogSettings = '{"large":true,"v":2}'));
+  await speaking(page, code);
+  await page.reload();
+  await page.waitForSelector("footer button");
+  // A new player: home, one choice, the first steps.
+  await look("title");
+  await tap("footer .main");
+  await look("first-trade");
+  await tap("[data-info]");
+  await look("first-trade-info", true);
+  await back();
+  await tap(".go .main");
+  await set(() => (window.qa.steer = () => ({ x: 0, y: 0 })));
+  await look("hud-lesson-1");
+  await dress(page, 8, 3, {
+    coins: 900,
+    scrap: 200,
+    memories: [0, 5],
+    pity: [300, 120, 640, 2, 0, 90, 0, 0, 0],
+    best: 312,
+    records: { 1: { runs: 9, wins: 4, time: 300, kills: 1012 } },
+  });
+  await page.waitForTimeout(400);
+  await look("home");
+  await tap("footer .main");
+  await look("map");
+  await tap(".node", 3);
+  await look("map-sheet");
+  await tap("[data-info]");
+  await look("map-info", true);
+  await back();
+  await back();
+  await tap(".tabs button", 0);
+  await tap(".node", 0);
+  await look("map-rank");
+  await tap(".who");
+  await look("trade");
+  await back();
+  await back();
+  await back();
+  await tap('[data-to="gear"]');
+  await set(async () => {
+    const g = await import("/gear.ts"),
+      v = await import("/save.ts"),
+      s = window.qa.save;
+    for (let i = 0; i < 12; i++) v.stow(s, g.make(3 + i, 1, i % 4, i % 3));
+    s.items[0].lines = [
+      { k: 0, v: 1 },
+      { k: 7, v: 2 },
+      { k: 3, v: 0 },
+    ];
+  });
+  await tap(".slot");
+  await look("gear");
+  await tap("[data-info]");
+  await look("gear-info", true);
+  await back();
+  await tap(".loot");
+  await look("compare");
+  await back();
+  await tap(".loot:has(.plain)");
+  await look("build");
+  await back();
+  await tap(".go .main");
+  await look("forge");
+  await tap("[data-info]");
+  await look("forge-info", true);
+  await back();
+  await set(() => {
+    window.luck = Math.random;
+    Math.random = () => 0;
+  });
+  await tap(".go .main");
+  await set(() => (Math.random = window.luck));
+  await look("plus4");
+  await tap("main button");
+  await page.waitForSelector("main.smith");
+  await look("forge-done");
+  await back();
+  await tap(".go .tile", 0);
+  await look("reroll");
+  await tap(".card");
+  await look("reroll-choice");
+  await tap(".card");
+  await back();
+  await tap(".go .tile", 1);
+  await look("memories");
+  await tap(".page");
+  await look("memory-card");
+  await back();
+  await tap(".page", 1);
+  await look("memory-lost");
+  await back();
+  await back();
+  await back();
+  await tap("#options");
+  await look("settings");
+  await tap("#saves");
+  await look("saves");
+  await back();
+  await tap("#credits");
+  await look("credits", true);
+  await back();
+  await back();
+  await tap('[data-to="free"]');
+  await look("trade-free");
+  await tap("[data-info]");
+  await look("trade-info", true);
+  await back();
+  await tap(".go .round");
+  await look("shop");
+  await back();
+  // In a run: every choice, the street itself, and what lies behind each sign.
+  await tap(".go .main");
+  await set(() => {
+    window.qa.steer = () => ({ x: 0, y: 0 });
+    const r = window.qa.run;
+    Object.assign(r, {
+      t: 80,
+      path: 1,
+      settled: true,
+      carriers: 9,
+      flare: undefined,
+    });
+    r.spikes = { wake: 75 };
+    r.next = r.nextSteam = 9999;
+  });
+  await look("hud");
+  const screen = async (name, code, info = false) => {
+    await set((code) => {
+      const r = window.qa.run;
+      r.mobs = [];
+      r.next = r.nextSteam = r.swingAt = 9999;
+      new Function("r", code)(r);
+    }, code);
+    await page.waitForSelector(".pick");
+    await look(name);
+    if (info) {
+      await tap("[data-info]");
+      await look(name + "-info", true);
+      await back();
+    }
+    await tap(".pick");
+    await page.waitForTimeout(60);
+  };
+  await screen("risk", "r.t=70;r.settled=false;r.p={x:350,y:-440}", true);
+  await screen("level", "r.settled=true;r.gain(r.needed)", true);
+  await screen("branch", "r.t=160;r.branch=-1;r.open=true", true);
+  await screen(
+    "rune",
+    "r.skills=[];[6,7,1,2].forEach(i=>r.learn(i));r.runes=1",
+    true,
+  );
+  await screen("level-up", "r.skills.forEach(s=>s.l=2);r.gain(r.needed)");
+  await screen(
+    "awaken",
+    "r.t=226;r.skills.forEach((s,i)=>{s.l=3;s.r=i<4?[[1,0,2,3][i]]:[]})",
+  );
+  await set(() => {
+    const r = window.qa.run;
+    r.settled = true;
+    r.labels = [];
+    r.tipUntil = 0;
+    const add = (id, x, y, more) =>
+      r.mobs.push({
+        id,
+        x: r.p.x + x,
+        y: r.p.y + y,
+        hp: 90000,
+        flash: 0,
+        rest: 999,
+        ...more,
+      });
+    add(0, -90, -90, { burn: 999, burnHit: 0, soot: r.t + 1.5 });
+    add(0, 90, -90, { soot: r.t + 2 });
+    add(2, -90, 70, { mark: r.t + 5, crack: r.t + 3 });
+    add(1, 95, 70, { crack: r.t + 5 });
+    add(3, 0, -150, { hp: 60000, most: 90000 });
+  });
+  await look("hud-states");
+  // Nothing may end the run while its other views are open.
+  await set(() => {
+    const r = window.qa.run;
+    r.mobs = [];
+    r.warning = undefined;
+    r.hp = r.full;
+  });
+  await tap("#relic");
+  await look("relic-info", true);
+  await back();
+  await tap("#hud nav button");
+  await look("skill-info", true);
+  await back();
+  await tap("#mini");
+  await look("map-run");
+  await back();
+  await tap("#pause");
+  await look("pause");
+  await tap(".pause .menu .tile", 0);
+  await look("guide");
+  await tap(".words .skills button");
+  await look("guide-one", true);
+  await back();
+  await back();
+  await tap(".pause .menu .tile", 3);
+  await look("leave");
+  await back();
+  await tap(".go .main");
+  await set(() => {
+    const r = window.qa.run;
+    Object.assign(r, { hp: 1, readyAt: 9999, immune: 0, ward: 0, pending: [] });
+    r.skills.forEach((s, i) => ((s.next = 9999), (s.damage = 900 - i * 200)));
+    r.spawn(0);
+    Object.assign(r.mobs.at(-1), r.p);
+  });
+  await page.waitForSelector(".end");
+  await look("death");
+  await tap("[data-info]");
+  await look("death-info", true);
+  await back();
+  await tap(".end .tile");
+  // A stage won and a piece found on the way.
+  await page.waitForSelector("footer .main");
+  await tap("footer .main");
+  await tap(".node", 2);
+  await tap(".sheet .main");
+  await set(async () => {
+    const g = await import("/gear.ts"),
+      r = window.qa.run;
+    window.qa.steer = () => ({ x: 0, y: 0 });
+    r.loot.push({
+      x: r.p.x + 20,
+      y: r.p.y,
+      at: -9,
+      item: { ...g.make(30, 1, 3, 1), plus: 5 },
+    });
+  });
+  await page.waitForSelector("main.versus");
+  await look("find");
+  await tap(".go .main");
+  await set(async () => {
+    const g = await import("/gear.ts"),
+      r = window.qa.run;
+    r.found.push(g.make(9, 1, 1, 0), g.make(9, 1, 2, 2));
+    r.purse = 64;
+    r.kills = 214;
+    r.hp = r.full;
+    r.t = 179.9;
+  });
+  for (;;) {
+    await page.waitForSelector(".end,.party,.pick,.versus");
+    if (await page.locator(".end").count()) break;
+    await page.waitForTimeout(420);
+    await tap(".pick,button.main");
+  }
+  await look("win");
+  console.log("lean", tag, JSON.stringify(log), { errors });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(faults, []);
   await page.context().close();
 }
 async function fps(width) {
@@ -982,7 +1306,8 @@ async function fps(width) {
   await page.evaluate(() =>
     window.qa.save.items.forEach((i, n) => (i.card = [2, 4, 6][n])),
   );
-  await page.click("footer button");
+  await page.click("footer .main");
+  await page.click(".node.next");
   await page.click(".city .main");
   // Let a cold Chrome finish compiling its own shaders first.
   await page.waitForTimeout(1500);
@@ -1074,7 +1399,8 @@ async function returning(width) {
     await page.waitForSelector("footer button");
     const home = await page.textContent("footer");
     assert.ok(home.includes(en.home.go), name);
-    await page.click("footer button");
+    await page.click("footer .main");
+    await page.click(".node.next");
     assert.deepEqual(await page.evaluate(fits), []);
     await snap("back-" + name.slice(0, 7));
     await page.click(".city .main");
@@ -1207,6 +1533,15 @@ try {
     for (const w of [390, 1440])
       for (const p of [0, 1, 2])
         for (const b of [0, 1]) jobs.push(() => run(w, p, b));
+  if (has("lean"))
+    for (const w of [390, 1440])
+      for (const code of ["en", "th"].filter(
+        (c) => !process.env.LOOK || process.env.LOOK === w + " " + c,
+      ))
+        jobs.push(
+          () => lean(w, code),
+          () => lean(w, code, true),
+        );
   if (has("back"))
     jobs.push(
       () => returning(390),

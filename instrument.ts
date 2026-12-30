@@ -3,6 +3,8 @@ import { prefs } from "./settings.ts";
 import { asset, cards, sheets } from "./atlas.ts";
 import { C } from "./config.ts";
 import { T } from "./words.ts";
+import { ic } from "./lines.ts";
+import { sign } from "./signs.ts";
 import {
   Run,
   boss,
@@ -121,23 +123,25 @@ export function pointers(r: Run) {
   const cols = [
     ...r.mobs
       .filter((m) => boss(m.id))
-      .map((m) => ({ ...m, name: T.signs.boss })),
+      .map((m) => ({ ...m, name: T.signs.boss, art: sign("danger.boss") })),
   ];
   const e = C.map.stops[r.event];
-  const items: (Point & { name: string })[] = [
+  const items: (Point & { name: string; art: string })[] = [
     ...cols,
     ...r.mobs
       .filter((m) => m.elite)
       .map((m) => ({
         ...m,
         name: r.can("rune") ? T.signs.rune : T.signs.gear,
+        art: ic("giant"),
       })),
     ...r.loot.map((l) => ({
       ...l,
       name: l.item ? T.signs.drop : T.signs.memory,
+      art: l.item ? ic("bag") : thing("memory"),
     })),
-    ...(e ? [{ ...e, name: T.signs.gift }] : []),
-    ...(r.risky ? [{ ...C.risk, name: T.risk }] : []),
+    ...(e ? [{ ...e, name: T.signs.gift, art: ic("gift") }] : []),
+    ...(r.risky ? [{ ...C.risk, name: T.risk, art: ic("spark") }] : []),
   ];
   return items
     .map((m, i) => {
@@ -147,9 +151,13 @@ export function pointers(r: Run) {
         return "";
       const k = Math.min(
         (innerWidth / 2 - 64) / Math.abs(x),
-        (innerHeight / 2 - 195) / Math.abs(y),
+        (innerHeight / 2 - (y > 0 ? 240 : 195)) / Math.abs(y),
       );
-      return `<span class="arrow" style="left:${innerWidth / 2 + x * k}px;top:${innerHeight / 2 + y * k + i * 42}px"><span style="transform:rotate(${Math.atan2(y, x)}rad)">➤</span> ${m.name} ${Math.ceil(dist(r.p, m) / C.map.units)} ${T.signs.metres}</span>`;
+      const left = innerWidth / 2 + x * k,
+        // Never over the object in the lower left corner.
+        low = left < 150 ? innerHeight - 236 : innerHeight,
+        top = Math.min(low, innerHeight / 2 + y * k + i * 42);
+      return `<span class="arrow" style="left:${left}px;top:${top}px"><span style="transform:rotate(${Math.atan2(y, x)}rad)">➤</span>${m.art}<span>${Math.ceil(dist(r.p, m) / C.map.units)}</span><span class="sr">${m.name}</span></span>`;
     })
     .join("");
 }

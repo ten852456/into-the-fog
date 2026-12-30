@@ -44,6 +44,8 @@ export const C = {
     ],
   },
   firstUse: 2,
+  // How many enemies carry state gauges at once. The rest show it on their body.
+  stateMarks: 12,
   crowdGap: 40,
   maxLevel: 3,
   returnDelay: 0.36,

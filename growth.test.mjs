@@ -986,7 +986,7 @@ test("whole stages of every kind finish, with gear worn on the way", () =>
 
 // Lines that name a slot or a trade get a word, the others numbers.
 const args = (at) =>
-  /found|compare|\.all$|\.put$|goals\.forge/.test(at)
+  /found|compare|buildAsk|\.all$|\.put$|goals\.forge/.test(at)
     ? ["Tool", 4]
     : [3, 4, 5, 6, 7];
 // Walks both tables side by side.

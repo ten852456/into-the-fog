@@ -8,7 +8,26 @@ import {
   demo,
   thing,
   memoryArt,
+  figure,
 } from "./instrument.ts";
+import {
+  bar,
+  chip,
+  fresh as early,
+  ic,
+  info,
+  named,
+  nightChips,
+  nightSign,
+  pips,
+  row,
+  sign,
+  signOf,
+  sr,
+  tap,
+  tile,
+  use,
+} from "./kit.ts";
 import * as gear from "./gear.ts";
 import * as hub from "./hub.ts";
 import * as feel from "./feel.ts";
@@ -30,7 +49,7 @@ import {
 import * as saves from "./save.ts";
 import { T, nameOf as wordFor, speak } from "./words.ts";
 import { C } from "./config.ts";
-import { field, title, warm } from "./art.ts";
+import { bodies, field, title, warm } from "./art.ts";
 // Add ?minutes=3 to the address to feel a shorter run.
 const wish = Number(new URLSearchParams(location.search).get("minutes"));
 const free = wish >= 2 && wish <= 8 ? wish : 5;
@@ -49,16 +68,11 @@ let r = new Run(),
   drag: number[] | undefined;
 const time = (n: number) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
-// Screens that belong to a run keep the EXP bar above them.
-const inRun = "play choose level info pause words map settings versus".split(
-  " ",
-);
+// Screens of a run. Everything found so far is stored if the page closes there.
+const inRun =
+  "play choose level info pause words map settings versus ask".split(" ");
 function show(m: string, html = "", actions: (() => void)[] = []) {
-  // Comparing from the gear screen is not part of a run.
-  gauge.hidden =
-    !inRun.includes(m) ||
-    ["gear", "title"].includes(mode) ||
-    (m === "settings" && gauge.hidden);
+  gauge.hidden = m !== "play";
   mode = m;
   if (!inRun.includes(m)) feel.sound.update("menu");
   drag = undefined;
@@ -68,7 +82,10 @@ function show(m: string, html = "", actions: (() => void)[] = []) {
   if (m !== "play")
     (
       main.querySelector<HTMLElement>("button.main:enabled") ??
-      main.querySelector<HTMLElement>("button,input")
+      main.querySelector<HTMLElement>(
+        ".card,button:not([data-back],[data-info]),input",
+      ) ??
+      main.querySelector<HTMLElement>("button")
     )?.focus({ preventScroll: true });
   main.querySelectorAll("button").forEach(
     (b, i) =>
@@ -126,7 +143,7 @@ function bank() {
     const extra = saves.remember(save, c);
     if (extra) {
       bits += extra;
-      r.say(T.say.again(extra));
+      r.say(T.say.again(extra), "scrap", "+" + extra);
     } else learned.push(c);
   }
   save.pity = [...r.pity];
@@ -166,12 +183,8 @@ function start(path: number, skill: number) {
   lastReward = 0;
   play();
 }
-function credits() {
-  show(
-    "credits",
-    `<article><h2>${T.credits.head}</h2>${T.credits.body.map((v) => `<p>${v}</p>`).join("")}<button>${T.back}</button></article>`,
-    [home],
-  );
+function credits(back: () => void) {
+  info(T.credits.head, T.credits.body.map((v) => `<p>${v}</p>`).join(""), back);
 }
 function home() {
   const bagged = save.items.length > 0,
@@ -180,15 +193,9 @@ function home() {
   show(
     "title",
     `<header><h1>${T.title}</h1><p>${T.tagline}</p></header>
-<footer><button>${saves.reached(save) || save.veteran ? T.home.go : T.home.start}　›</button><div class="menu">${[
-      ...(bagged ? [`${thing("anvil")} ${T.home.gear}`] : []),
-      ...(memo ? [`${thing("memory")} ${T.home.memories}`] : []),
-      `${icon(22)} ${T.home.free}`,
-    ]
-      .map((t) => `<button class="sub">${t}</button>`)
-      .join(
-        "",
-      )}</div><p>${rescued && fresh ? T.home.rescued(rescued.coins) : T.home.how}</p><small>${[save.best ? T.home.best(save.best) : "", save.coins ? T.coins(save.coins) : ""].filter(Boolean).join("　•　")}</small></footer><div class="top"><button id="replay" class="sub">${T.home.teach}</button><button id="options" class="sub">${T.home.settings}</button><button id="saves" class="sub">${T.home.save}</button><button id="lang" class="sub">${T.other}</button></div><button id="credits" class="plain">${T.home.credits}</button>`,
+<footer><div class="chips">${rescued && fresh ? chip(ic("check", 24, "good"), rescued.coins ? "+" + rescued.coins : "", T.home.rescued(rescued.coins)) : ""}${save.best ? chip(ic("crown"), save.best, T.home.best(save.best)) : ""}${save.coins ? chip(thing("coin"), save.coins, T.coins("")) : ""}</div>
+<button class="main">${saves.reached(save) || save.veteran ? T.home.go : T.home.start}</button><div class="menu">${bagged ? tile(ic("bag", 32), T.home.gear, 'data-to="gear"') : ""}${memo ? tile(thing("memory"), T.home.memories, 'data-to="memories"') : ""}${tile(ic("star", 32), T.home.free, 'data-to="free"')}</div></footer>
+<div class="top">${tap(ic("help"), T.home.teach, 'id="replay"')}${tap(sign("action.settings"), T.home.settings, 'id="options"')}<button id="lang">${T.other}</button></div>`,
     [
       first
         ? () => {
@@ -208,13 +215,11 @@ function home() {
         going = stage(0);
         trade();
       },
-      () => options(home),
-      () => hub.saveView(home),
+      () => options(home, true),
       () => {
         talk(save.lang === "en" ? "th" : "en");
         home();
       },
-      credits,
     ],
   );
   fresh = false;
@@ -225,6 +230,7 @@ function talk(code: "en" | "th") {
   dub();
 }
 let fresh = true;
+use(show);
 hub.open({
   save,
   show,
@@ -240,169 +246,216 @@ hub.open({
   },
 });
 let replay = false;
-const tint = ["#f0d59a", "#86cfc4", "#cfe3a4"];
-function night(i: number) {
-  const n = T.nights[i];
-  return n
-    ? `<div class="night"><span>${T.trade.tonight}</span> <strong>${n.name}</strong><div class="bad">▼ ${n.bad}</div><div class="good">▲ ${n.good}</div></div>`
-    : "";
-}
-function best(key: string) {
-  const b = save.records[key];
-  return b
-    ? `${T.trade.won(b.wins, b.runs)} · ${time(b.time)} · ${T.trade.kills(b.kills)}`
-    : T.trade.none;
-}
+const tint = ["#f0d59a", "#86cfc4", "#cfe3a4"],
+  reach = ["trade.close", "trade.defence", "trade.long"];
+const both = (n: { bad: string; good: string }) =>
+  `${ic("down", 20, "bad")} ${n.bad}<br>${ic("up", 20, "good")} ${n.good}`;
 // Everything about a run is decided here, before the clock starts.
-function trade(path = save.last, first = save.begin[path], note = "") {
-  const tonight = going ? -1 : saves.roll(save),
-    grown = gear.tradeLevel(save.trade[path]),
-    thing = T.relics[path];
+function trade(path = save.last) {
+  const tonight = going ? -1 : saves.roll(save);
   save.last = path;
   saves.keep(save);
-  const action = T.skills[first][1];
   show(
     "trade",
-    `<article style="--c:${tint[path]}"><h2>${going ? nameOf(going) : T.trade.head}</h2>${going ? "" : night(tonight)}
- <div class="deck">${T.trades
-   .map(
-     (p, i) =>
-       `<button class="card pickTrade" aria-pressed="${i === path}" style="--c:${tint[i]}"><img src="${asset(deck[i] + ".png")}" width="260" height="390" alt=""><strong>${p}</strong></button>`,
-   )
-   .join("")}</div>
- <div class="who">${bust(path)}<div class="about"><strong>${T.trades[path]}</strong><div>${T.playstyle[path].join("<br>")}</div>
- <div class="line">${tool(path)} <b>${thing.name}</b><br>${thing.line}</div></div></div>
- ${
-   going
-     ? `<div class="records"><span>${T.trade.level(grown.level, gear.G.trade.most)}</span> ${T.trade.gives(Math.round(grown.level * gear.G.trade.step * 100))}${grown.need ? `<br><small>${T.trade.toNext(grown.need - grown.xp)}</small>` : ""}</div>`
-     : `<div class="records"><span>${T.trade.record}</span> ${best(String(path))}<br><small>${T.branches[
-         path
-       ]
-         .map((b, i) => {
-           const v = save.records[path + "." + i];
-           return (
-             b.name +
-             (v ? `: ${T.trade.won(v.wins, v.runs)}` : ": " + T.trade.untried)
-           );
-         })
-         .join(" · ")}</small></div>`
- }
- <div class="starts"><small>${T.trade.firstSkill} · ${action}</small><div>${saves
-   .starts(path)
-   .map(
-     (id) =>
-       `<button class="sub" aria-pressed="${id === first}">${icon(id)} ${T.skills[id][0]}${saves.owned(save, id) ? "" : `<span class="price">${T.coins(C.startCost)}</span>`}</button>`,
-   )
-   .join("")}</div></div>
- <div class="note" role="status">${note}</div>
- <div class="go"><button class="sub">${T.back}</button>${going ? "" : `<button class="sub">${T.trade.shop} · ${T.coins(save.coins)}</button>`}<button class="main">${going ? T.trade.enter : T.trade.go} ›</button></div></article>`,
+    `<article style="--c:${tint[path]}">${bar(T.trade.head)}
+${tonight < 0 ? "" : `<div class="chips night">${nightChips(tonight)}</div>`}
+<div class="portrait">${bust(path)}</div>
+<div class="about"><strong>${T.trades[path]}</strong><p>${T.brief.trades[path]}</p></div>
+<div class="chips">${named(reach[path], sign(reach[path]), T.range[path])}${named("relic" + path, tool(path), T.relics[path].name)}</div>
+<div class="deck">${T.trades
+      .map(
+        (p, i) =>
+          `<button class="pickTrade" aria-label="${p}" aria-pressed="${i === path}" style="--c:${tint[i]}">${face(i)}</button>`,
+      )
+      .join("")}</div>
+<div class="go">${going ? "" : tap(ic("bag"), T.trade.shop)}<button class="main">${going ? T.trade.enter : T.trade.go}</button></div></article>`,
     [
-      ...T.trades.map((_, i) => () => trade(i)),
-      ...saves.starts(path).map((id) => () => {
-        if (saves.owned(save, id)) return trade(path, id);
-        if (saves.buy(save, "starts", id))
-          return trade(path, id, T.trade.unlocked(T.skills[id][0]));
-        trade(path, first, T.trade.short(C.startCost - save.coins));
-      }),
       () =>
         going && (save.picked || save.veteran) ? hub.map(going.level) : home(),
+      () => tradeInfo(path),
+      ...T.trades.map((_, i) => () => trade(i)),
       ...(going ? [] : [shop]),
-      () => {
-        start(path, first);
-      },
+      () => start(path, save.begin[path]),
     ],
   );
-  main.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true });
 }
-// Coins buy new nights here and new starting skills on the trade screen.
+// The object, the record and the first skill, which is chosen here.
+function tradeInfo(path: number, note = "") {
+  const grown = gear.tradeLevel(save.trade[path]),
+    first = save.begin[path],
+    n = T.nights[going ? -1 : save.tonight],
+    record = (key: string) => {
+      const b = save.records[key];
+      return b
+        ? `${T.trade.won(b.wins, b.runs)}, ${time(b.time)}, ${T.trade.kills(b.kills)}`
+        : T.trade.none;
+    };
+  info(
+    T.trades[path],
+    `<h3>${T.trade.firstSkill}</h3><div class="starts">${saves
+      .starts(path)
+      .map(
+        (id) =>
+          `<button aria-pressed="${id === first}">${icon(id, 48)}<span>${T.skills[id][0]}<br><small>${T.skills[id][1]}</small></span>${saves.owned(save, id) ? "" : chip(thing("coin"), C.startCost, T.coins(""))}</button>`,
+      )
+      .join("")}</div><div class="note" role="status">${note}</div>` +
+      row(tool(path), T.relics[path].name, T.relics[path].line) +
+      row(sign(reach[path]), T.playstyle[path][0], T.playstyle[path][1]) +
+      (n ? row(nightSign(save.tonight), n.name, both(n)) : "") +
+      row(
+        ic("up", 32),
+        T.trade.level(grown.level, gear.G.trade.most),
+        `${T.trade.gives(Math.round(grown.level * gear.G.trade.step * 100))}${grown.need ? "<br>" + T.trade.toNext(grown.need - grown.xp) : ""}`,
+      ) +
+      row(
+        ic("crown", 32),
+        `${T.home.free}: ${T.trade.record}`,
+        record(String(path)) +
+          T.branches[path]
+            .map((b, i) => `<br>${b.name}: ${record(path + "." + i)}`)
+            .join(""),
+      ),
+    () => trade(path),
+    saves.starts(path).map((id) => () => {
+      if (saves.owned(save, id) || saves.buy(save, "starts", id)) {
+        save.begin[path] = id;
+        saves.keep(save);
+        tradeInfo(path, T.trade.unlocked(T.skills[id][0]));
+      } else tradeInfo(path, T.trade.short(C.startCost - save.coins));
+    }),
+  );
+}
+// Coins buy new nights here.
 function shop() {
   const list = C.nights.flatMap((n, i) => (n.cost ? [i] : []));
   show(
     "shop",
-    `<article><h2>${T.shop.head}</h2><div>${T.shop.have(save.coins)}</div><p>${T.shop.line}</p>${list
+    `<article>${bar(T.shop.head)}<div class="chips">${chip(thing("coin"), save.coins, T.shop.have(save.coins))}</div>${list
       .map((i) => {
         const n = T.nights[i],
           cost = C.nights[i].cost!,
-          have = save.nights.includes(i),
-          short = cost - save.coins;
-        return `<button class="card" ${have || short > 0 ? "disabled" : ""}><strong>${n.name}</strong><em>${have ? T.shop.owned : short > 0 ? T.shop.short(short) : T.coins(cost)}</em><div class="bad">▼ ${n.bad}</div><div class="good">▲ ${n.good}</div></button>`;
+          have = save.nights.includes(i);
+        return `<button class="card" ${have || cost > save.coins ? "disabled" : ""}><span class="pic">${nightSign(i)}</span><span class="say"><strong>${n.name}</strong><span class="foot">${nightChips(i)}</span></span>${have ? ic("check", 32, "good") + sr(T.shop.owned) : chip(thing("coin"), cost, T.coins(""))}</button>`;
       })
-      .join("")}<button>${T.back}</button></article>`,
+      .join("")}</article>`,
     [
+      () => trade(),
+      () =>
+        info(
+          T.shop.head,
+          `<p>${T.shop.line}</p>` +
+            list
+              .map((i) =>
+                row(nightSign(i), T.nights[i].name, both(T.nights[i])),
+              )
+              .join(""),
+          shop,
+        ),
       ...list.map((i) => () => {
         saves.buy(save, "nights", i);
         saves.keep(save);
         shop();
       }),
-      () => trade(),
     ],
   );
 }
-// The path taken, or while playing when it comes.
-function build(over = false) {
-  const b = T.branches[r.path]?.[r.branch];
-  return `<div class="build"><strong>${T.trades[r.path] ?? ""}</strong><div>${b ? T.pause.pathName(b.name) : over ? "" : !r.stage ? T.pause.pathAfterClock : r.can("branch") ? T.pause.pathHalf : ""}</div></div>`;
-}
 type Option = {
-  html: string;
+  // The card: picture, name, a few words, and the change it brings.
+  art: string;
+  name: string;
+  brief: string;
+  foot?: string;
+  badge?: string;
+  // The same in full, behind the details button and for screen readers.
+  full: string;
   act: () => void;
   // Shows the skill before and after this rune.
   preview?: [Skill, number];
-  color?: string;
 };
 // One layout for every choice made during a run.
-function choose(head: string, tip: string, list: Option[], extra = "") {
-  feel.sound.play("level");
+function choose(head: string, note: string, list: Option[], again = false) {
+  if (!again) feel.sound.play("level");
   show(
     "choose",
-    `<article class="picks">${extra}<h2>${head}</h2><div>${tip}</div>${list
+    `<article class="picks">${bar(head, false)}${list
       .map(
         (o) =>
-          `<button class="card pick" ${o.color ? `style="--c:${o.color}"` : ""}>${o.html}${o.preview ? '<canvas class="demo" width="640" height="144"></canvas>' : ""}</button>`,
+          `<button class="card pick ${o.preview ? "rune" : ""}"><span class="pic">${o.art}</span><span class="say"><strong>${o.name}</strong><span>${o.brief}</span>${o.foot ? `<span class="foot">${o.foot}</span>` : ""}</span>${o.badge ? `<span class="badge">${o.badge}</span>` : ""}${o.preview ? '<canvas class="demo" width="640" height="144"></canvas>' : ""}</button>`,
       )
       .join("")}</article>`,
-    list.map((o) => () => {
-      o.act();
-      tutorial = false;
-      updateGauge();
-      play();
-    }),
+    [
+      () =>
+        info(
+          head,
+          (note ? `<p>${note}</p>` : "") +
+            list.map((o) => row(o.art, o.name, o.full)).join(""),
+          () => choose(head, note, list, true),
+        ),
+      ...list.map((o) => () => {
+        o.act();
+        tutorial = false;
+        updateGauge();
+        play();
+      }),
+    ],
   );
   const shown = list.flatMap((o) => (o.preview ? [o.preview] : []));
   main
     .querySelectorAll<HTMLCanvasElement>(".demo")
     .forEach((canvas, i) => demo(canvas, r.path, ...shown[i]));
 }
-const kind = (id: number, text: string) =>
-  `<span class="kind">${icon(id)} ${text}</span>`;
-function armor(n: number) {
-  const pct = Math.abs(Math.round(100 - 100 / (1 + n)));
-  return pct
-    ? `<div class="${n > 0 ? "good" : "bad"}">${n > 0 ? "▲" : "▼"} ${n > 0 ? T.choose.less(pct) : T.choose.more(pct)}</div>`
-    : "";
-}
+const change = (
+  picture: string,
+  a: string | number,
+  b: string | number,
+  label: string,
+) =>
+  `<span class="chip">${picture}<span aria-hidden="true">${a} → ${b}</span>${sr(label)}</span>`;
 function branch() {
   choose(
     T.choose.path,
     r.stage ? T.choose.half : T.choose.clock,
-    T.branches[r.path].map((b, i) => ({
-      color: tint[r.path],
-      html: `${kind(3 + r.path * 3 + i, T.choose.pathN(i + 1))}<strong>${b.name}</strong><div>${b.line}</div><small>${b.gain}</small>${armor(C.branchArmor[r.path][i])}`,
-      act: () => void r.choosePath(i),
-    })),
-    face(r.path),
+    T.branches[r.path].map((b, i) => {
+      const n = C.branchArmor[r.path][i],
+        pct = Math.abs(Math.round(100 - 100 / (1 + n))),
+        armor = n > 0 ? T.choose.less(pct) : T.choose.more(pct);
+      return {
+        art: icon(3 + r.path * 3 + i, 72),
+        name: b.name,
+        brief: T.brief.paths[r.path][i],
+        foot: pct
+          ? chip(
+              sign("number.defence") +
+                ic(n > 0 ? "up" : "down", 20, n > 0 ? "good" : "bad"),
+              pct + "%",
+              armor,
+            )
+          : "",
+        full: `${b.line}. ${b.gain}.${pct ? " " + armor + "." : ""}`,
+        act: () => void r.choosePath(i),
+      };
+    }),
   );
 }
 function risk() {
   const x = C.risk;
   choose(T.risk, T.choose.onlyOnce, [
     {
-      color: "#c298cc",
-      html: `${kind(21, T.choose.accept)}<strong>${T.choose.bargain}</strong><div class="bad">▼ ${T.choose.pain(x.pain)}</div><div class="good">▲ ${T.choose.gain(x.coins)}</div>`,
+      art: icon(17, 72),
+      name: T.choose.accept,
+      brief: T.choose.bargain,
+      foot:
+        chip(ic("heart", 24, "bad"), "−" + x.pain, "") +
+        chip(sign("danger.boss"), "", "") +
+        chip(thing("coin"), "+" + x.coins, ""),
+      full: `${T.choose.pain(x.pain)}. ${T.choose.gain(x.coins)}.`,
       act: () => r.answer(true),
     },
     {
-      html: `${kind(22, T.choose.walk)}<strong>${T.choose.refuse}</strong><div>${T.choose.nothing}</div>`,
+      art: ic("boot", 64),
+      name: T.choose.refuse,
+      brief: T.choose.nothing,
+      full: T.choose.nothing,
       act: () => r.answer(false),
     },
   ]);
@@ -412,7 +465,18 @@ function rune() {
     T.choose.rune,
     T.choose.runeTip,
     r.runeCards().map(({ s, i, also }) => ({
-      html: `${kind(12 + i, T.runes[i])}<strong>${T.choose.forSkill(T.skills[s.id][0])}</strong><div>${T.fits[s.id][i]}</div><small>${T.runeLines[i]}</small>${also ? `<div class="also">${T.choose.also(T.skills[also.s.id][0], T.runes[also.i])}</div>` : ""}<span class="compare"><span>${T.choose.before}</span><span>${T.choose.after}</span></span>`,
+      // The skill it changes is the picture, so equal runes still look apart.
+      art: icon(s.id, 72) + sr(T.choose.forSkill(T.skills[s.id][0])),
+      name: `${icon(12 + i)} ${T.runes[i]}`,
+      brief: T.brief.runes[i],
+      foot: also
+        ? chip(
+            ic("plus", 20) + icon(also.s.id) + icon(12 + also.i),
+            "",
+            T.choose.also(T.skills[also.s.id][0], T.runes[also.i]),
+          )
+        : "",
+      full: `${T.choose.forSkill(T.skills[s.id][0])}. ${T.fits[s.id][i]}. ${T.runeLines[i]}.${also ? " " + T.choose.also(T.skills[also.s.id][0], T.runes[also.i]) + "." : ""}`,
       act: () => void r.engrave(s, i, also),
       preview: [s, i] as [Skill, number],
     })),
@@ -423,57 +487,61 @@ function awaken() {
     T.choose.awaken,
     T.choose.awakenTip,
     r.sleepers.map((s) => ({
-      color: "#ffe499",
-      html: `${kind(s.id, T.skills[s.id][0])}<strong>${T.awakenings[s.id][0]}</strong><div>${T.awakenings[s.id][1]}</div>`,
+      art: icon(s.id, 72),
+      name: T.awakenings[s.id][0],
+      brief: T.brief.awake[s.id],
+      full: `${T.skills[s.id][0]}. ${T.awakenings[s.id][1]}.`,
       act: () => void r.wakeSkill(s),
     })),
   );
 }
 function level() {
   choose(
-    r.queued > 1 ? T.choose.many(r.queued) : T.hud.level(r.level),
+    r.queued > 1 ? T.choose.many(r.queued) : T.choose.card,
     r.waiting
       ? T.choose.late(time(C.awaken))
       : tutorial
         ? T.choose.first
         : T.choose.heal(C.heal * r.night("heal")),
-    r.cards().map((c) => ({ html: cardFace(c), act: () => void r.take(c) })),
+    r.cards().map((c) => ({ ...cardFace(c), act: () => void r.take(c) })),
   );
 }
-function cardFace(c: Card) {
-  const card = (
-    id: number,
-    type: string,
-    name: string,
-    desc: string,
-    more: string,
-  ) =>
-    `${kind(id, type)}<strong>${name}</strong><div>${desc}</div><small>${more}</small>`;
+function cardFace(c: Card): Omit<Option, "act"> {
   if (c.kind === "new" || c.kind === "up") {
-    const [name, desc, change] = T.skills[c.id],
+    const [name, desc, third] = T.skills[c.id],
       s = r.skills.find((s) => s.id === c.id);
     if (!s)
-      return card(
-        c.id,
-        T.choose.newSkill,
-        T.levelN(name, C.freshLevel),
-        desc,
-        T.choose.top(change),
-      );
+      return {
+        art: icon(c.id, 72),
+        name,
+        brief: T.brief.skills[c.id],
+        foot: pips(C.freshLevel, 3, T.hud.level(C.freshLevel)),
+        badge: T.brief.fresh,
+        full: `${T.choose.newSkill}. ${desc}.<br>${T.choose.top(third)}.`,
+      };
     const power = (s: Skill) =>
-      Math.round(profile(s).damage * (1 + C.powerStep * r.stats[0]));
-    const also = r.partner(c.id);
-    return card(
-      c.id,
-      T.choose.upgrade,
-      T.levelN(name, s.l + 1),
-      T.choose.damage(power(s), power({ ...s, l: s.l + 1 })) +
-        "<br>" +
-        T.choose.top(change),
-      also
-        ? `<span class="also">${T.choose.alsoLevel(T.skills[also.id][0], also.l + 1)}</span>`
-        : desc,
-    );
+        Math.round(profile(s).damage * (1 + C.powerStep * r.stats[0])),
+      also = r.partner(c.id),
+      [a, b] = [power(s), power({ ...s, l: s.l + 1 })];
+    return {
+      art: icon(c.id, 72),
+      name,
+      brief:
+        s.l + 1 === 3
+          ? third[0].toUpperCase() + third.slice(1)
+          : T.brief.skills[c.id],
+      foot:
+        pips(s.l + 1, 3, T.hud.level(s.l + 1)) +
+        change(sign("number.damage", 24), a, b, T.choose.damage(a, b)) +
+        (also
+          ? chip(
+              icon(also.id) + ic("up", 20, "good"),
+              "",
+              T.choose.alsoLevel(T.skills[also.id][0], also.l + 1),
+            )
+          : ""),
+      full: `${T.choose.upgrade}. ${T.levelN(name, s.l + 1)}. ${desc}.<br>${T.choose.damage(a, b)}. ${T.choose.top(third)}.${also ? "<br>" + T.choose.alsoLevel(T.skills[also.id][0], also.l + 1) + "." : ""}`,
+    };
   }
   if (c.kind === "stat") {
     const i = c.id,
@@ -481,109 +549,199 @@ function cardFace(c: Card) {
       pct = (n: number) =>
         Math.round(100 * (i === 2 ? 1 - 1 / (1 + n * factor) : n * factor)) +
         "%",
-      n = r.stats[i];
-    return card(
-      18 + i,
-      T.choose.stat,
-      T.stats[i],
-      T.statLines[i],
-      T.choose.statGain(pct(n), pct(C.statCap)),
-    );
+      n = r.stats[i],
+      picture = sign(
+        ["number.damage", "number.speed", "number.defence"][i],
+        64,
+      );
+    return {
+      art: picture,
+      name: T.stats[i],
+      brief: T.brief.stats[i],
+      foot: change("", pct(n), pct(C.statCap), T.choose.stat),
+      full: `${T.statLines[i]}. ${T.choose.statGain(pct(n), pct(C.statCap))}.`,
+    };
   }
-  if (c.kind === "heal")
-    return card(
-      21,
-      T.choose.bonus,
-      T.choose.tonic,
-      T.choose.tonicLine(C.spare.heal * r.night("heal")),
-      T.choose.now,
-    );
-  return card(
-    24,
-    T.choose.bonus,
-    T.choose.pouch,
-    T.choose.pouchLine(C.spare.coins * r.night("coins")),
-    T.choose.later,
-  );
+  if (c.kind === "heal") {
+    const n = C.spare.heal * r.night("heal");
+    return {
+      art: ic("heart", 64),
+      name: T.choose.tonic,
+      brief: T.choose.now,
+      foot: chip(ic("heart", 24, "good"), "+" + n, ""),
+      full: T.choose.tonicLine(n),
+    };
+  }
+  const n = C.spare.coins * r.night("coins");
+  return {
+    art: thing("coin", 3),
+    name: T.choose.pouch,
+    brief: T.choose.later,
+    foot: chip(thing("coin"), "+" + n, ""),
+    full: T.choose.pouchLine(n),
+  };
 }
-function explain(s: Skill) {
-  const [name, action, change] = T.skills[s.id];
-  return `<section>${icon(s.id)} <strong>${T.levelN(s.awake ? T.awakenings[s.id][0] : name, s.l)}</strong><div>${action} · ${T.pause.every(r.interval(s).toFixed(1))}</div><small>${T.choose.top(change)}</small>
- ${s.awake ? "<div>" + T.wokeNow + T.awakenings[s.id][1] + "</div>" : ""}
- ${s.r.map((i) => "<div>" + icon(12 + i, 24) + " " + T.runes[i] + " · " + T.fits[s.id][i] + "</div>").join("")}</section>`;
-}
-// Current state of the main trade's object, in words short enough for the HUD.
-function relicState(): [string, number, boolean] {
+// Current state of the main trade's object: a sign or number for the HUD, how
+// full it is, whether it is lit, and the words behind it.
+function relicState(): [string, number, boolean, string] {
   if (r.path === 0)
     return r.fullAt
-      ? [T.relicFull, 1, true]
-      : [r.charge + "/" + r.furnaceNeed, r.charge / r.furnaceNeed, false];
-  if (r.path === 1)
-    return r.echo?.strong
-      ? [T.relicStrong, 1, true]
-      : r.t >= r.readyAt
-        ? [T.relicReady, 1, true]
-        : [
-            T.seconds(Math.ceil(r.readyAt - r.t)),
-            1 - (r.readyAt - r.t) / r.blockEvery,
-            false,
-          ];
+      ? [ic("bolt", 20), 1, true, T.relicFull]
+      : [
+          r.charge + "/" + r.furnaceNeed,
+          r.charge / r.furnaceNeed,
+          false,
+          r.charge + "/" + r.furnaceNeed,
+        ];
+  if (r.path === 1) {
+    if (r.echo?.strong) return [ic("bolt", 20), 1, true, T.relicStrong];
+    if (r.t >= r.readyAt) return [ic("shield", 20), 1, true, T.relicReady];
+    const left = r.readyAt - r.t;
+    return [
+      String(Math.ceil(left)),
+      1 - left / r.blockEvery,
+      false,
+      T.seconds(Math.ceil(left)),
+    ];
+  }
   return [
-    r.rank >= r.rankCap ? T.relicMost : T.relicRank(r.rank),
+    r.rank >= r.rankCap ? ic("star", 20) : "×" + r.rank,
     r.rank / r.rankCap,
     !!r.marked,
+    r.rank >= r.rankCap ? T.relicMost : T.relicRank(r.rank),
   ];
 }
-function relicText() {
-  const { name, line, woke } = T.relics[r.path],
-    b = T.branches[r.path][r.branch];
-  return `<section>${tool(r.path)} <strong>${name} · ${relicState()[0]}</strong><div>${line}</div><small>${r.woken ? T.wokeNow + woke : r.can("wake") ? T.wakesAt(time(C.wake)) + woke : ""}</small>${b ? `<div>${T.pause.pathName(b.name)}. ${b.line}</div>` : ""}</section>`;
-}
-function relicView() {
+function relicView(back: () => void = play) {
   const m = C.mirror,
-    s = C.stamp;
-  show(
-    "info",
-    `<article>${face(r.path)}${relicText()}<p>${
-      [
-        T.relicHow[0](r.furnaceNeed, 0, 0, 0, 0),
-        T.relicHow[1](
-          m.lag,
-          m.swing,
-          Math.round(m.level * 100),
-          Math.round(r.blockEvery * 10) / 10,
-          m.block,
+    s = C.stamp,
+    { name, line, woke } = T.relics[r.path],
+    b = T.branches[r.path][r.branch],
+    how = [
+      T.relicHow[0](r.furnaceNeed, 0, 0, 0, 0),
+      T.relicHow[1](
+        m.lag,
+        m.swing,
+        Math.round(m.level * 100),
+        Math.round(r.blockEvery * 10) / 10,
+        m.block,
+      ),
+      T.relicHow[2](s.every, Math.round(s.grow * 100), r.rankCap, 0, 0),
+    ][r.path];
+  info(
+    name,
+    row(tool(r.path, 2), relicState()[3], line) +
+      row(ic("info", 32), "", `${how}<br>${T.relicAlone}`) +
+      (r.woken || r.can("wake")
+        ? row(
+            ic("star", 32),
+            "",
+            (r.woken ? T.wokeNow : T.wakesAt(time(C.wake))) + woke,
+          )
+        : "") +
+      (b ? row(icon(3 + r.path * 3 + r.branch), b.name, b.line) : ""),
+    back,
+  );
+}
+function skillView(s: Skill, back: () => void = play) {
+  const [name, action, third] = T.skills[s.id];
+  info(
+    s.awake ? T.awakenings[s.id][0] : name,
+    row(
+      icon(s.id, 48),
+      T.levelN(name, s.l),
+      `${action}. ${T.pause.every(r.interval(s).toFixed(1))}<br>${T.choose.top(third)}`,
+    ) +
+      row(
+        sign("number.damage"),
+        "",
+        T.pause.attack(
+          Math.round(profile(s).damage * (1 + r.stats[0] * C.powerStep)),
         ),
-        T.relicHow[2](s.every, Math.round(s.grow * 100), r.rankCap, 0, 0),
-      ][r.path]
-    }</p><p>${T.relicAlone}</p><button>${T.resume}</button></article>`,
-    [play],
+      ) +
+      (s.awake ? row(ic("star", 32), T.wokeNow, T.awakenings[s.id][1]) : "") +
+      (s.r.length
+        ? s.r
+            .map((i) => row(icon(12 + i), T.runes[i], T.fits[s.id][i]))
+            .join("")
+        : T.runes
+            .map((n, i) =>
+              row(
+                icon(12 + i),
+                `${n} ${refusal(s, i) ? "" : ic("check", 20, "good")}`,
+                refusal(s, i) || T.fits[s.id][i],
+              ),
+            )
+            .join("")),
+    back,
   );
 }
 function pause() {
   if (mode === "pause") return play();
   if (mode !== "play") return;
+  const b = T.branches[r.path][r.branch],
+    n = T.nights[r.tonight];
   show(
     "pause",
-    `<article><h2>${T.pause.head(time(r.t))}</h2>
- <div class="who">${bust(r.path)}<div class="about">${build()}<div class="line">${r.stage ? nameOf(r.stage) + (r.stage.rank > 1 ? " · " + T.end.nextRank(r.stage.rank) : "") + [...r.stage.rules.map((v) => T.districts[v].law), ...T.ranks.slice(1, r.stage.rank).map((v) => "+ " + v)].map((v) => `<div>${v}</div>`).join("") : `${T.nights[r.tonight]?.name ?? ""}<div class="bad">▼ ${T.nights[r.tonight]?.bad ?? "-"}</div><div class="good">▲ ${T.nights[r.tonight]?.good ?? "-"}</div>`}</div>
- <div class="line">${T.stats.map((n, i) => n + ": " + (r.stats[i] ? T.pause.full : T.pause.empty)).join("<br>")}</div></div></div>
- <div class="scroll">${relicText()}<small>${T.pause.tap}</small>${r.skills
-   .map(
-     (s) =>
-       `<details><summary>${icon(s.id)} ${T.levelN(T.skills[s.id][0], s.l)} · ${s.r.length ? T.runes[s.r[0]] : T.pause.noRune}${s.awake ? " · " + T.pause.awake : ""}</summary>${explain(s)}</details>`,
-   )
-   .join("")}</div>
- <div class="go"><button class="main">${T.resume}</button><button class="sub">${T.pause.words}</button><button class="sub">${T.hud.map}</button><button class="sub">${T.pause.settings}</button><button class="sub">${T.pause.leave}</button></div></article>`,
-    [play, glossary, mapView, () => options(pauseBack), leave],
+    `<article>${bar(T.pause.head(time(r.t)), false)}
+<div class="face">${face(r.path)}<div class="say"><strong>${T.trades[r.path]}</strong>${b ? `<span>${b.name}</span>` : ""}</div></div>
+<div class="skills"><button aria-label="${T.relics[r.path].name}">${tool(r.path, 2)}${ic(r.woken ? "star" : "info", 20)}</button>${r.skills
+      .map(
+        (s) =>
+          `<button aria-label="${T.levelN(T.skills[s.id][0], s.l)}${s.awake ? ", " + T.pause.awake : ""}">${icon(s.id, 48)}<span class="foot">${pips(s.l, 3)}${s.r.map((i) => icon(12 + i)).join("")}</span></button>`,
+      )
+      .join("")}</div>
+<div class="menu">${tile(ic("book", 32), T.pause.words)}${tile(sign("action.map"), T.hud.map)}${tile(sign("action.settings"), T.pause.settings)}${tile(ic("exit", 32), T.pause.leave)}</div>
+<div class="go"><button class="main">${T.resume}</button></div></article>`,
+    [
+      () =>
+        info(
+          r.stage ? nameOf(r.stage) : T.home.free,
+          (r.stage
+            ? [
+                ...r.stage.rules.map((v) => T.districts[v].law),
+                ...T.ranks.slice(1, r.stage.rank),
+              ]
+                .map((v) => row(ic("warn", 32), "", v))
+                .join("") || row(ic("check", 32), "", T.map.noRule)
+            : n
+              ? row(nightSign(r.tonight), n.name, both(n))
+              : "") +
+            (b
+              ? row(icon(3 + r.path * 3 + r.branch), b.name, b.line)
+              : !r.stage || r.can("branch")
+                ? row(
+                    ic("arrow", 32),
+                    "",
+                    r.stage ? T.pause.pathHalf : T.pause.pathAfterClock,
+                  )
+                : "") +
+            T.stats
+              .map((v, i) =>
+                row(
+                  sign(["number.damage", "number.speed", "number.defence"][i]),
+                  v,
+                  r.stats[i] ? T.pause.full : T.pause.empty,
+                ),
+              )
+              .join(""),
+          pauseBack,
+        ),
+      () => relicView(pauseBack),
+      ...r.skills.map((s) => () => skillView(s, pauseBack)),
+      glossary,
+      () => mapView(pauseBack),
+      () => options(pauseBack),
+      leave,
+      play,
+    ],
   );
 }
 function leave() {
   show(
-    "info",
-    `<article><h2>${T.pause.leaveHead}</h2><p>${T.pause.leaveLine}</p><div class="go"><button class="sub">${T.resume}</button><button class="main">${T.pause.leave}</button></div></article>`,
+    "ask",
+    `<article>${bar(T.pause.leaveHead, true, false)}<div class="anvil">${ic("exit", 96)}</div><p>${T.pause.leaveLine}</p><div class="go"><button class="main">${T.pause.leave}</button></div></article>`,
     [
-      play,
+      pauseBack,
       () => {
         r.cause = "left";
         r.attack = "";
@@ -592,67 +750,112 @@ function leave() {
     ],
   );
 }
-// Every word the game uses for states, meetings and runes.
+// Every state, meeting and rune as a picture with its name. Tap one to read it.
 function glossary() {
-  const row = (id: number, name: string, line: string) =>
-    `<section>${icon(id)} <strong>${name}</strong><div>${line}</div></section>`;
+  const items: { art: string; name: string; line: string }[] = [
+    ...T.states.map((s, i) => ({
+      art: sign("state." + ["burning", "soot", "marked", "cracked"][i]),
+      ...s,
+    })),
+    ...T.reactions.map((s, i) => ({
+      art: sign(
+        "reaction." +
+          [
+            "sootBlast",
+            "secondCut",
+            "shatter",
+            "sootCloud",
+            "hotGlass",
+            "brokenWax",
+          ][i],
+      ),
+      name: s.name,
+      line: `${s.line}. ${T.words.rest(C.react.rest)}`,
+    })),
+    ...T.runes.map((name, i) => ({
+      art: icon(12 + i, 24),
+      name,
+      line: `${T.runeLines[i]}.<br>${T.words.works}${T.skills
+        .filter((_, k) => C.fits[k].includes(i))
+        .map((s) => s[0])
+        .join(", ")}.<br>${T.words.others}${T.refuse[i]}`,
+    })),
+  ];
+  const story = (
+      r.stage
+        ? [
+            r.can("wake") ? [C.wake, T.words.wake] : [],
+            [C.mini, r.can("branch") ? T.words.slotPath : T.words.slot],
+            r.can("awaken") ? [C.awaken, T.words.awaken] : [],
+            r.stage.boss >= 0
+              ? [C.final, T.enemies[r.stage.boss]]
+              : [C.duration, T.words.through],
+          ]
+        : [
+            [C.wake, T.words.wake],
+            [C.mini, T.words.clock],
+            [C.awaken, T.words.awaken],
+            [C.final, T.words.cabinet],
+          ]
+    ) as [number, string][],
+    dangers = [
+      T.words.list[0],
+      T.words.giant[!r.stage ? "rune" : r.can("rune") ? "both" : "gear"],
+      ...T.words.list.slice(1),
+    ];
   show(
     "words",
-    `<article><h2>${T.words.head}</h2><div class="scroll">
- <h3>${T.words.states}</h3>${T.states.map((s, i) => row([15, 4, 10, 25][i], s.name, s.line)).join("")}
- <h3>${T.words.meet}</h3>${T.reactions.map((s, i) => row([15, 6, 1, 17, 6, 10][i], s.name, s.line)).join("")}
- <p>${T.words.rest(C.react.rest)}</p>
- <h3>${T.words.runes}</h3>${T.runes
-   .map((name, i) =>
-     row(
-       12 + i,
-       name,
-       `${T.runeLines[i]}<br><small>${T.words.works}${T.skills
-         .filter((_, k) => C.fits[k].includes(i))
-         .map((s) => s[0])
-         .join(", ")}<br>${T.words.others}${T.refuse[i]}</small>`,
-     ),
-   )
-   .join("")}
- <h3>${T.words.night}</h3>
- <p>${(r.stage
-   ? [
-       r.can("wake") ? time(C.wake) + " " + T.words.wake : "",
-       time(C.mini) + " " + (r.can("branch") ? T.words.slotPath : T.words.slot),
-       r.can("awaken") ? time(C.awaken) + " " + T.words.awaken : "",
-       r.stage.boss >= 0
-         ? time(C.final) + " " + T.enemies[r.stage.boss]
-         : time(C.duration) + " " + T.words.through,
-     ]
-   : [
-       time(C.wake) + " " + T.words.wake,
-       time(C.mini) + " " + T.words.clock,
-       time(C.awaken) + " " + T.words.awaken,
-       time(C.final) + " " + T.words.cabinet,
-     ]
- )
-   .filter(Boolean)
-   .join("<br>")}</p>
- <h3>${T.words.danger}</h3>
- <p>${[T.words.list[0], T.words.giant[!r.stage ? "rune" : r.can("rune") ? "both" : "gear"], ...T.words.list.slice(1)].join("<br>")}</p></div>
- <button>${T.back}</button></article>`,
-    [pauseBack],
+    `<article>${bar(T.words.head)}<div class="scroll skills">${items.map((v) => `<button>${v.art}<span>${v.name}</span></button>`).join("")}</div></article>`,
+    [
+      pauseBack,
+      () =>
+        info(
+          T.words.head,
+          `<h3>${T.words.night}</h3>` +
+            story
+              .filter((v) => v.length)
+              .map(([at, line]) => row(ic("clock", 32), time(at), line))
+              .join("") +
+            `<h3>${T.words.danger}</h3>` +
+            dangers
+              .map((line, i) =>
+                row(
+                  [
+                    ic("spark", 32),
+                    ic("giant", 32),
+                    sign("danger.dash"),
+                    sign("danger.circle"),
+                    ic("near", 32),
+                    ic("info", 32),
+                  ][i],
+                  "",
+                  line,
+                ),
+              )
+              .join(""),
+          glossary,
+        ),
+      ...items.map((v) => () => info(v.name, row(v.art, "", v.line), glossary)),
+    ],
   );
 }
 function pauseBack() {
   mode = "play";
   pause();
 }
-function options(back: () => void) {
+// The save tools are only offered from home. They would pull a run apart.
+function options(back: () => void, atHome = false) {
+  const again = () => options(back, atHome);
   show(
     "settings",
-    `<article><h2>${T.settings.head}</h2><div class="pref langs"><span>${T.settings.language}</span><button class="sub" aria-pressed="${save.lang === "en"}">${T.languages[0]}</button><button class="sub" aria-pressed="${save.lang === "th"}">${T.languages[1]}</button></div>${settings()}<div class="go"><button class="main">${T.back}</button></div></article>`,
+    `<article>${bar(T.settings.head, true, false)}<div class="scroll"><div class="pref langs"><span>${T.settings.language}</span><button aria-pressed="${save.lang === "en"}">${T.languages[0]}</button><button aria-pressed="${save.lang === "th"}">${T.languages[1]}</button></div>${settings()}</div>${atHome ? `<div class="menu">${tile(ic("save", 32), T.home.save, 'id="saves"')}${tile(ic("info", 32), T.home.credits, 'id="credits"')}</div>` : ""}</article>`,
     [
+      back,
       ...(["en", "th"] as const).map((code) => () => {
         talk(code);
-        options(back);
+        again();
       }),
-      back,
+      ...(atHome ? [() => hub.saveView(again), () => credits(again)] : []),
     ],
   );
   main.querySelectorAll("input").forEach(
@@ -667,29 +870,64 @@ function options(back: () => void) {
       }),
   );
 }
-function mapView() {
-  const e = C.map.stops[r.event];
+function mapView(back: () => void = play) {
+  const e = C.map.stops[r.event],
+    key = (picture: string, word: string) =>
+      `<span class="chip">${picture}<span>${word}</span></span>`,
+    bit = (path: string, fill: string) =>
+      `<svg class="ic" width="24" height="24" viewBox="-10 -10 20 20" aria-hidden="true"><path d="${path}" fill="${fill}" stroke="#10171b"/></svg>`;
   show(
     "map",
-    r.stage
-      ? `<article><h2>${T.chart.head}</h2>${chart(r, C.map.large)}<div>▲ ${T.chart.you}　♛ ${T.chart.boss}　▧ ${T.chart.crowd}　■ ${T.chart.drop}</div><p>${r.stage.rules.map((v) => T.districts[v].law).join("<br>") || T.chart.noRule}</p><button>${T.resume}</button></article>`
-      : `<article><h2>${T.chart.head}</h2>${chart(r, C.map.large)}
- <div>▲ ${T.chart.you}　♛ ${T.chart.boss}　▧ ${T.chart.crowd}</div><div>◇ ${T.chart.gift}　◆ ${T.risk}</div>
- ${C.map.stops.map((_, i) => "<div>" + ["1", "2", "3"][i] + " " + T.stops[i] + ": " + reward(i) + "</div>").join("")}<div>◆ ${T.risk}: ${T.chart.risk} (${r.settled ? T.chart.used : r.risky ? T.chart.open : T.chart.opens(time(C.risk.start))})</div>
- <p>${e ? T.stops[r.event] + ": " + T.hud.ends(Math.ceil(e.start + C.map.duration - r.t)) : T.chart.optional}<br>${T.chart.stay(C.map.hold)}</p><button>${T.resume}</button></article>`,
-    [play],
-  );
-}
-function skillView(s: Skill) {
-  show(
-    "info",
-    `<article>${explain(s)}<p>${T.pause.attack(Math.round(profile(s).damage * (1 + r.stats[0] * C.powerStep)))}</p>${s.r.length ? "" : `<div class="fitsList">${T.runes.map((n, i) => `<div class="${refusal(s, i) ? "no" : "yes"}">${icon(12 + i)} ${n}: ${refusal(s, i) || T.fits[s.id][i]}</div>`).join("")}</div>`}<button>${T.resume}</button></article>`,
-    [play],
+    `<article>${bar(T.chart.head)}<div class="chart">${chart(r, C.map.large)}</div>
+<div class="chips">${key(bit("M0 -7L6 5L0 3L-6 5Z", "#89fff1"), T.chart.you)}${key(bit("M-7 -5L-3 0L0 -6L3 0L7 -5L6 5H-6Z", "#ff6876"), T.chart.boss)}${key(bit("M-7 -7H7V7H-7Z", "#e99163"), T.chart.crowd)}${key(r.stage ? bit("M-5 -5H5V5H-5Z", "#8fe0b4") : bit("M0 -9L9 0L0 9L-9 0Z", "#ffcf54"), r.stage ? T.chart.drop : T.chart.gift)}</div>
+<div class="go"><button class="main">${T.resume}</button></div></article>`,
+    [
+      back,
+      () =>
+        info(
+          T.chart.head,
+          r.stage
+            ? r.stage.rules
+                .map((v) =>
+                  row(
+                    sign(["law.lamp", "law.steam", "law.tram"][v]),
+                    "",
+                    T.districts[v].law,
+                  ),
+                )
+                .join("") || `<p>${T.chart.noRule}</p>`
+            : C.map.stops
+                .map((_, i) =>
+                  row(
+                    ic("gift", 32),
+                    `${i + 1} ${T.stops[i]}`,
+                    reward(i) +
+                      (i === r.event
+                        ? ". " +
+                          T.hud.ends(Math.ceil(e.start + C.map.duration - r.t))
+                        : ""),
+                  ),
+                )
+                .join("") +
+                row(
+                  ic("spark", 32),
+                  T.risk,
+                  `${T.chart.risk}, ${r.settled ? T.chart.used : r.risky ? T.chart.open : T.chart.opens(time(C.risk.start))}`,
+                ) +
+                `<p>${T.chart.optional}. ${T.chart.stay(C.map.hold)}</p>`,
+          () => mapView(back),
+        ),
+      play,
+    ],
   );
 }
 // Who or what struck last.
 const whoHit = () =>
   r.source < 0 ? T.street[-r.source - 1] : T.enemies[r.source];
+const foe = () =>
+  r.source < 0
+    ? sign(["danger.scald", "danger.grate", "law.tram"][-r.source - 1])
+    : figure(bodies[r.source]);
 function end() {
   r.lootStep(0, true);
   const win = r.won && !r.cause,
@@ -728,6 +966,7 @@ function end() {
         : "");
   // Rewards are stored before anything is shown.
   let kept = "",
+    more = "",
     actions: (() => void)[],
     buttons: string,
     fresh = false;
@@ -749,15 +988,36 @@ function end() {
       items.push(gift);
     }
     fresh = got.record;
-    kept = `<div class="kept"><div>${T.end.got} ${thing("coin")} +${got.coins} ${thing("scrap")} +${got.scrap + bits}${got.rate < 1 ? ` <small>${T.end.cut(Math.round(got.rate * 100))}</small>` : ""}</div><div class="row">${items
-      .slice(0, 7)
-      .map(
-        (i) =>
-          `<span class="frame r${i.rarity}" title="${gear.title(i)}">${hub.itemIcon(i)}<small style="color:${gear.rarities[i.rarity].color}">${gear.rarities[i.rarity].shape}</small></span>`,
-      )
+    const most = 6;
+    kept = `<div class="chips">${chip(thing("coin"), "+" + got.coins, T.coins(""))}${chip(thing("scrap"), "+" + (got.scrap + bits), T.scrap(""))}${got.rate < 1 ? chip(ic("down", 24, "bad"), Math.round(got.rate * 100) + "%", T.end.cut(Math.round(got.rate * 100))) : ""}</div><div class="loots">${items
+      .slice(0, most)
+      .map((i) => hub.frame(i) + sr(hub.itemName(i)))
       .join(
         "",
-      )}${items.length > 7 ? `<span>+${items.length - 7}</span>` : ""}</div>${done.map((v) => `<div class="good">✓ ${v.text} ${thing("coin")} +${v.coins}${v.night >= 0 ? `<br>${T.end.night(T.nights[v.night].name)}` : ""}</div>`).join("")}${learned.map((c) => `<div class="good">${T.end.memory(T.memories[c].name)}</div>`).join("")}${melted ? `<small>${T.end.melted(melted)}</small>` : ""}</div>`;
+      )}${items.length > most ? `<span>+${items.length - most}</span>` : ""}${learned.map((c) => `<span class="chip">${memoryArt(gear.memories[c].art)}${sr(T.end.memory(T.memories[c].name))}</span>`).join("")}</div>${
+      done.length
+        ? `<div class="chips">${done.map((v) => chip(ic("check", 24, "good") + thing("coin"), "+" + v.coins, v.text) + (v.night >= 0 ? chip(ic("star"), "", T.end.night(T.nights[v.night].name)) : "")).join("")}</div>`
+        : ""
+    }`;
+    more =
+      done
+        .map((v) =>
+          row(
+            ic("check", 32, "good"),
+            v.text,
+            v.night >= 0 ? T.end.night(T.nights[v.night].name) : "",
+          ),
+        )
+        .join("") +
+      learned
+        .map((c) => row(thing("memory"), T.memories[c].name, T.memories[c].act))
+        .join("") +
+      items.map((i) => row(hub.frame(i, 1), hub.itemName(i), "")).join("") +
+      (got.rate < 1
+        ? row(ic("down", 32), "", T.end.cut(Math.round(got.rate * 100)))
+        : "") +
+      (melted ? row(thing("scrap"), "", T.end.melted(melted)) : "") +
+      hub.goalList(3);
     const next = stage(here.level + 1),
       again = () => {
         going = here;
@@ -766,10 +1026,10 @@ function end() {
       story = here.rank === 1,
       higher = here.rank < ranks.length,
       onward = win && (story || higher);
-    buttons = `<button class="sub">${T.end.stages}</button><button class="sub">${T.end.gear}</button>${onward ? `<button class="sub">${T.again}</button>` : ""}<button class="main">${onward ? (story ? T.end.nextStage(next.floor ? T.floor(next.floor) : next.key) : T.end.nextRank(here.rank + 1)) : T.again} ›</button>`;
+    buttons = `${tile(sign("action.map"), T.end.stages)}${tile(ic("bag", 32), T.end.gear)}${onward ? tile(ic("again", 32), T.again) : ""}<button class="main">${onward ? T.next : T.again}</button>`;
     actions = [
-      () => hub.map(Math.min(here.level, saves.reached(save))),
-      () => hub.gearView(0, "", () => hub.map()),
+      () => hub.map(Math.min(here.level, saves.reached(save)), 0, false),
+      () => hub.gearView(0, "", card),
       ...(onward
         ? [again, () => hub.map(story ? next.level : here.level)]
         : [again]),
@@ -787,8 +1047,8 @@ function end() {
       purse,
     });
     fresh &&= win || before > 0;
-    kept = `<div class="kept">${T.end.got} ${thing("coin")} +${purse} · <small>${T.end.total(save.coins)}</small></div>`;
-    buttons = `<button class="sub">${T.end.home}</button><button class="sub">${T.end.trade}</button><button class="main">${T.again} ›</button>`;
+    kept = `<div class="chips">${chip(thing("coin"), "+" + purse, T.end.total(save.coins))}</div>`;
+    buttons = `${tile(ic("back", 32), T.end.home)}${tile(ic("crowd", 32), T.end.trade)}<button class="main">${T.again}</button>`;
     actions = [
       home,
       () => trade(),
@@ -799,26 +1059,50 @@ function end() {
     ];
   }
   saves.keep(save);
+  // Who ended it, and how much of the boss was left.
+  const ending = win
+      ? here && here.boss >= 0
+        ? `${ic("check", 32, "good")}${figure(bodies[here.boss])}`
+        : sign("number.goal", 64)
+      : r.cause === "left"
+        ? ic("exit", 48)
+        : r.cause === "fog"
+          ? sign("number.time", 48)
+          : foe() + ic("arrow", 32, "bad"),
+    ratio = left
+      ? Math.max(1, Math.round((100 * left.hp) / (left.most ?? left.hp)))
+      : 0;
+  const foeIcon = () => (win ? sign("number.goal") : foe());
+  let shown = false;
   const card = () => {
     show(
       "end",
-      `<article><h2>${win ? (here ? T.end.clear : T.end.dawn) : T.end.lost}</h2>
- <div class="who">${(here ? face : bust)(r.path, win ? "calm" : "hurt")}<div class="about">${here ? `<div class="build"><strong>${nameOf(here)}${here.rank > 1 ? "<br>" + T.end.nextRank(here.rank) : ""}</strong></div>` : build(true)}
- <div class="line">${why}</div>
- <div class="line">${time(r.t)} · ${T.hud.level(r.level)}<br>${T.end.kills(r.kills)}</div>${fresh ? `<div class="good">${T.end.record}</div>` : ""}</div></div>
- ${kept}
- <div class="damage">${T.end.damage}</div><div class="bars">${rows
-   .slice(0, 6)
-   .filter(([, n]) => n > 0)
-   .map(
-     ([name, n]) =>
-       `<div style="--n:${n / rows[0][1]}"><span>${name}</span><b>${Math.round((100 * n) / total)}%</b></div>`,
-   )
-   .join("")}</div>
- ${here ? hub.goalList(1) : ""}
- <div class="go">${buttons}</div></article>`,
-      actions,
+      `<article>${bar(win ? (here ? T.end.clear : T.end.dawn) : T.end.lost, false)}
+<div class="face">${win ? "" : ending}${face(r.path, win ? "calm" : "hurt")}${win ? ending : ""}${sr(why)}</div>
+${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%</strong><span class="fill" style="--n:${ratio / 100}"></span></div>` : ""}
+<div class="chips">${chip(sign("number.time"), time(r.t))}${chip(ic("crowd"), r.kills, T.end.kills(r.kills))}${fresh ? chip(ic("crown"), T.end.record) : ""}</div>
+<div class="loots kept">${kept}</div>
+<div class="go">${buttons}</div></article>`,
+      [
+        () =>
+          info(
+            here ? nameOf(here) : T.home.free,
+            row(foeIcon(), "", why) +
+              `<h3>${T.damageBy}</h3><div class="bars">${rows
+                .filter(([, n]) => n > 0)
+                .map(
+                  ([name, n]) =>
+                    `<div style="--n:${n / rows[0][1]}"><span>${name}</span><span>${Math.round((100 * n) / total)}%</span></div>`,
+                )
+                .join("")}</div>` +
+              more,
+            card,
+          ),
+        ...actions,
+      ],
     );
+    if (shown) return;
+    shown = true;
     // Fingers still steering when the run ends must not press a button.
     const go = main.querySelector<HTMLElement>(".go")!;
     go.inert = true;
@@ -860,7 +1144,7 @@ const gauge = document.createElement("div");
 gauge.id = "gauge";
 gauge.hidden = true;
 gauge.innerHTML =
-  '<span></span><div role="progressbar" ><div></div></div><output></output>';
+  '<span></span><div role="progressbar" ><div></div></div><output class="sr"></output>';
 document.body.append(gauge);
 const track = gauge.querySelector("div")!,
   fill = track.querySelector("div")!;
@@ -868,7 +1152,8 @@ function updateGauge(full = false) {
   const fraction = full ? 1 : r.xp / r.needed;
   gauge.classList.toggle("near", fraction >= C.xp.near);
   gauge.classList.toggle("full", full);
-  gauge.querySelector("span")!.textContent = T.hud.level(r.level);
+  gauge.querySelector("span")!.innerHTML =
+    `<span aria-hidden="true">${r.level}</span>${sr(T.hud.level(r.level))}`;
   const label = T.hud.sparks(Math.floor(r.xp), r.needed);
   if (
     gauge.querySelector("output")!.textContent === label &&
@@ -886,34 +1171,49 @@ function updateGauge(full = false) {
   fill.style.transform = "scaleX(" + fraction + ")";
 }
 hud.innerHTML =
-  '<button id="pause"></button><aside></aside><div id="goal"></div><button id="mini"></button><button id="relic" hidden></button><div id="alerts"></div><div id="point"></div><div id="tags"></div><div id="guide"></div><div id="banner"></div><nav></nav>';
+  '<button id="pause"></button><aside><div class="life"></div><div class="plate" id="clock"></div><div id="goal"></div></aside><button id="mini"></button><button id="relic" hidden></button><div id="alerts"></div><div id="point"></div><div id="tags"></div><div id="guide"></div><div id="banner"></div><nav></nav>';
 const el = (id: string) => document.getElementById(id)!;
 // Words that are only written once. Again whenever the language changes.
 function dub() {
   document.documentElement.lang = T.code;
   document.title = T.title;
-  el("pause").textContent = T.hud.pause;
+  el("pause").innerHTML = sign("action.pause");
+  el("pause").className = "round";
+  el("pause").setAttribute("aria-label", T.hud.pause);
   el("mini").setAttribute("aria-label", T.hud.openMap);
-  hud.querySelector<HTMLElement>("nav")!.dataset.tip = T.hud.tapSkill;
   track.setAttribute("aria-label", T.hud.sparksBar);
   skillKey = "";
   mapAt = -1;
 }
 el("pause").onclick = pause;
-el("mini").onclick = mapView;
-el("relic").onclick = relicView;
-// What just became stronger, in two short lines.
+el("mini").onclick = () => mapView();
+el("relic").onclick = () => relicView();
+// What just became stronger: one picture and its name.
 function flareText(key: string) {
   const b = T.branches[r.path][r.branch],
     s = r.awakened,
-    [name, line] = {
-      wake: [T.hud.awake(T.relics[r.path].name), T.relics[r.path].woke],
-      branch: [b?.name, b?.line],
-      awaken: s ? T.awakenings[s.id] : ["", ""],
-      cap: T.hud.cap,
+    [art, name, line] = {
+      wake: [
+        tool(r.path, 2),
+        T.hud.awake(T.relics[r.path].name),
+        T.relics[r.path].woke,
+      ],
+      branch: [icon(3 + r.path * 3 + r.branch, 48), b?.name, b?.line],
+      awaken: s ? [icon(s.id, 48), ...T.awakenings[s.id]] : ["", "", ""],
+      cap: [ic("star", 48), ...T.hud.cap],
     }[key]!;
-  return `<strong>${name}</strong><div>${line}</div>`;
+  return `${art}<span>${name}</span>${sr(line)}`;
 }
+// Written again only when it changed, so nothing blinks or is read out twice.
+function put(id: string, html: string) {
+  const e = el(id);
+  if (e.dataset.last === html) return;
+  e.dataset.last = html;
+  e.innerHTML = html;
+}
+// A danger may speak in a sentence, but only until its sign is known.
+const warn = (key: string, text: string) =>
+  `<div class="plate red">${sign("danger." + key)}${early("danger." + key) ? `<span>${text}</span>` : sr(text)}</div>`;
 let mapAt = -1,
   skillKey = "",
   was = 0,
@@ -924,37 +1224,48 @@ function status() {
   updateGauge();
   const boss = r.mobs.find((m) => isBoss(m.id));
   const stop = C.map.stops[r.event];
-  const [goal, deadline] = r.stage
-    ? r.stage.boss >= 0 && !r.final
-      ? ([T.hud.bossIn, C.final] as const)
-      : ([r.stage.boss >= 0 ? T.hud.beatIn : T.hud.dawnIn, C.duration] as const)
-    : !r.woken
-      ? ([T.hud.wakesIn(T.relics[r.path].name), C.wake] as const)
-      : !r.mini
-        ? ([T.hud.clockIn, C.mini] as const)
-        : !r.final
-          ? r.t < C.awaken
-            ? ([T.hud.awakenIn, C.awaken] as const)
-            : ([T.hud.cabinetIn, C.final] as const)
-          : ([T.hud.dawnIn, C.duration] as const);
-  const line = `${icon(21, 22)} ${T.hud.health} ${Math.min(Math.ceil(r.hp), Math.round(r.full))}/${Math.round(r.full)}　${icon(22, 22)} ${time(r.t)}<meter min="0" max="${Math.round(r.full)}" value="${Math.ceil(r.hp)}"></meter>`;
-  const a = hud.querySelector("aside")!;
-  if (a.dataset.last !== line) {
-    a.innerHTML = line;
-    a.dataset.last = line;
+  const [goal, deadline, art] = (
+    r.stage
+      ? r.stage.boss >= 0 && !r.final
+        ? [T.hud.bossIn, C.final, figure(bodies[r.stage.boss])]
+        : [
+            r.stage.boss >= 0 ? T.hud.beatIn : T.hud.dawnIn,
+            C.duration,
+            sign("number.goal"),
+          ]
+      : !r.woken
+        ? [T.hud.wakesIn(T.relics[r.path].name), C.wake, tool(r.path)]
+        : !r.mini
+          ? [T.hud.clockIn, C.mini, figure(bodies[3])]
+          : !r.final
+            ? r.t < C.awaken
+              ? [T.hud.awakenIn, C.awaken, ic("star")]
+              : [T.hud.cabinetIn, C.final, figure(bodies[4])]
+            : [T.hud.dawnIn, C.duration, sign("number.goal")]
+  ) as [string, number, string];
+  const life = hud.querySelector<HTMLElement>(".life")!,
+    hp = Math.min(Math.ceil(r.hp), Math.round(r.full)),
+    full = Math.round(r.full),
+    line = hp + "/" + full;
+  if (life.dataset.last !== line + T.code) {
+    life.dataset.last = line + T.code;
+    life.style.setProperty("--n", String(hp / full));
+    life.innerHTML = `${sign("number.health")}<span aria-hidden="true">${line}</span>${sr(T.hud.health + " " + line)}`;
   }
-  el("goal").textContent =
-    (boss
-      ? T.enemies[boss.id] +
-        " · " +
-        (r.stage
-          ? Math.ceil((100 * boss.hp) / (boss.most ?? boss.hp)) + "%"
-          : Math.ceil(boss.hp)) +
-        (boss.doors ? " · " + T.hud.doors(boss.doors) : "") +
-        "\n"
-      : "") + T.hud.left(goal, time(Math.ceil(deadline - r.t)));
+  put("clock", `${sign("number.time")}<span>${time(r.t)}</span>`);
+  if (boss) {
+    const share = Math.ceil((100 * boss.hp) / (boss.most ?? boss.hp));
+    put(
+      "goal",
+      `<div class="plate">${figure(bodies[boss.id])}<span>${r.stage || boss.most ? share + "%" : Math.ceil(boss.hp)}</span>${sr(T.enemies[boss.id])}${boss.doors ? pips(boss.doors, C.doors.count, T.hud.doors(boss.doors)) : ""}<span>${time(Math.ceil(deadline - r.t))}</span></div>`,
+    );
+  } else
+    put(
+      "goal",
+      `<div class="plate">${art}<span>${time(Math.ceil(deadline - r.t))}</span>${sr(goal)}</div>`,
+    );
   if (mapAt < 0 || r.t - mapAt > 0.14) {
-    el("mini").innerHTML = chart(r, C.map.mini) + T.hud.map;
+    el("mini").innerHTML = chart(r, C.map.mini);
     el("point").innerHTML = pointers(r);
     mapAt = r.t;
   }
@@ -964,53 +1275,40 @@ function status() {
       !shielded &&
       r.source > -9 &&
       r.t - r.guarded > C.iframes;
-  el("alerts").innerHTML =
+  const left = (until: number) =>
+    r.hold
+      ? chip("", (C.map.hold - r.hold).toFixed(1) + "s", T.hud.stay(""))
+      : chip("", Math.ceil(until - r.t) + "s", "");
+  put(
+    "alerts",
     (r.ward > r.t
-      ? "<div>" + T.hud.shield(Math.ceil(r.ward - r.t)) + "</div>"
+      ? `<div class="plate">${chip(sign("state.shielded"), Math.ceil(r.ward - r.t) + "s", T.hud.shield(Math.ceil(r.ward - r.t)))}</div>`
       : "") +
-    (shielded ? "<div>" + T.hud.blocked + "</div>" : "") +
-    (hit
-      ? '<div class="red">' +
-        T.hud.hit(
-          whoHit(),
-          r.attack ? T.attacks[r.attack] : "",
-          T.directions[r.direction],
-        ) +
-        "</div>"
-      : "") +
-    (r.tram && r.t < r.tram.end
-      ? `<div class="red">⚠ ${T.hud.tram}</div>`
-      : r.steam || r.vents.length
-        ? `<div class="red">⚠ ${T.hud.steam}</div>`
-        : boss
-          ? `<div class="red">⚠ ${T.hud.blast}</div>`
-          : stop
-            ? "<div>◇ " +
-              T.stops[r.event] +
-              " · " +
-              (r.hold
-                ? T.hud.stay((C.map.hold - r.hold).toFixed(1))
-                : T.hud.ends(Math.ceil(stop.start + C.map.duration - r.t))) +
-              "<br>" +
-              reward(r.event) +
-              "</div>"
-            : r.risky
-              ? "<div>◆ " +
-                T.risk +
-                "<br>" +
-                (r.hold
-                  ? T.hud.stay((C.map.hold - r.hold).toFixed(1))
-                  : T.hud.ends(
-                      Math.ceil(C.risk.start + C.map.duration - r.t),
-                    )) +
-                "</div>"
-              : r.until > r.t
-                ? "<div>" + icon(23, 24) + r.message + "</div>"
-                : "");
+      (shielded
+        ? `<div class="plate">${tool(1)}${ic("shield")}${sr(T.hud.blocked)}</div>`
+        : "") +
+      // Where the hit came from, and who it was.
+      (hit
+        ? `<div class="plate red">${r.direction < 8 ? `<span style="rotate:${r.direction * 45}deg">${ic("arrow")}</span>` : ""}${foe()}${sr(T.hud.hit(whoHit(), r.attack ? T.attacks[r.attack] : "", T.directions[r.direction]))}</div>`
+        : "") +
+      (r.tram && r.t < r.tram.end
+        ? warn("dash", T.hud.tram)
+        : r.steam || r.vents.length
+          ? warn("grate", T.hud.steam)
+          : boss && r.warning && r.warning.at > r.t
+            ? warn("circle", T.hud.blast)
+            : stop
+              ? `<div class="plate">${ic("gift")}${left(stop.start + C.map.duration)}${sr(T.stops[r.event] + ". " + reward(r.event))}</div>`
+              : r.risky
+                ? `<div class="plate">${ic("spark")}${left(C.risk.start + C.map.duration)}${sr(T.risk)}</div>`
+                : r.until > r.t
+                  ? `<div class="plate">${signOf(r.sign)}${r.amount ? `<span aria-hidden="true">${r.amount}</span>` : ""}${sr(r.message)}</div>`
+                  : ""),
+  );
   const thing = el("relic");
   thing.hidden = false;
   {
-    const [text, share, lit] = relicState(),
+    const [text, share, lit, words] = relicState(),
       key = r.path + text + share.toFixed(2) + lit + r.woken;
     if (thing.dataset.key !== key) {
       thing.dataset.key = key;
@@ -1018,8 +1316,10 @@ function status() {
         ["sooty", "glass", "wax"][r.path] +
         (lit ? " lit" : "") +
         (r.woken ? " woke" : "");
-      thing.setAttribute("aria-label", T.relics[r.path].name + " " + text);
-      thing.innerHTML = `<span class="dial" style="--share:${share}">${tool(r.path)}</span><span>${text}</span>`;
+      thing.setAttribute("aria-label", T.relics[r.path].name + " " + words);
+      thing.style.setProperty("--share", String(share));
+      thing.style.setProperty("--c", tint[r.path]);
+      thing.innerHTML = `<span class="dial">${tool(r.path)}</span><span class="count">${text}</span>`;
     }
   }
   const f = r.flare && r.t - r.flare.at < 2.8 ? r.flare.key : "";
@@ -1037,33 +1337,46 @@ function status() {
       step++;
       stamp = r.t;
     }
-    const text = T.hud.guide[step];
-    if (el("guide").dataset.tip !== text) {
-      el("guide").dataset.tip = text;
-      el("guide").innerHTML = text + ` <button>${T.hud.skip}</button>`;
-      el("guide").querySelector("button")!.onclick = () => (tutorial = false);
+    const text = T.hud.guide[step] ?? "";
+    if (el("guide").dataset.tip !== text + step) {
+      el("guide").dataset.tip = text + step;
+      hud.dataset.lesson = ["drag", "hit", "spark", "map", "bar"][step] ?? "";
+      // Shown by movement first: a dragging hand, or a pulsing sign.
+      el("guide").innerHTML = text
+        ? `<div class="${step ? "point" : "drag"}">${ic(["hand", "blade", "spark", "map", "up"][step], 56)}</div><div class="plate">${text}</div><button>${T.hud.skip}</button>`
+        : "";
+      const skip = el("guide").querySelector("button");
+      if (skip) skip.onclick = () => (tutorial = false);
     }
   } else {
     // First sight of an attack or an object: one line, a few seconds.
     const tip = r.t < r.tipUntil ? r.tip : "";
     if (el("guide").dataset.tip !== tip) {
       el("guide").dataset.tip = tip;
-      el("guide").textContent = tip;
+      hud.dataset.lesson = "";
+      el("guide").innerHTML = tip ? `<div class="plate">${tip}</div>` : "";
     }
   }
   const key = JSON.stringify(r.skills.map((s) => [s.id, s.l, s.r, s.awake]));
   const nav = hud.querySelector("nav")!;
   if (skillKey !== key) {
     skillKey = key;
-    nav.innerHTML = r.skills
-      .map(
-        (s) =>
-          `<button class="${s.awake ? "awake" : ""}" aria-label="${T.hud.skill(T.skills[s.id][0])}">${icon(s.id, 48)}<span class="sockets">${Array.from({ length: C.sockets }, (_, i) => (s.r[i] != null ? icon(12 + s.r[i]) : "◇")).join("")}</span><span class="cool"></span></button>`,
-      )
-      .join("");
-    nav
-      .querySelectorAll("button")
-      .forEach((b, i) => (b.onclick = () => skillView(r.skills[i])));
+    nav.innerHTML =
+      r.skills
+        .map(
+          (s) =>
+            `<button class="${s.awake ? "awake" : ""}" aria-label="${T.hud.skill(T.skills[s.id][0])}">${icon(s.id, 48)}<span class="sockets">${s.r.map((i) => icon(12 + i)).join("")}</span><span class="cool"></span></button>`,
+        )
+        .join("") +
+      (localStorage.tapped || tutorial ? "" : `<span>${T.hud.tapSkill}</span>`);
+    nav.querySelectorAll("button").forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          localStorage.tapped = "1";
+          skillKey = "";
+          skillView(r.skills[i]);
+        }),
+    );
   }
   nav
     .querySelectorAll<HTMLElement>(".cool")
@@ -1074,7 +1387,10 @@ function status() {
             Math.max(0, (r.skills[i].next - r.t) / r.interval(r.skills[i])) +
           "%"),
     );
-  const tags = r.labels.filter((m) => m.until - C.firstUse <= r.t),
+  // One thing at a time: names wait until the big news is over.
+  const tags = (f ? [] : r.labels).filter(
+      (m) => m.until - C.firstUse <= r.t && early("tag." + m.text),
+    ),
     spot = (m: { x: number; y: number }) => [
       Math.max(70, Math.min(innerWidth - 70, innerWidth / 2 + m.x - r.p.x)),
       Math.max(
@@ -1096,24 +1412,17 @@ function status() {
     was = r.collected;
   }
 }
-const backButton = () =>
-  [...main.querySelectorAll<HTMLElement>(".go button")].find(
-    (b) => b.textContent === T.back,
-  );
 onkeydown = (e) => {
   if (e.target instanceof HTMLTextAreaElement) return;
   keys.add(e.code);
   if (e.code === "Escape" && !e.repeat) {
-    if (["info", "map"].includes(mode)) play();
-    else if (mode === "words") pauseBack();
-    else if (["trade", "shop"].includes(mode))
-      mode === "shop" ? trade() : home();
-    // Every other screen's last button goes back or keeps things as they are.
-    else if (["city", "gear", "memories", "saves", "smith"].includes(mode))
-      mode === "city" ? home() : backButton()?.click();
+    // Back is always the same button. A choice in a run has none.
+    const back = main.querySelector<HTMLElement>("[data-back]");
+    if (back) back.click();
     else if (mode === "party" || mode === "versus")
-      main.querySelector<HTMLElement>("button")?.click();
-    else if (mode === "settings") backButton()?.click();
+      main
+        .querySelector<HTMLElement>(mode === "party" ? "button" : ".tile")
+        ?.click();
     else pause();
   }
 };

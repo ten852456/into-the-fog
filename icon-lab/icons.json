@@ -1,0 +1,1786 @@
+{
+ "state.burning": {
+  "x": 0,
+  "y": 0,
+  "size": 32,
+  "meaning": "burning",
+  "text": "states.0.name"
+ },
+ "state.burning@16": {
+  "x": 0,
+  "y": 416,
+  "size": 16,
+  "meaning": "burning",
+  "text": "states.0.name"
+ },
+ "state.soot": {
+  "x": 32,
+  "y": 0,
+  "size": 32,
+  "meaning": "soot",
+  "text": "states.1.name"
+ },
+ "state.soot@16": {
+  "x": 16,
+  "y": 416,
+  "size": 16,
+  "meaning": "soot",
+  "text": "states.1.name"
+ },
+ "state.marked": {
+  "x": 64,
+  "y": 0,
+  "size": 32,
+  "meaning": "marked",
+  "text": "states.2.name"
+ },
+ "state.marked@16": {
+  "x": 32,
+  "y": 416,
+  "size": 16,
+  "meaning": "marked",
+  "text": "states.2.name"
+ },
+ "state.cracked": {
+  "x": 96,
+  "y": 0,
+  "size": 32,
+  "meaning": "cracked",
+  "text": "states.3.name"
+ },
+ "state.cracked@16": {
+  "x": 48,
+  "y": 416,
+  "size": 16,
+  "meaning": "cracked",
+  "text": "states.3.name"
+ },
+ "state.slowed": {
+  "x": 128,
+  "y": 0,
+  "size": 32,
+  "meaning": "slowed",
+  "text": "states.1.line"
+ },
+ "state.slowed@16": {
+  "x": 64,
+  "y": 416,
+  "size": 16,
+  "meaning": "slowed",
+  "text": "states.1.line"
+ },
+ "state.pushed": {
+  "x": 160,
+  "y": 0,
+  "size": 32,
+  "meaning": "pushed",
+  "text": "skills.1.1"
+ },
+ "state.pushed@16": {
+  "x": 80,
+  "y": 416,
+  "size": 16,
+  "meaning": "pushed",
+  "text": "skills.1.1"
+ },
+ "state.shielded": {
+  "x": 192,
+  "y": 0,
+  "size": 32,
+  "meaning": "shielded",
+  "text": "hud.shield"
+ },
+ "state.shielded@16": {
+  "x": 96,
+  "y": 416,
+  "size": 16,
+  "meaning": "shielded",
+  "text": "hud.shield"
+ },
+ "state.stunned": {
+  "x": 224,
+  "y": 0,
+  "size": 32,
+  "meaning": "stunned",
+  "text": null
+ },
+ "state.stunned@16": {
+  "x": 112,
+  "y": 416,
+  "size": 16,
+  "meaning": "stunned",
+  "text": null
+ },
+ "danger.circle": {
+  "x": 0,
+  "y": 32,
+  "size": 32,
+  "meaning": "circle",
+  "text": "hud.blast"
+ },
+ "danger.circle@16": {
+  "x": 128,
+  "y": 416,
+  "size": 16,
+  "meaning": "circle",
+  "text": "hud.blast"
+ },
+ "danger.dash": {
+  "x": 32,
+  "y": 32,
+  "size": 32,
+  "meaning": "Dash lane",
+  "text": "tips.dash"
+ },
+ "danger.dash@16": {
+  "x": 144,
+  "y": 416,
+  "size": 16,
+  "meaning": "Dash lane",
+  "text": "tips.dash"
+ },
+ "danger.scald": {
+  "x": 64,
+  "y": 32,
+  "size": 32,
+  "meaning": "Scald pool",
+  "text": "tips.pool"
+ },
+ "danger.scald@16": {
+  "x": 160,
+  "y": 416,
+  "size": 16,
+  "meaning": "Scald pool",
+  "text": "tips.pool"
+ },
+ "danger.grate": {
+  "x": 96,
+  "y": 32,
+  "size": 32,
+  "meaning": "grate",
+  "text": "street.1"
+ },
+ "danger.grate@16": {
+  "x": 176,
+  "y": 416,
+  "size": 16,
+  "meaning": "grate",
+  "text": "street.1"
+ },
+ "danger.fall": {
+  "x": 128,
+  "y": 32,
+  "size": 32,
+  "meaning": "Falling object",
+  "text": null
+ },
+ "danger.fall@16": {
+  "x": 192,
+  "y": 416,
+  "size": 16,
+  "meaning": "Falling object",
+  "text": null
+ },
+ "danger.boss": {
+  "x": 160,
+  "y": 32,
+  "size": 32,
+  "meaning": "Boss arriving",
+  "text": "hud.bossIn"
+ },
+ "danger.boss@16": {
+  "x": 208,
+  "y": 416,
+  "size": 16,
+  "meaning": "Boss arriving",
+  "text": "hud.bossIn"
+ },
+ "number.health": {
+  "x": 192,
+  "y": 32,
+  "size": 32,
+  "meaning": "health",
+  "text": "hud.health"
+ },
+ "number.health@16": {
+  "x": 224,
+  "y": 416,
+  "size": 16,
+  "meaning": "health",
+  "text": "hud.health"
+ },
+ "number.damage": {
+  "x": 224,
+  "y": 32,
+  "size": 32,
+  "meaning": "damage",
+  "text": "stats.0"
+ },
+ "number.damage@16": {
+  "x": 240,
+  "y": 416,
+  "size": 16,
+  "meaning": "damage",
+  "text": "stats.0"
+ },
+ "number.speed": {
+  "x": 0,
+  "y": 64,
+  "size": 32,
+  "meaning": "speed",
+  "text": "stats.1"
+ },
+ "number.speed@16": {
+  "x": 0,
+  "y": 432,
+  "size": 16,
+  "meaning": "speed",
+  "text": "stats.1"
+ },
+ "number.range": {
+  "x": 32,
+  "y": 64,
+  "size": 32,
+  "meaning": "range",
+  "text": null
+ },
+ "number.range@16": {
+  "x": 16,
+  "y": 432,
+  "size": 16,
+  "meaning": "range",
+  "text": null
+ },
+ "number.area": {
+  "x": 64,
+  "y": 64,
+  "size": 32,
+  "meaning": "area",
+  "text": null
+ },
+ "number.area@16": {
+  "x": 32,
+  "y": 432,
+  "size": 16,
+  "meaning": "area",
+  "text": null
+ },
+ "number.cooldown": {
+  "x": 96,
+  "y": 64,
+  "size": 32,
+  "meaning": "cooldown",
+  "text": "pause.every"
+ },
+ "number.cooldown@16": {
+  "x": 48,
+  "y": 432,
+  "size": 16,
+  "meaning": "cooldown",
+  "text": "pause.every"
+ },
+ "number.defence": {
+  "x": 128,
+  "y": 64,
+  "size": 32,
+  "meaning": "defence",
+  "text": "stats.2"
+ },
+ "number.defence@16": {
+  "x": 64,
+  "y": 432,
+  "size": 16,
+  "meaning": "defence",
+  "text": "stats.2"
+ },
+ "number.coins": {
+  "x": 160,
+  "y": 64,
+  "size": 32,
+  "meaning": "coins",
+  "text": "coins"
+ },
+ "number.coins@16": {
+  "x": 80,
+  "y": 432,
+  "size": 16,
+  "meaning": "coins",
+  "text": "coins"
+ },
+ "number.scrap": {
+  "x": 192,
+  "y": 64,
+  "size": 32,
+  "meaning": "scrap",
+  "text": "scrap"
+ },
+ "number.scrap@16": {
+  "x": 96,
+  "y": 432,
+  "size": 16,
+  "meaning": "scrap",
+  "text": "scrap"
+ },
+ "number.sparks": {
+  "x": 224,
+  "y": 64,
+  "size": 32,
+  "meaning": "sparks",
+  "text": "hud.sparks"
+ },
+ "number.sparks@16": {
+  "x": 112,
+  "y": 432,
+  "size": 16,
+  "meaning": "sparks",
+  "text": "hud.sparks"
+ },
+ "number.power": {
+  "x": 0,
+  "y": 96,
+  "size": 32,
+  "meaning": "power",
+  "text": "gear.power"
+ },
+ "number.power@16": {
+  "x": 128,
+  "y": 432,
+  "size": 16,
+  "meaning": "power",
+  "text": "gear.power"
+ },
+ "number.time": {
+  "x": 32,
+  "y": 96,
+  "size": 32,
+  "meaning": "time",
+  "text": "hud.beatIn"
+ },
+ "number.time@16": {
+  "x": 144,
+  "y": 432,
+  "size": 16,
+  "meaning": "time",
+  "text": "hud.beatIn"
+ },
+ "number.goal": {
+  "x": 64,
+  "y": 96,
+  "size": 32,
+  "meaning": "goal",
+  "text": null
+ },
+ "number.goal@16": {
+  "x": 160,
+  "y": 432,
+  "size": 16,
+  "meaning": "goal",
+  "text": null
+ },
+ "number.dropChance": {
+  "x": 96,
+  "y": 96,
+  "size": 32,
+  "meaning": "dropChance",
+  "text": null
+ },
+ "number.dropChance@16": {
+  "x": 176,
+  "y": 432,
+  "size": 16,
+  "meaning": "dropChance",
+  "text": null
+ },
+ "parent.glass": {
+  "x": 128,
+  "y": 96,
+  "size": 32,
+  "meaning": "glass",
+  "text": "skills.6.0"
+ },
+ "parent.glass@16": {
+  "x": 192,
+  "y": 432,
+  "size": 16,
+  "meaning": "glass",
+  "text": "skills.6.0"
+ },
+ "parent.bell": {
+  "x": 160,
+  "y": 96,
+  "size": 32,
+  "meaning": "bell",
+  "text": "skills.1.0"
+ },
+ "parent.bell@16": {
+  "x": 208,
+  "y": 432,
+  "size": 16,
+  "meaning": "bell",
+  "text": "skills.1.0"
+ },
+ "parent.pull": {
+  "x": 192,
+  "y": 96,
+  "size": 32,
+  "meaning": "pull",
+  "text": "runes.5"
+ },
+ "parent.pull@16": {
+  "x": 224,
+  "y": 432,
+  "size": 16,
+  "meaning": "pull",
+  "text": "runes.5"
+ },
+ "reaction.sootBlast": {
+  "x": 224,
+  "y": 96,
+  "size": 32,
+  "meaning": "Soot Blast",
+  "text": "reactions.0.name",
+  "parents": [
+   "state.soot",
+   "state.burning"
+  ]
+ },
+ "reaction.sootBlast@16": {
+  "x": 240,
+  "y": 432,
+  "size": 16,
+  "meaning": "Soot Blast",
+  "text": "reactions.0.name",
+  "parents": [
+   "state.soot",
+   "state.burning"
+  ]
+ },
+ "reaction.secondCut": {
+  "x": 0,
+  "y": 128,
+  "size": 32,
+  "meaning": "Second Cut",
+  "text": "reactions.1.name",
+  "parents": [
+   "state.marked",
+   "parent.glass"
+  ]
+ },
+ "reaction.secondCut@16": {
+  "x": 0,
+  "y": 448,
+  "size": 16,
+  "meaning": "Second Cut",
+  "text": "reactions.1.name",
+  "parents": [
+   "state.marked",
+   "parent.glass"
+  ]
+ },
+ "reaction.shatter": {
+  "x": 32,
+  "y": 128,
+  "size": 32,
+  "meaning": "Shatter",
+  "text": "reactions.2.name",
+  "parents": [
+   "state.cracked",
+   "parent.bell"
+  ]
+ },
+ "reaction.shatter@16": {
+  "x": 16,
+  "y": 448,
+  "size": 16,
+  "meaning": "Shatter",
+  "text": "reactions.2.name",
+  "parents": [
+   "state.cracked",
+   "parent.bell"
+  ]
+ },
+ "reaction.sootCloud": {
+  "x": 64,
+  "y": 128,
+  "size": 32,
+  "meaning": "Soot Cloud",
+  "text": "reactions.3.name",
+  "parents": [
+   "state.soot",
+   "parent.pull"
+  ]
+ },
+ "reaction.sootCloud@16": {
+  "x": 32,
+  "y": 448,
+  "size": 16,
+  "meaning": "Soot Cloud",
+  "text": "reactions.3.name",
+  "parents": [
+   "state.soot",
+   "parent.pull"
+  ]
+ },
+ "reaction.hotGlass": {
+  "x": 96,
+  "y": 128,
+  "size": 32,
+  "meaning": "Hot Glass",
+  "text": "reactions.4.name",
+  "parents": [
+   "state.burning",
+   "parent.glass"
+  ]
+ },
+ "reaction.hotGlass@16": {
+  "x": 48,
+  "y": 448,
+  "size": 16,
+  "meaning": "Hot Glass",
+  "text": "reactions.4.name",
+  "parents": [
+   "state.burning",
+   "parent.glass"
+  ]
+ },
+ "reaction.brokenWax": {
+  "x": 128,
+  "y": 128,
+  "size": 32,
+  "meaning": "Broken Wax",
+  "text": "reactions.5.name",
+  "parents": [
+   "state.marked",
+   "state.soot"
+  ]
+ },
+ "reaction.brokenWax@16": {
+  "x": 64,
+  "y": 448,
+  "size": 16,
+  "meaning": "Broken Wax",
+  "text": "reactions.5.name",
+  "parents": [
+   "state.marked",
+   "state.soot"
+  ]
+ },
+ "night.closeFog": {
+  "x": 160,
+  "y": 128,
+  "size": 32,
+  "meaning": "Close Fog",
+  "text": "nights.0.name"
+ },
+ "night.closeFog@16": {
+  "x": 80,
+  "y": 448,
+  "size": 16,
+  "meaning": "Close Fog",
+  "text": "nights.0.name"
+ },
+ "night.scissors": {
+  "x": 192,
+  "y": 128,
+  "size": 32,
+  "meaning": "Scissors Night",
+  "text": "nights.1.name"
+ },
+ "night.scissors@16": {
+  "x": 96,
+  "y": 448,
+  "size": 16,
+  "meaning": "Scissors Night",
+  "text": "nights.1.name"
+ },
+ "night.leakingPipes": {
+  "x": 224,
+  "y": 128,
+  "size": 32,
+  "meaning": "Leaking Pipes",
+  "text": "nights.2.name"
+ },
+ "night.leakingPipes@16": {
+  "x": 112,
+  "y": 448,
+  "size": 16,
+  "meaning": "Leaking Pipes",
+  "text": "nights.2.name"
+ },
+ "night.market": {
+  "x": 0,
+  "y": 160,
+  "size": 32,
+  "meaning": "Back-Door Market",
+  "text": "nights.3.name"
+ },
+ "night.market@16": {
+  "x": 128,
+  "y": 448,
+  "size": 16,
+  "meaning": "Back-Door Market",
+  "text": "nights.3.name"
+ },
+ "night.oil": {
+  "x": 32,
+  "y": 160,
+  "size": 32,
+  "meaning": "Oil on the Street",
+  "text": "nights.4.name"
+ },
+ "night.oil@16": {
+  "x": 144,
+  "y": 448,
+  "size": 16,
+  "meaning": "Oil on the Street",
+  "text": "nights.4.name"
+ },
+ "night.crackedMoon": {
+  "x": 64,
+  "y": 160,
+  "size": 32,
+  "meaning": "Cracked Moon",
+  "text": "nights.5.name"
+ },
+ "night.crackedMoon@16": {
+  "x": 160,
+  "y": 448,
+  "size": 16,
+  "meaning": "Cracked Moon",
+  "text": "nights.5.name"
+ },
+ "night.crowded": {
+  "x": 96,
+  "y": 160,
+  "size": 32,
+  "meaning": "Crowded Night",
+  "text": "nights.6.name"
+ },
+ "night.crowded@16": {
+  "x": 176,
+  "y": 448,
+  "size": 16,
+  "meaning": "Crowded Night",
+  "text": "nights.6.name"
+ },
+ "night.boots": {
+  "x": 128,
+  "y": 160,
+  "size": 32,
+  "meaning": "Heavy Boots",
+  "text": "nights.7.name"
+ },
+ "night.boots@16": {
+  "x": 192,
+  "y": 448,
+  "size": 16,
+  "meaning": "Heavy Boots",
+  "text": "nights.7.name"
+ },
+ "rank.twins": {
+  "x": 160,
+  "y": 160,
+  "size": 32,
+  "meaning": "Giants come in pairs",
+  "text": "ranks.1"
+ },
+ "rank.twins@16": {
+  "x": 208,
+  "y": 448,
+  "size": 16,
+  "meaning": "Giants come in pairs",
+  "text": "ranks.1"
+ },
+ "rank.doubleStrike": {
+  "x": 192,
+  "y": 160,
+  "size": 32,
+  "meaning": "The street strikes twice as often",
+  "text": "ranks.2"
+ },
+ "rank.doubleStrike@16": {
+  "x": 224,
+  "y": 448,
+  "size": 16,
+  "meaning": "The street strikes twice as often",
+  "text": "ranks.2"
+ },
+ "rank.visitor": {
+  "x": 224,
+  "y": 160,
+  "size": 32,
+  "meaning": "An enemy from another district joins in",
+  "text": "ranks.3"
+ },
+ "rank.visitor@16": {
+  "x": 240,
+  "y": 448,
+  "size": 16,
+  "meaning": "An enemy from another district joins in",
+  "text": "ranks.3"
+ },
+ "rank.visitingBoss": {
+  "x": 0,
+  "y": 192,
+  "size": 32,
+  "meaning": "Another district's boss visits halfway",
+  "text": "ranks.4"
+ },
+ "rank.visitingBoss@16": {
+  "x": 0,
+  "y": 464,
+  "size": 16,
+  "meaning": "Another district's boss visits halfway",
+  "text": "ranks.4"
+ },
+ "law.lamp": {
+  "x": 32,
+  "y": 192,
+  "size": 32,
+  "meaning": "Light street lamps to rest and slow enemies",
+  "text": "districts.0.law"
+ },
+ "law.lamp@16": {
+  "x": 16,
+  "y": 464,
+  "size": 16,
+  "meaning": "Light street lamps to rest and slow enemies",
+  "text": "districts.0.law"
+ },
+ "law.steam": {
+  "x": 64,
+  "y": 192,
+  "size": 32,
+  "meaning": "Steam grates hurt you and enemies alike",
+  "text": "districts.1.law"
+ },
+ "law.steam@16": {
+  "x": 32,
+  "y": 464,
+  "size": 16,
+  "meaning": "Steam grates hurt you and enemies alike",
+  "text": "districts.1.law"
+ },
+ "law.tram": {
+  "x": 96,
+  "y": 192,
+  "size": 32,
+  "meaning": "The tram crushes everything on the red tracks",
+  "text": "districts.2.law"
+ },
+ "law.tram@16": {
+  "x": 48,
+  "y": 464,
+  "size": 16,
+  "meaning": "The tram crushes everything on the red tracks",
+  "text": "districts.2.law"
+ },
+ "law.below": {
+  "x": 128,
+  "y": 192,
+  "size": 32,
+  "meaning": "The Fog Below",
+  "text": "deep.name"
+ },
+ "law.below@16": {
+  "x": 64,
+  "y": 464,
+  "size": 16,
+  "meaning": "The Fog Below",
+  "text": "deep.name"
+ },
+ "task.whole": {
+  "x": 160,
+  "y": 192,
+  "size": 32,
+  "meaning": "Finish with at least half your health",
+  "text": "tasks.whole"
+ },
+ "task.whole@16": {
+  "x": 80,
+  "y": 464,
+  "size": 16,
+  "meaning": "Finish with at least half your health",
+  "text": "tasks.whole"
+ },
+ "task.big": {
+  "x": 192,
+  "y": 192,
+  "size": 32,
+  "meaning": "Beat every giant",
+  "text": "tasks.big"
+ },
+ "task.big@16": {
+  "x": 96,
+  "y": 464,
+  "size": 16,
+  "meaning": "Beat every giant",
+  "text": "tasks.big"
+ },
+ "task.meet": {
+  "x": 224,
+  "y": 192,
+  "size": 32,
+  "meaning": "Cause 60 reactions",
+  "text": "tasks.meet"
+ },
+ "task.meet@16": {
+  "x": 112,
+  "y": 464,
+  "size": 16,
+  "meaning": "Cause 60 reactions",
+  "text": "tasks.meet"
+ },
+ "task.lamp": {
+  "x": 0,
+  "y": 224,
+  "size": 32,
+  "meaning": "Light 3 street lamps",
+  "text": "tasks.lamp"
+ },
+ "task.lamp@16": {
+  "x": 128,
+  "y": 464,
+  "size": 16,
+  "meaning": "Light 3 street lamps",
+  "text": "tasks.lamp"
+ },
+ "task.vent": {
+  "x": 32,
+  "y": 224,
+  "size": 32,
+  "meaning": "Never get hit by a steam grate",
+  "text": "tasks.vent"
+ },
+ "task.vent@16": {
+  "x": 144,
+  "y": 464,
+  "size": 16,
+  "meaning": "Never get hit by a steam grate",
+  "text": "tasks.vent"
+ },
+ "task.crush": {
+  "x": 64,
+  "y": 224,
+  "size": 32,
+  "meaning": "Let the tram hit 15 enemies",
+  "text": "tasks.crush"
+ },
+ "task.crush@16": {
+  "x": 160,
+  "y": 464,
+  "size": 16,
+  "meaning": "Let the tram hit 15 enemies",
+  "text": "tasks.crush"
+ },
+ "task.boil": {
+  "x": 96,
+  "y": 224,
+  "size": 32,
+  "meaning": "Never get scalded",
+  "text": "tasks.boil"
+ },
+ "task.boil@16": {
+  "x": 176,
+  "y": 464,
+  "size": 16,
+  "meaning": "Never get scalded",
+  "text": "tasks.boil"
+ },
+ "task.swift": {
+  "x": 128,
+  "y": 224,
+  "size": 32,
+  "meaning": "Beat the boss within 45s",
+  "text": "tasks.swift"
+ },
+ "task.swift@16": {
+  "x": 192,
+  "y": 464,
+  "size": 16,
+  "meaning": "Beat the boss within 45s",
+  "text": "tasks.swift"
+ },
+ "slot.tool": {
+  "x": 160,
+  "y": 224,
+  "size": 32,
+  "meaning": "Tool",
+  "text": "slots.0"
+ },
+ "slot.tool@16": {
+  "x": 208,
+  "y": 464,
+  "size": 16,
+  "meaning": "Tool",
+  "text": "slots.0"
+ },
+ "slot.coat": {
+  "x": 192,
+  "y": 224,
+  "size": 32,
+  "meaning": "Coat",
+  "text": "slots.1"
+ },
+ "slot.coat@16": {
+  "x": 224,
+  "y": 464,
+  "size": 16,
+  "meaning": "Coat",
+  "text": "slots.1"
+ },
+ "slot.charm": {
+  "x": 224,
+  "y": 224,
+  "size": 32,
+  "meaning": "Charm",
+  "text": "slots.2"
+ },
+ "slot.charm@16": {
+  "x": 240,
+  "y": 464,
+  "size": 16,
+  "meaning": "Charm",
+  "text": "slots.2"
+ },
+ "trait.soot": {
+  "x": 0,
+  "y": 256,
+  "size": 32,
+  "meaning": "Lingering Soot",
+  "text": "traits.0.name"
+ },
+ "trait.soot@16": {
+  "x": 0,
+  "y": 480,
+  "size": 16,
+  "meaning": "Lingering Soot",
+  "text": "traits.0.name"
+ },
+ "trait.shards": {
+  "x": 32,
+  "y": 256,
+  "size": 32,
+  "meaning": "Flying Shards",
+  "text": "traits.1.name"
+ },
+ "trait.shards@16": {
+  "x": 16,
+  "y": 480,
+  "size": 16,
+  "meaning": "Flying Shards",
+  "text": "traits.1.name"
+ },
+ "trait.mark": {
+  "x": 64,
+  "y": 256,
+  "size": 32,
+  "meaning": "Passed Mark",
+  "text": "traits.2.name"
+ },
+ "trait.mark@16": {
+  "x": 32,
+  "y": 480,
+  "size": 16,
+  "meaning": "Passed Mark",
+  "text": "traits.2.name"
+ },
+ "trait.sparkFire": {
+  "x": 96,
+  "y": 256,
+  "size": 32,
+  "meaning": "Spark Fire",
+  "text": "traits.3.name"
+ },
+ "trait.sparkFire@16": {
+  "x": 48,
+  "y": 480,
+  "size": 16,
+  "meaning": "Spark Fire",
+  "text": "traits.3.name"
+ },
+ "trait.still": {
+  "x": 128,
+  "y": 256,
+  "size": 32,
+  "meaning": "Hold Still",
+  "text": "traits.4.name"
+ },
+ "trait.still@16": {
+  "x": 64,
+  "y": 480,
+  "size": 16,
+  "meaning": "Hold Still",
+  "text": "traits.4.name"
+ },
+ "trait.hot": {
+  "x": 160,
+  "y": 256,
+  "size": 32,
+  "meaning": "Running Hot",
+  "text": "traits.5.name"
+ },
+ "trait.hot@16": {
+  "x": 80,
+  "y": 480,
+  "size": 16,
+  "meaning": "Running Hot",
+  "text": "traits.5.name"
+ },
+ "trait.jolt": {
+  "x": 192,
+  "y": 256,
+  "size": 32,
+  "meaning": "Steam Jolt",
+  "text": "traits.6.name"
+ },
+ "trait.jolt@16": {
+  "x": 96,
+  "y": 480,
+  "size": 16,
+  "meaning": "Steam Jolt",
+  "text": "traits.6.name"
+ },
+ "trait.next": {
+  "x": 224,
+  "y": 256,
+  "size": 32,
+  "meaning": "Next in Line",
+  "text": "traits.7.name"
+ },
+ "trait.next@16": {
+  "x": 112,
+  "y": 480,
+  "size": 16,
+  "meaning": "Next in Line",
+  "text": "traits.7.name"
+ },
+ "trait.twice": {
+  "x": 0,
+  "y": 288,
+  "size": 32,
+  "meaning": "Twice Over",
+  "text": "traits.8.name"
+ },
+ "trait.twice@16": {
+  "x": 128,
+  "y": 480,
+  "size": 16,
+  "meaning": "Twice Over",
+  "text": "traits.8.name"
+ },
+ "trait.load": {
+  "x": 32,
+  "y": 288,
+  "size": 32,
+  "meaning": "Heavy Load",
+  "text": "traits.9.name"
+ },
+ "trait.load@16": {
+  "x": 144,
+  "y": 480,
+  "size": 16,
+  "meaning": "Heavy Load",
+  "text": "traits.9.name"
+ },
+ "own.brush": {
+  "x": 64,
+  "y": 288,
+  "size": 32,
+  "meaning": "Big Brush",
+  "text": "owns.0.name"
+ },
+ "own.brush@16": {
+  "x": 160,
+  "y": 480,
+  "size": 16,
+  "meaning": "Big Brush",
+  "text": "owns.0.name"
+ },
+ "own.stove": {
+  "x": 96,
+  "y": 288,
+  "size": 32,
+  "meaning": "Double Stove",
+  "text": "owns.1.name"
+ },
+ "own.stove@16": {
+  "x": 176,
+  "y": 480,
+  "size": 16,
+  "meaning": "Double Stove",
+  "text": "owns.1.name"
+ },
+ "own.glove": {
+  "x": 128,
+  "y": 288,
+  "size": 32,
+  "meaning": "Glazier's Glove",
+  "text": "owns.2.name"
+ },
+ "own.glove@16": {
+  "x": 192,
+  "y": 480,
+  "size": 16,
+  "meaning": "Glazier's Glove",
+  "text": "owns.2.name"
+ },
+ "own.mirror": {
+  "x": 160,
+  "y": 288,
+  "size": 32,
+  "meaning": "Cracked Hand Mirror",
+  "text": "owns.3.name"
+ },
+ "own.mirror@16": {
+  "x": 208,
+  "y": 480,
+  "size": 16,
+  "meaning": "Cracked Hand Mirror",
+  "text": "owns.3.name"
+ },
+ "own.cape": {
+  "x": 192,
+  "y": 288,
+  "size": 32,
+  "meaning": "Mail Cape",
+  "text": "owns.4.name"
+ },
+ "own.cape@16": {
+  "x": 224,
+  "y": 480,
+  "size": 16,
+  "meaning": "Mail Cape",
+  "text": "owns.4.name"
+ },
+ "own.stamp": {
+  "x": 224,
+  "y": 288,
+  "size": 32,
+  "meaning": "Long Stamp",
+  "text": "owns.5.name"
+ },
+ "own.stamp@16": {
+  "x": 240,
+  "y": 480,
+  "size": 16,
+  "meaning": "Long Stamp",
+  "text": "owns.5.name"
+ },
+ "gear.empty": {
+  "x": 0,
+  "y": 320,
+  "size": 32,
+  "meaning": "empty",
+  "text": "gear.noCard"
+ },
+ "gear.empty@16": {
+  "x": 0,
+  "y": 496,
+  "size": 16,
+  "meaning": "empty",
+  "text": "gear.noCard"
+ },
+ "gear.socket": {
+  "x": 32,
+  "y": 320,
+  "size": 32,
+  "meaning": "Occupied socket",
+  "text": "gear.memory"
+ },
+ "gear.socket@16": {
+  "x": 16,
+  "y": 496,
+  "size": 16,
+  "meaning": "Occupied socket",
+  "text": "gear.memory"
+ },
+ "gear.better": {
+  "x": 64,
+  "y": 320,
+  "size": 32,
+  "meaning": "better",
+  "text": "gear.better"
+ },
+ "gear.better@16": {
+  "x": 32,
+  "y": 496,
+  "size": 16,
+  "meaning": "better",
+  "text": "gear.better"
+ },
+ "gear.worse": {
+  "x": 96,
+  "y": 320,
+  "size": 32,
+  "meaning": "worse",
+  "text": "gear.worse"
+ },
+ "gear.worse@16": {
+  "x": 48,
+  "y": 496,
+  "size": 16,
+  "meaning": "worse",
+  "text": "gear.worse"
+ },
+ "action.info": {
+  "x": 128,
+  "y": 320,
+  "size": 32,
+  "meaning": "info",
+  "text": "words.head"
+ },
+ "action.info@16": {
+  "x": 64,
+  "y": 496,
+  "size": 16,
+  "meaning": "info",
+  "text": "words.head"
+ },
+ "action.forge": {
+  "x": 160,
+  "y": 320,
+  "size": 32,
+  "meaning": "forge",
+  "text": "gear.forge"
+ },
+ "action.forge@16": {
+  "x": 80,
+  "y": 496,
+  "size": 16,
+  "meaning": "forge",
+  "text": "gear.forge"
+ },
+ "action.reroll": {
+  "x": 192,
+  "y": 320,
+  "size": 32,
+  "meaning": "reroll",
+  "text": "gear.reroll"
+ },
+ "action.reroll@16": {
+  "x": 96,
+  "y": 496,
+  "size": 16,
+  "meaning": "reroll",
+  "text": "gear.reroll"
+ },
+ "action.scrap": {
+  "x": 224,
+  "y": 320,
+  "size": 32,
+  "meaning": "scrap",
+  "text": "gear.junk"
+ },
+ "action.scrap@16": {
+  "x": 112,
+  "y": 496,
+  "size": 16,
+  "meaning": "scrap",
+  "text": "gear.junk"
+ },
+ "action.wear": {
+  "x": 0,
+  "y": 352,
+  "size": 32,
+  "meaning": "wear",
+  "text": "gear.wear"
+ },
+ "action.wear@16": {
+  "x": 128,
+  "y": 496,
+  "size": 16,
+  "meaning": "wear",
+  "text": "gear.wear"
+ },
+ "action.compare": {
+  "x": 32,
+  "y": 352,
+  "size": 32,
+  "meaning": "compare",
+  "text": "gear.compare"
+ },
+ "action.compare@16": {
+  "x": 144,
+  "y": 496,
+  "size": 16,
+  "meaning": "compare",
+  "text": "gear.compare"
+ },
+ "action.lock": {
+  "x": 64,
+  "y": 352,
+  "size": 32,
+  "meaning": "lock",
+  "text": "reroll.lock"
+ },
+ "action.lock@16": {
+  "x": 160,
+  "y": 496,
+  "size": 16,
+  "meaning": "lock",
+  "text": "reroll.lock"
+ },
+ "action.back": {
+  "x": 96,
+  "y": 352,
+  "size": 32,
+  "meaning": "back",
+  "text": "back"
+ },
+ "action.back@16": {
+  "x": 176,
+  "y": 496,
+  "size": 16,
+  "meaning": "back",
+  "text": "back"
+ },
+ "action.pause": {
+  "x": 128,
+  "y": 352,
+  "size": 32,
+  "meaning": "pause",
+  "text": "hud.pause"
+ },
+ "action.pause@16": {
+  "x": 192,
+  "y": 496,
+  "size": 16,
+  "meaning": "pause",
+  "text": "hud.pause"
+ },
+ "action.map": {
+  "x": 160,
+  "y": 352,
+  "size": 32,
+  "meaning": "map",
+  "text": "hud.map"
+ },
+ "action.map@16": {
+  "x": 208,
+  "y": 496,
+  "size": 16,
+  "meaning": "map",
+  "text": "hud.map"
+ },
+ "action.sound": {
+  "x": 192,
+  "y": 352,
+  "size": 32,
+  "meaning": "sound",
+  "text": "settings.effects"
+ },
+ "action.sound@16": {
+  "x": 224,
+  "y": 496,
+  "size": 16,
+  "meaning": "sound",
+  "text": "settings.effects"
+ },
+ "action.settings": {
+  "x": 224,
+  "y": 352,
+  "size": 32,
+  "meaning": "settings",
+  "text": "settings.head"
+ },
+ "action.settings@16": {
+  "x": 240,
+  "y": 496,
+  "size": 16,
+  "meaning": "settings",
+  "text": "settings.head"
+ },
+ "trade.close": {
+  "x": 0,
+  "y": 384,
+  "size": 32,
+  "meaning": "Close range",
+  "text": "playstyle.0.0"
+ },
+ "trade.close@16": {
+  "x": 0,
+  "y": 512,
+  "size": 16,
+  "meaning": "Close range",
+  "text": "playstyle.0.0"
+ },
+ "trade.defence": {
+  "x": 32,
+  "y": 384,
+  "size": 32,
+  "meaning": "Defence",
+  "text": "playstyle.1.0"
+ },
+ "trade.defence@16": {
+  "x": 16,
+  "y": 512,
+  "size": 16,
+  "meaning": "Defence",
+  "text": "playstyle.1.0"
+ },
+ "trade.long": {
+  "x": 64,
+  "y": 384,
+  "size": 32,
+  "meaning": "Long range",
+  "text": "playstyle.2.0"
+ },
+ "trade.long@16": {
+  "x": 32,
+  "y": 512,
+  "size": 16,
+  "meaning": "Long range",
+  "text": "playstyle.2.0"
+ },
+ "trade.awakened": {
+  "x": 96,
+  "y": 384,
+  "size": 32,
+  "meaning": "Awakened",
+  "text": "pause.awake"
+ },
+ "trade.awakened@16": {
+  "x": 48,
+  "y": 512,
+  "size": 16,
+  "meaning": "Awakened",
+  "text": "pause.awake"
+ },
+ "frame.discarded": {
+  "x": 128,
+  "y": 384,
+  "size": 32,
+  "meaning": "Discarded",
+  "text": "rarities.0"
+ },
+ "frame.discarded@16": {
+  "x": 64,
+  "y": 512,
+  "size": 16,
+  "meaning": "Discarded",
+  "text": "rarities.0"
+ },
+ "frame.scratched": {
+  "x": 160,
+  "y": 384,
+  "size": 32,
+  "meaning": "Scratched",
+  "text": "rarities.1"
+ },
+ "frame.scratched@16": {
+  "x": 80,
+  "y": 512,
+  "size": 16,
+  "meaning": "Scratched",
+  "text": "rarities.1"
+ },
+ "frame.named": {
+  "x": 192,
+  "y": 384,
+  "size": 32,
+  "meaning": "Named",
+  "text": "rarities.2"
+ },
+ "frame.named@16": {
+  "x": 96,
+  "y": 512,
+  "size": 16,
+  "meaning": "Named",
+  "text": "rarities.2"
+ },
+ "frame.haunted": {
+  "x": 224,
+  "y": 384,
+  "size": 32,
+  "meaning": "Haunted",
+  "text": "rarities.3"
+ },
+ "frame.haunted@16": {
+  "x": 112,
+  "y": 512,
+  "size": 16,
+  "meaning": "Haunted",
+  "text": "rarities.3"
+ },
+ "tiny.burning.0": {
+  "x": 0,
+  "y": 528,
+  "size": 12,
+  "meaning": "burning 0%",
+  "text": "states.0.name"
+ },
+ "tiny.burning.1": {
+  "x": 12,
+  "y": 528,
+  "size": 12,
+  "meaning": "burning 25%",
+  "text": "states.0.name"
+ },
+ "tiny.burning.2": {
+  "x": 24,
+  "y": 528,
+  "size": 12,
+  "meaning": "burning 50%",
+  "text": "states.0.name"
+ },
+ "tiny.burning.3": {
+  "x": 36,
+  "y": 528,
+  "size": 12,
+  "meaning": "burning 75%",
+  "text": "states.0.name"
+ },
+ "tiny.burning.4": {
+  "x": 48,
+  "y": 528,
+  "size": 12,
+  "meaning": "burning 100%",
+  "text": "states.0.name"
+ },
+ "tiny.soot.0": {
+  "x": 60,
+  "y": 528,
+  "size": 12,
+  "meaning": "soot 0%",
+  "text": "states.1.name"
+ },
+ "tiny.soot.1": {
+  "x": 72,
+  "y": 528,
+  "size": 12,
+  "meaning": "soot 25%",
+  "text": "states.1.name"
+ },
+ "tiny.soot.2": {
+  "x": 84,
+  "y": 528,
+  "size": 12,
+  "meaning": "soot 50%",
+  "text": "states.1.name"
+ },
+ "tiny.soot.3": {
+  "x": 96,
+  "y": 528,
+  "size": 12,
+  "meaning": "soot 75%",
+  "text": "states.1.name"
+ },
+ "tiny.soot.4": {
+  "x": 108,
+  "y": 528,
+  "size": 12,
+  "meaning": "soot 100%",
+  "text": "states.1.name"
+ },
+ "tiny.marked.0": {
+  "x": 120,
+  "y": 528,
+  "size": 12,
+  "meaning": "marked 0%",
+  "text": "states.2.name"
+ },
+ "tiny.marked.1": {
+  "x": 132,
+  "y": 528,
+  "size": 12,
+  "meaning": "marked 25%",
+  "text": "states.2.name"
+ },
+ "tiny.marked.2": {
+  "x": 144,
+  "y": 528,
+  "size": 12,
+  "meaning": "marked 50%",
+  "text": "states.2.name"
+ },
+ "tiny.marked.3": {
+  "x": 156,
+  "y": 528,
+  "size": 12,
+  "meaning": "marked 75%",
+  "text": "states.2.name"
+ },
+ "tiny.marked.4": {
+  "x": 168,
+  "y": 528,
+  "size": 12,
+  "meaning": "marked 100%",
+  "text": "states.2.name"
+ },
+ "tiny.cracked.0": {
+  "x": 180,
+  "y": 528,
+  "size": 12,
+  "meaning": "cracked 0%",
+  "text": "states.3.name"
+ },
+ "tiny.cracked.1": {
+  "x": 192,
+  "y": 528,
+  "size": 12,
+  "meaning": "cracked 25%",
+  "text": "states.3.name"
+ },
+ "tiny.cracked.2": {
+  "x": 204,
+  "y": 528,
+  "size": 12,
+  "meaning": "cracked 50%",
+  "text": "states.3.name"
+ },
+ "tiny.cracked.3": {
+  "x": 216,
+  "y": 528,
+  "size": 12,
+  "meaning": "cracked 75%",
+  "text": "states.3.name"
+ },
+ "tiny.cracked.4": {
+  "x": 228,
+  "y": 528,
+  "size": 12,
+  "meaning": "cracked 100%",
+  "text": "states.3.name"
+ },
+ "tiny.slowed.0": {
+  "x": 0,
+  "y": 540,
+  "size": 12,
+  "meaning": "slowed 0%",
+  "text": "states.1.line"
+ },
+ "tiny.slowed.1": {
+  "x": 12,
+  "y": 540,
+  "size": 12,
+  "meaning": "slowed 25%",
+  "text": "states.1.line"
+ },
+ "tiny.slowed.2": {
+  "x": 24,
+  "y": 540,
+  "size": 12,
+  "meaning": "slowed 50%",
+  "text": "states.1.line"
+ },
+ "tiny.slowed.3": {
+  "x": 36,
+  "y": 540,
+  "size": 12,
+  "meaning": "slowed 75%",
+  "text": "states.1.line"
+ },
+ "tiny.slowed.4": {
+  "x": 48,
+  "y": 540,
+  "size": 12,
+  "meaning": "slowed 100%",
+  "text": "states.1.line"
+ },
+ "tiny.pushed.0": {
+  "x": 60,
+  "y": 540,
+  "size": 12,
+  "meaning": "pushed 0%",
+  "text": "skills.1.1"
+ },
+ "tiny.pushed.1": {
+  "x": 72,
+  "y": 540,
+  "size": 12,
+  "meaning": "pushed 25%",
+  "text": "skills.1.1"
+ },
+ "tiny.pushed.2": {
+  "x": 84,
+  "y": 540,
+  "size": 12,
+  "meaning": "pushed 50%",
+  "text": "skills.1.1"
+ },
+ "tiny.pushed.3": {
+  "x": 96,
+  "y": 540,
+  "size": 12,
+  "meaning": "pushed 75%",
+  "text": "skills.1.1"
+ },
+ "tiny.pushed.4": {
+  "x": 108,
+  "y": 540,
+  "size": 12,
+  "meaning": "pushed 100%",
+  "text": "skills.1.1"
+ },
+ "tiny.shielded.0": {
+  "x": 120,
+  "y": 540,
+  "size": 12,
+  "meaning": "shielded 0%",
+  "text": "hud.shield"
+ },
+ "tiny.shielded.1": {
+  "x": 132,
+  "y": 540,
+  "size": 12,
+  "meaning": "shielded 25%",
+  "text": "hud.shield"
+ },
+ "tiny.shielded.2": {
+  "x": 144,
+  "y": 540,
+  "size": 12,
+  "meaning": "shielded 50%",
+  "text": "hud.shield"
+ },
+ "tiny.shielded.3": {
+  "x": 156,
+  "y": 540,
+  "size": 12,
+  "meaning": "shielded 75%",
+  "text": "hud.shield"
+ },
+ "tiny.shielded.4": {
+  "x": 168,
+  "y": 540,
+  "size": 12,
+  "meaning": "shielded 100%",
+  "text": "hud.shield"
+ },
+ "tiny.stunned.0": {
+  "x": 180,
+  "y": 540,
+  "size": 12,
+  "meaning": "stunned 0%",
+  "text": null
+ },
+ "tiny.stunned.1": {
+  "x": 192,
+  "y": 540,
+  "size": 12,
+  "meaning": "stunned 25%",
+  "text": null
+ },
+ "tiny.stunned.2": {
+  "x": 204,
+  "y": 540,
+  "size": 12,
+  "meaning": "stunned 50%",
+  "text": null
+ },
+ "tiny.stunned.3": {
+  "x": 216,
+  "y": 540,
+  "size": 12,
+  "meaning": "stunned 75%",
+  "text": null
+ },
+ "tiny.stunned.4": {
+  "x": 228,
+  "y": 540,
+  "size": 12,
+  "meaning": "stunned 100%",
+  "text": null
+ }
+}

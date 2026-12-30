@@ -1034,10 +1034,14 @@ export class Run {
     const coins = this.runes * C.coins.rune;
     this.runes = 0;
     this.coins += coins;
-    this.say(T.say.runesDone(coins));
+    this.say(T.say.runesDone(coins), "coin", "+" + coins);
   }
-  say(text: string) {
+  // `sign` and `amount` are what the screen shows. The sentence is for readers
+  // of the screen by ear.
+  say(text: string, sign = "", amount = "") {
     this.message = text;
+    this.sign = sign;
+    this.amount = amount;
     this.until = this.t + 3;
   }
   wakeSkill(s: Skill) {
@@ -1062,7 +1066,7 @@ export class Run {
     this.hp = Math.max(1, this.hp - C.risk.pain);
     this.coins += C.risk.coins;
     this.spawn(2, true);
-    this.say(T.say.bargain);
+    this.say(T.say.bargain, "giant", "!");
   }
   // Coins to keep once the run is over.
   get purse() {
@@ -1086,6 +1090,8 @@ export class Run {
   branch = -1;
   awakened?: Skill;
   message = "";
+  sign = "";
+  amount = "";
   until = 0;
   seen = new Set<string>();
   labels: (Point & { text: string; until: number })[] = [];
@@ -1250,6 +1256,20 @@ export class Run {
             : T.say.maxed(
                 card.kind === "stat" ? T.stats[card.id] : T.skills[card.id][0],
               ),
+        {
+          heal: "heart",
+          coins: "coin",
+          stat: "stat" + card.id,
+          up: "skill" + card.id,
+          new: "skill" + card.id,
+        }[card.kind],
+        {
+          heal: "+" + C.spare.heal,
+          coins: "+" + C.spare.coins,
+          stat: "▲",
+          up: "▲",
+          new: "▲",
+        }[card.kind],
       );
       this.take(card);
       this.treats++;
@@ -2142,7 +2162,8 @@ export class Run {
       }
       if (s.card !== undefined) {
         this.memos.push(s.card);
-        if (!all) this.say(T.say.memory(T.memories[s.card].name));
+        if (!all)
+          this.say(T.say.memory(T.memories[s.card].name), "memory", "+1");
       }
       return false;
     });

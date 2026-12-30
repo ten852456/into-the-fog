@@ -10,6 +10,10 @@
 - ผังเมือง รางรถราง ลังไม้ แสง หมอก และวงเตือน วาดด้วยโค้ดตอนเปิดเกม
 - เสียงสังเคราะห์ด้วย Web Audio ไม่มีไฟล์เสียง ฟอนต์ หรือสื่อ CC0 จากภายนอก
 
+### State, danger and number icons
+
+Original pixel drawings for Into the Fog by ten852456 with Codex: `icon-lab/icons.png`, with its lookup in `icon-lab/icons.json`. Colours come from the project palette in `public/items.png` and `public/icons.png`. The plain keys are 32 px drawings, `@16` keys are separate compact drawings, and the `tiny.<state>.<0-4>` gauges are 12 px. Skill and rune icons keep their original sheet.
+
 ### Trade menu portraits
 
 The twelve transparent `public/portrait-*.png` files are AI-generated illustrations and their head-and-shoulders crops. OpenAI image generation used the original trade cards, item sheet and approved Letter Carrier study as references. Each trade was drawn as a calm and hurt pair, then cropped and scaled for the menu.
