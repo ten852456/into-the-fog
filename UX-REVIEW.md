@@ -1245,3 +1245,29 @@ Weak points: heat and battery were not measured, only work. On its side the stre
 shows less above and below the walker. Signs beside the cards are close together
 at 667x375, and the names of the stage's tasks cover part of the map for four
 seconds. In Smooth, the single slow picture of about 150 ms still appears in some runs.
+
+## Fuller effect sounds
+
+The owner listened to old and new and chose all twelve new ones: each trade's attack,
+a hit on iron with its gear scrape, and the horde's bell and steps. They are in the
+game now and the old recipes are out of it. ZzFX (MIT) makes the samples from our own
+recipes, our own mixer plays them. Music and every other effect are as before.
+
+They were made and tuned by measuring:
+
+- As loud as the old ones within 2.5 dB, both on a good speaker and on a phone's. The
+  horde's bell and steps are louder on purpose, by 3 and 9 dB. In a fight the old
+  steps lay about 18 dB below everything else on a phone.
+- More body: below 250 Hz lies half of the Sweep's sound (before about a tenth), and
+  over half of the Letter Carrier's (before a few per cent).
+- Each of our own keeps its distance from the danger sounds. The closest pair is
+  now the Mirror Maker and the warning; before it was iron and being hurt.
+- A whole fight is as loud as before within 1 LUFS, and never clips with both
+  sliders at the top.
+- Making all twelve takes about 75 ms in small pieces while idle. On a slowed phone
+  the longest frames are the same with and without them.
+
+Weak points: the owner heard them on the compare page, not yet over whole evenings
+of play. The new sounds stand beside older, thinner ones, such as china, wood and
+the warning. A list pasted from the ZzFX page is played with our own small variation
+in pitch in place of its own.

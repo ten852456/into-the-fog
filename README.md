@@ -58,6 +58,7 @@ No real money, ads, daily login or energy. A lost run keeps what was found and g
 
 - `npm test` and `npm run build`
 - `node check.mjs` plays everything in installed Chrome at both sizes. Name parts to run fewer: `lean` (counts words, sizes and colours on every screen, upright, sideways and wide), `phone` (turning, notches, counts, shakes), `ui`, `hub`, `back`, `stages 0`, `stages 1`, `stages 2`, `ranks`, `runs`, `built`, `fps`. Parts can run side by side with different `PORT`s, but run `fps` alone.
+- `npm run compare` makes a page to compare effect sounds and try others, `compare/index.html`. It is no part of the game. See `feel/README.md`.
 - `node career.mjs 40` simulates whole saves. `CLIMB=1` adds the fog levels, `HARD=3` one try at level 3, `STREET=3` the extra streets and when to stop. `node balance.mjs 60` does Free Night.
 
 Results and open points are in [UX-REVIEW.md](UX-REVIEW.md).

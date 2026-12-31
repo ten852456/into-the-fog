@@ -1,4 +1,4 @@
-﻿# ฝ่าหมอก · Night workshop
+# ฝ่าหมอก · Night workshop
 
 From the repository root run `npm run dev -- --port 5279` and open http://localhost:5279/feel/ . This is a separate Vite development entry. The game itself imports config.js, impact.js and sound.js from here through feel.ts, so values tuned in the workshop reach the game. draw.js is for the workshop only. Scroll the phone panel for the remaining controls. Tap Strike or the street for audio. Choose a trade and Fight for a 30-second cycle. Before removes impact feedback while preserving danger information. Five overlays ember, bell, ash, shard and letter. The quiz hides each example after 480 ms, then waits for a choice.
 
@@ -18,3 +18,13 @@ Chrome desktop at 96 mixed props and five skills averaged 56.8 FPS at 390×844 a
 A 16-second 48 kHz mono offline render with both sliders at maximum, boss layers and 96 requests per 50 ms measured −14.5 LUFS integrated and −3.0 dBTP with FFmpeg ebur128. No clipping observed. Noise and pitch vary per run. Sound and shared config total 8,226 bytes before compression. No audio files ship.
 
 I cannot hear this as a player does. Check brush scrape versus thud, glass echo fatigue, stamp audibility, warning dominance, loop seams, and boss bass on headphones and phone speakers. Judge the quiz unaided with sound off too.
+
+## Fuller effect sounds
+
+`rich.js` holds the recipes for each trade's attack, a hit on iron with its gear scrape, and the horde's bell and steps. The owner chose all twelve by ear on 31 December 2026. `zzfx.js` (ZzFX by Frank Force, MIT, licence shipped as `public/zzfx-license.txt`) turns them into samples and does nothing else. All other effects are still in `config.js`. `sound.js` plays both kinds alike: they are made piece by piece while idle, and one that is needed earlier is finished on the spot.
+
+- **Change one.** Edit its `parts` in `rich.js`, then run `node feel/measure.mjs --level` and write down the `level` it prints.
+- **Try someone else's.** `npm run compare` writes `compare/index.html`, one file for any web server, also at `/feel/compare.html` in development. Old is what the game had before, New is what it has now. Paste what the ZzFX designer page copies, `zzfx(...[...])`, under ZzFX code. It is read as numbers and never run. To keep it, put the list into `parts` with `at: [0]` and set the `level` as above.
+- **Not in the game.** `compare.*`, `choose.js` and `old.js` belong to that page only. `check.mjs built` fails if any of it gets into the build.
+
+`node feel/measure.mjs` prints how loud, deep and long each sound is beside the one it replaced, and how far it lies from the danger sounds. `node feel/compare-check.mjs` tests the page and mixes the same fight with old and new sounds (needs FFmpeg).

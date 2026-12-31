@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "Original 5-minute survival game. Local prototype.",
   "scripts": {
-    "test": "node --test rules.test.mjs growth.test.mjs",
+    "test": "node --test rules.test.mjs growth.test.mjs feel/rich.test.mjs",
     "dev": "vite",
+    "compare": "node feel/build-compare.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "keywords": [],

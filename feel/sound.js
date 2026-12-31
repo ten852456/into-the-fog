@@ -1,12 +1,13 @@
-﻿import { cfg as C } from "./config.js";
+import { cfg as C } from "./config.js";
+import { sounds as fuller } from "./rich.js";
 const tau = 2 * Math.PI;
-// Each recipe is mixed to a single voice. No samples or network requests.
+// Each recipe is mixed to a single voice. No files, no network requests.
 function synth(ctx, notes, length) {
   const b = ctx.createBuffer(1, Math.ceil(C.rate * length), C.rate);
   add(b.getChannelData(0), notes);
   return b;
 }
-function add(a, notes) {
+export function add(a, notes) {
   for (const [f, d, n, v, start = 0, end = f, bow = false] of notes) {
     let phase = 0,
       low = 0;
@@ -52,6 +53,21 @@ function score() {
     ]);
   return layers;
 }
+// Every effect comes as { rate, length, jobs(into) }: those of rich.js, and the
+// simpler ones written down in config.js.
+const plain = {},
+  recipe = (key) =>
+    fuller[key] ??
+    (C.sounds[key] &&
+      (plain[key] ??= {
+        rate: C.rate,
+        length: Math.ceil(
+          C.rate * Math.max(...C.sounds[key].map(([, d, , , s = 0]) => s + d)),
+        ),
+        jobs: (into) => [() => add(into, C.sounds[key])],
+      }));
+export const keys = [...Object.keys(C.sounds), ...Object.keys(fuller)];
+// `settings.instead` may hold others for some keys. Only the compare page uses it.
 export function mix(ctx, settings = C, later = (fn) => fn()) {
   const node = (to) => {
     const g = ctx.createGain();
@@ -88,14 +104,33 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
     });
     return g;
   });
-  const bank = {};
-  const make = (key) =>
-    (bank[key] ??= synth(
-      ctx,
-      C.sounds[key],
-      Math.max(...C.sounds[key].map(([, d, , , s = 0]) => s + d)),
-    ));
-  for (const key in C.sounds) later(() => make(key), true);
+  const bank = new Map();
+  function sketch(key) {
+    const from = settings.instead?.[key] ?? recipe(key);
+    if (!from || bank.has(from)) return bank.get(from);
+    const buffer = ctx.createBuffer(1, from.length, from.rate),
+      one = { buffer, jobs: from.jobs(buffer.getChannelData(0)) };
+    bank.set(from, one);
+    return one;
+  }
+  // One piece at a time when idle. A sound needed before that is finished at once.
+  // Short ones come first: whoever is put in front last is first in line.
+  const long = (key) => (settings.instead?.[key] ?? recipe(key)).length;
+  const prepare = () => {
+    for (const key of [...keys].sort((a, b) => long(b) - long(a)))
+      later(() => {
+        const one = sketch(key),
+          next = () => one.jobs.shift()?.();
+        next();
+        for (let i = one.jobs.length; i > 0; i--) later(next, true);
+      }, true);
+  };
+  const make = (key) => {
+    const one = sketch(key);
+    while (one.jobs.length) one.jobs.shift()();
+    return one.buffer;
+  };
+  prepare();
   const last = new Map();
   let ends = [];
   function update(mode = "town", t = ctx.currentTime) {
@@ -133,7 +168,7 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
     ].includes(key);
     ends = ends.filter((e) => e > t);
     if (
-      !C.sounds[key] ||
+      !keys.includes(key) ||
       ends.length >= C.voices - (loud ? 0 : 3) ||
       t - (last.get(key) ?? -1) < C.group
     )
@@ -153,18 +188,26 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
     src.start(t);
     return true;
   }
-  return { play, update };
+  return { play, update, prepare };
 }
 export function audio(settings = C) {
   let ctx,
     bus,
     mode = "town";
   // Short sounds first, then the music, one per idle moment.
-  const jobs = [],
-    work = () => {
+  const jobs = [];
+  let busy = false;
+  const work = () => {
       jobs.shift()?.();
       if (jobs.length) setTimeout(work, 12);
-    };
+      else busy = false;
+    },
+    start = () => {
+      if (busy || !jobs.length) return;
+      busy = true;
+      setTimeout(work, 60);
+    },
+    line = (fn, first) => (first ? jobs.unshift(fn) : jobs.push(fn));
   document.addEventListener("visibilitychange", () => {
     if (ctx) document.hidden ? ctx.suspend() : ctx.resume();
   });
@@ -172,16 +215,21 @@ export function audio(settings = C) {
     unlock() {
       if (!ctx) {
         ctx = new AudioContext();
-        bus = mix(ctx, settings, (fn, first) =>
-          first ? jobs.unshift(fn) : jobs.push(fn),
-        );
-        setTimeout(work, 60);
+        bus = mix(ctx, settings, line);
+        start();
         bus.update(mode);
       }
       if (!document.hidden) ctx.resume();
     },
     play(...args) {
       return bus?.play(...args);
+    },
+    // Nothing left to make.
+    idle: () => !!bus && !jobs.length,
+    // After `settings.instead` changed: whatever is new gets built when idle.
+    renew() {
+      bus?.prepare();
+      start();
     },
     update(m = mode) {
       mode = m;

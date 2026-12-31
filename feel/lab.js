@@ -1,5 +1,5 @@
-﻿import { cfg as C } from "./config.js";
-import { audio } from "./sound.js";
+import { cfg as C } from "./config.js";
+import { audio, keys as cues } from "./sound.js";
 import { impact } from "./impact.js";
 import { painter } from "./draw.js";
 const $ = (id) => document.getElementById(id),
@@ -34,7 +34,7 @@ select("Skill", ["five", "off", ...Object.keys(C.skills)]);
 select("Threat", ["dash", "shot", "pool", "off"]);
 select("Music", ["town", "menu", "danger", "boss"]);
 select("Opacity", [100, 70, 40]);
-select("Cue", Object.keys(C.sounds), "listen");
+select("Cue", cues, "listen");
 select("Rarity", ["common", "rare", "epic", "legendary"], "listen");
 let audition = document.createElement("button");
 audition.textContent = "Play cue";

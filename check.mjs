@@ -6,16 +6,19 @@ import { createServer } from "vite";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createServer as serve } from "node:http";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 import { languages } from "./words.ts";
 import { read } from "./lean.mjs";
+import { made, rich, whole } from "./feel/rich.js";
+import { cfg } from "./feel/config.js";
+import { trades } from "./trades.ts";
 const { en } = languages;
 // LOOK="390 en" keeps one phone and one language of the lean part.
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round17/";
+const shots = "round18/";
 mkdirSync(shots, { recursive: true });
 const port = Number(process.env.PORT || 5227);
 const server = await createServer({
@@ -2907,6 +2910,121 @@ async function characters(width, code) {
   await page.context().close();
 }
 // The shipped build, served from a nested folder at normal speed.
+// The built game with all eight trades: which samples really reach the speakers.
+async function shippedSounds(home) {
+  // A save made by the game itself, with everybody there and good gear.
+  const first = await open(390);
+  await dress(first.page, 15, 7, {});
+  const save = await first.page.evaluate(async () => {
+    const v = await import("/save.ts"),
+      st = await import("/stages.ts"),
+      s = window.qa.save;
+    for (let i = 0; i < 15; i++)
+      s.stages[st.stage(i, 3).key] = { tries: 1, wins: 1, time: 200, left: 50 };
+    v.keep(s);
+    return localStorage.fogSave;
+  });
+  await first.page.context().close();
+  const known = Object.entries(rich).map(([key, s]) => [
+      key,
+      made(s).rate + ":" + made(s).length,
+      whole(s),
+    ]),
+    // Those nobody touched, by length alone: their noise differs every time.
+    plain = Object.values(cfg.sounds).map(
+      (notes) =>
+        cfg.rate +
+        ":" +
+        Math.ceil(
+          cfg.rate * Math.max(...notes.map(([, d, , , s = 0]) => s + d)),
+        ),
+    );
+  await Promise.all(
+    trades.map(async (t, path) => {
+      const { page, errors } = await open(390, home),
+        asked = [];
+      page.on("request", (q) => asked.push(q.url()));
+      await page.addInitScript(
+        ([save, path]) => {
+          localStorage.fogSave ??= JSON.stringify({
+            ...JSON.parse(save),
+            last: path,
+          });
+          localStorage.guided = 1;
+          window.heard = {};
+          const start = AudioBufferSourceNode.prototype.start;
+          AudioBufferSourceNode.prototype.start = function (...a) {
+            const b = this.buffer;
+            if (!this.loop)
+              window.heard[b.sampleRate + ":" + b.length] ??= Array.from(
+                b.getChannelData(0).filter((_, i) => i % 7 === 0),
+              );
+            return start.apply(this, a);
+          };
+        },
+        [save, path],
+      );
+      await page.reload();
+      await page.waitForSelector("footer button");
+      // Stage 2-1: nothing but irons at first, and a horde after a minute.
+      await page.click("footer .main");
+      await page.click("[data-back]");
+      await page.locator(".tabs button").nth(1).click();
+      await page.locator(".node").first().click();
+      await page.click(".city .go .main");
+      if (await page.locator("main.trade").count()) {
+        await lift(page, path);
+        await page.click(".go .main");
+      }
+      const wanted = [t.feel, "iron", "grind"].concat(
+          path < 3 ? ["toll", "tramp"] : [],
+        ),
+        id = (key) => known.find((v) => v[0] === key)[1],
+        until = Date.now() + 100000,
+        keys = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
+      let heard = {};
+      for (let i = 0; Date.now() < until; i++) {
+        await page.keyboard.down(keys[i % 4]);
+        await page.waitForTimeout(500 + (i % 3) * 220);
+        await page.keyboard.up(keys[i % 4]);
+        for (const s of [".pick", ".versus .go .main", ".end .again"])
+          if (await page.locator(s).count()) {
+            await page.waitForTimeout(460);
+            await page
+              .locator(s)
+              .first()
+              .click({ timeout: 2000 })
+              .catch(() => {});
+          }
+        const seen = await page.evaluate(() => Object.keys(window.heard));
+        if (wanted.every((key) => seen.includes(id(key)))) break;
+      }
+      heard = await page.evaluate(() => window.heard);
+      for (const key of wanted) {
+        const [, name, samples] = known.find((v) => v[0] === key),
+          got = heard[name];
+        assert.ok(got, `${t.art}: ${key} was never played`);
+        // Sample for sample the new sound, whole from the first time on.
+        const off = Math.max(
+          ...got.map((v, i) => Math.abs(v - samples[i * 7])),
+        );
+        assert.ok(off < 1e-4, `${t.art}: ${key} is off by ${off}`);
+      }
+      const strange = Object.keys(heard).filter(
+        (v) => !plain.includes(v) && !known.some((k) => k[1] === v),
+      );
+      assert.deepEqual(strange, []);
+      assert.ok(asked.length > 5);
+      assert.deepEqual(
+        asked.filter((v) => !v.startsWith(home) && !/^(data|blob):/.test(v)),
+        [],
+      );
+      assert.deepEqual(errors, []);
+      console.log("shipped sounds", t.art, wanted.join(" "));
+      await page.context().close();
+    }),
+  );
+}
 async function built() {
   const out = join(tmpdir(), "fog-check-" + process.pid),
     types = {
@@ -2947,14 +3065,29 @@ async function built() {
     }
   });
   await new Promise((r) => web.listen(0, "127.0.0.1", r));
+  const home = `http://127.0.0.1:${web.address().port}/games/fog/`;
   try {
+    await shippedSounds(home);
     await Promise.all(
       [390, 1440].map(async (width) => {
-        const { page, errors, snap } = await open(
-          width,
-          `http://127.0.0.1:${web.address().port}/games/fog/`,
-        );
+        const { page, errors, snap } = await open(width, home);
         assert.equal(await page.evaluate(() => "qa" in window), false);
+        // The generator ships with its licence. The page for choosing does not.
+        const files = readdirSync(out, { recursive: true }).map(String);
+        assert.ok(files.includes("zzfx-license.txt"));
+        assert.ok(
+          !files.some((v) => /compare|choose|old\.js/i.test(v)),
+          "" + files,
+        );
+        const code = files
+          .filter((v) => /\.(js|html|css)$/.test(v))
+          .map((v) => readFileSync(join(out, v), "utf8"))
+          .join("");
+        assert.ok(code.includes("48271"), "no sample generator");
+        assert.ok(
+          !/zzfx\(|Old or new|soundPicks|data-act|Pasted/.test(code),
+          "the compare page got in",
+        );
         // The home screen page starts from this folder, wherever it lies.
         const cdp = await page.context().newCDPSession(page),
           app = await cdp.send("Page.getAppManifest"),

@@ -1,4 +1,4 @@
-﻿// npm run dev -- --port 5279, then node feel/check.mjs
+// npm run dev -- --port 5279, then node feel/check.mjs
 import { chromium } from "playwright";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,7 +93,7 @@ try {
     await page.selectOption("#Enemy", "mixed");
   }
   const data = await page.evaluate(async () => {
-    const { mix } = await import("./sound.js"),
+    const { mix, keys: cues } = await import("./sound.js"),
       { cfg } = await import("./config.js");
     let ctx = new OfflineAudioContext(1, 48000 * 16, 48000),
       b = mix(ctx, { ...cfg, music: 1, effects: 1 });
@@ -101,7 +101,7 @@ try {
     for (let i = 0; i < 320; i++) {
       let t = i / 20;
       if (i % 8 === 0) b.play("warning", 0, t);
-      b.play(Object.keys(cfg.sounds)[i % Object.keys(cfg.sounds).length], 0, t);
+      b.play(cues[i % cues.length], 0, t);
       for (let j = 0; j < 96; j++)
         b.play(["china", "wood", "brass", "iron", "thud", "kill"][j % 6], 0, t);
     }

@@ -37,3 +37,13 @@ The two cards and the calm and hurt portrait pairs are original OpenAI image gen
 ### Weaver, Undertaker, Wet Sheet and Old Newspaper
 
 The Weaver and Undertaker cards and four full-length portraits are original OpenAI image generations using this project's art for visual reference. They were scaled and palette-mapped, with the existing brass frame, hand-drawn wrist thread detail and separate face crops. The 80 walker frames and 20 enemy frames were drawn in code with Pillow pixel primitives.
+
+### Walker pose studies, round 19
+
+The nine original walkers in `round19/keys.png` were painted with OpenAI image generation from the town portraits and custom jointed guides. [agent-sprite-forge](https://github.com/0x0funky/agent-sprite-forge/tree/b04eff2879d7197150dc0cc62ced638d3f0ddeb8) by 0x0funky (2026, MIT License) provided the pose guides, pixel-grid recovery, head registration and pixel repairs. The review sheets use the game palette and street tiles.
+
+The round 19 production atlas replaces the earlier walkers. Original OpenAI paintings supply the hit, kneeling and fallen poses. Forge recovered the pixel grids. The walking, breathing and equipment variants use registered parts of the painted figures, with separate boot contacts, hand positions and tool details. The atlas uses 32 game colours and transparency.
+
+### Effect sound generator
+
+`feel/zzfx.js` holds the sample generator of ZzFX v1.4.1 by Frank Force, https://github.com/KilledByAPixel/ZzFX, MIT License, copyright (c) 2019 Frank Force. The licence text stands in that file. It makes twelve effect sounds of the game: the attack of each of the eight trades, a hit on iron and its gear scrape, and the bell and steps of the horde. The recipes in `feel/rich.js` are our own. The licence ships with the game as `zzfx-license.txt`.

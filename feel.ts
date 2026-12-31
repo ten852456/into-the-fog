@@ -11,6 +11,11 @@ type Weight = "light" | "medium" | "heavy";
 // The lab's numbers with this player's settings on top.
 const desk = { ...cfg };
 export const sound = audio(desk);
+// Other sounds in place of the game's own. Only the compare page does this.
+export function swap(instead: Record<string, unknown>) {
+  Object.assign(desk, { instead });
+  sound.renew();
+}
 const hit = impact(sound, desk);
 export function tune() {
   desk.music = Number(prefs.music) / 100;
