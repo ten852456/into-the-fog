@@ -198,6 +198,8 @@ export type Mob = Point & {
   taken?: boolean;
   // On a thread above the street, and what a fall from it is worth.
   hung?: { at: number; until: number; share: number; by: Skill | string };
+  // Runs down a lane.
+  runs?: boolean;
   // Leads its shift, and marks the ground.
   lead?: boolean;
   // Where it is heading, and when it looks again.
@@ -596,6 +598,15 @@ export class Run {
     this.blows.push({ m, by, real });
     return real;
   }
+  // How long nothing has touched the walker, from 0 to 1. One hit and it is gone.
+  get clean() {
+    return this.stage
+      ? Math.min(1, (this.t - this.stung) / C.brisk.clean.seconds)
+      : 0;
+  }
+  get briskMost() {
+    return C.brisk.most + C.brisk.clean.more * this.clean;
+  }
   // Kills bring skills back sooner, up to a firm share of each wait. Engines
   // keep their own time.
   hasten(seconds: number, only: readonly Skill[] = this.skills) {
@@ -603,7 +614,7 @@ export class Run {
       if (isEngine(s)) continue;
       const x = Math.min(
         seconds,
-        C.brisk.most * this.interval(s) - s.saved,
+        this.briskMost * this.interval(s) - s.saved,
         s.next - this.t,
       );
       if (x <= 0) continue;
@@ -618,7 +629,7 @@ export class Run {
     for (const s of this.skills)
       if (!isEngine(s) && s.next > this.t) {
         n++;
-        sum += s.saved / (C.brisk.most * this.interval(s));
+        sum += s.saved / (this.briskMost * this.interval(s));
       }
     return n ? Math.min(1, sum / n) : 0;
   }
@@ -638,7 +649,7 @@ export class Run {
   // What an object with its own clock has already been given this round.
   lent = 0;
   lend(share: number) {
-    const x = Math.min(share, C.brisk.most - this.lent);
+    const x = Math.min(share, this.briskMost - this.lent);
     this.lent += x;
     return x;
   }
@@ -919,7 +930,12 @@ export class Run {
   }
   // Regular enemies' health multiplier. The objects keep pace with it.
   get toughness() {
-    return (1 + this.t * C.growth + this.dusk * C.tough) * this.night("health");
+    return (
+      (1 +
+        this.t * C.growth +
+        this.dusk * C.tough * (this.stage ? C.swarm.tough : 1)) *
+      this.night("health")
+    );
   }
   get keep() {
     return this.toughness ** C.keep;
@@ -1841,72 +1857,134 @@ export class Run {
     m.x = q.x;
     m.y = q.y;
     m.march = march;
+    return m;
   }
   // Wrapped in a wet sheet until then.
   wet = 0;
   // Last time anything got through to the walker.
   stung = 0;
   nextFlank = 0;
-  // Seconds the walker has had it easy. Time adds to it, a hit takes from it.
-  ease = 0;
-  eased = 0;
-  flankStep(dt = 0) {
-    const c = C.flank;
+  nextVolley = 0;
+  volleyStep() {
+    const c = C.volley;
     if (this.stage!.level < c.level || this.t < c.start) return;
-    this.ease += dt;
-    if (this.stung > this.eased + 4) {
-      this.eased = this.stung;
-      this.ease = Math.max(0, this.ease - c.drain);
-    }
+    if (this.glowing || (this.won && !this.street)) return;
+    if (this.t < this.nextVolley) return;
+    const part = (this.t - c.start) / (C.duration - c.start),
+      throwers = this.mobs
+        .filter((m) => {
+          const d = dist(m, this.p);
+          return m.small && !m.march && !m.hung && d > c.near && d < c.far;
+        })
+        .slice(0, part > 0.75 ? c.most : part > 0.4 ? 2 : 1);
+    if (!throwers.length) return;
+    this.nextVolley =
+      this.t +
+      c.every[0] +
+      (c.every[1] - c.every[0]) * Math.min(1, part / 0.75);
+    const q = this.ahead(C.camp.throw.windup * c.ahead);
+    throwers.forEach((m, i) => {
+      // The first where the walker is going, the others beside it.
+      const a = Math.random() * 6.283,
+        far = i ? 62 : 0;
+      this.mark(q.x + Math.cos(a) * far, q.y + Math.sin(a) * far, m);
+    });
+    this.discover("a9", throwers[0]);
+  }
+  // Lanes on the ground, and the packs that run down them.
+  runs: { from: Point; to: Point; at: number; end: number; wide: number }[] =
+    [];
+  flankStep() {
+    const c = C.flank;
+    this.runs = this.runs.filter((v) => this.t < v.end);
+    if (this.stage!.level < c.level || this.t < c.start) return;
     if (this.horde || this.glowing || (this.won && !this.street)) return;
-    if (this.ease < c.calm || this.t < this.nextFlank) return;
-    this.nextFlank = this.t + c.every;
-    const k = Math.min(1, (this.ease - c.calm) / c.full),
-      n = Math.round(c.size[0] + (c.size[1] - c.size[0]) * k),
+    if (this.t < this.nextFlank) return;
+    const part = (this.t - c.start) / (C.duration - c.start),
+      k = Math.min(1, part / 0.75);
+    this.nextFlank = this.t + c.every[0] + (c.every[1] - c.every[0]) * k;
+    const n = Math.round(c.size[0] + (c.size[1] - c.size[0]) * k),
       { x, y } = this.velocity,
-      way = x || y ? Math.atan2(y, x) : Math.random() * 6.28;
-    this.pack(way + Math.PI / 2, n);
-    this.pack(way - Math.PI / 2, n);
-    // The second pair runs across the first.
-    if (this.ease >= c.cross)
+      way = Math.hypot(x, y) > 20 ? Math.atan2(y, x) : Math.random() * 6.28,
+      wide = this.laneWide,
+      at = { x: this.p.x + x * c.lead, y: this.p.y + y * c.lead };
+    this.pack(way, n, at);
+    if (part > c.beside) {
+      const side = (Math.random() < 0.5 ? -1 : 1) * (wide + 8);
+      this.pack(way, n, {
+        x: at.x - Math.sin(way) * side,
+        y: at.y + Math.cos(way) * side,
+      });
+    }
+    if (part > c.across)
       this.pending.push({
-        at: this.t + c.later,
+        at: this.t + 0.9,
         fn: () => {
-          this.pack(way, Math.round(n * 0.7));
-          this.pack(way + Math.PI, Math.round(n * 0.7));
+          const v = this.velocity;
+          this.pack(way + (Math.random() < 0.5 ? 1 : -1) * 1.571, n, {
+            x: this.p.x + v.x * c.lead,
+            y: this.p.y + v.y * c.lead,
+          });
         },
       });
   }
-  // Runs in from this side at where the walker is going.
-  pack(side: number, n: number, id?: number, health = C.flank.health) {
+  // Four abreast, and room for the body of the walker on both sides.
+  get laneWide() {
+    return C.flank.apart * 3 + 2 * (C.playerRadius + 10);
+  }
+  // Marks a lane through `at`, then runs in from `side`.
+  pack(
+    side: number,
+    n: number,
+    at: Point,
+    id?: number,
+    health = C.flank.health,
+  ) {
     const c = C.flank,
-      { x, y } = this.velocity,
-      q = { x: this.p.x + x * c.lead, y: this.p.y + y * c.lead },
-      fast =
-        c.speed *
-        (1 +
-          c.haste * Math.max(0, Math.min(1, (this.ease - c.cross) / c.whole))),
-      a = side + (Math.random() - 0.5) * 0.6,
-      d = { x: Math.cos(a), y: Math.sin(a) };
-    for (let i = 0; i < n; i++) {
-      // Five abreast, so the pack has edges to slip past.
-      const wide = ((i % 5) - 2) * c.apart,
-        deep = c.from + Math.floor(i / 5) * c.apart;
-      this.recruit(
-        {
-          x: q.x + d.x * deep - d.y * wide,
-          y: q.y + d.y * deep + d.x * wide,
-        },
-        {
-          kind: STAMPEDE,
-          until: this.t + c.seconds,
-          vx: -d.x * fast,
-          vy: -d.y * fast,
-        },
-        health,
-        id,
-      );
-    }
+      d = { x: Math.cos(side), y: Math.sin(side) },
+      from = { x: at.x + d.x * c.from, y: at.y + d.y * c.from },
+      to = { x: at.x - d.x * c.from, y: at.y - d.y * c.from },
+      start = this.t + c.warning,
+      long = (2 * c.from) / c.speed;
+    this.runs.push({
+      from,
+      to,
+      at: start,
+      end: start + long + ((n / 4) * c.apart) / c.speed,
+      wide: this.laneWide,
+    });
+    this.discover("a12", this.p);
+    this.pending.push({
+      at: start,
+      fn: () => {
+        for (let i = 0; i < n; i++) {
+          const wide = ((i % 4) - 1.5) * c.apart,
+            deep = Math.floor(i / 4) * c.apart,
+            m = this.recruit(
+              {
+                x: from.x + d.x * deep - d.y * wide,
+                y: from.y + d.y * deep + d.x * wide,
+              },
+              {
+                kind: STAMPEDE,
+                until: start + long,
+                vx: -d.x * c.speed,
+                vy: -d.y * c.speed,
+              },
+              health,
+              id,
+            );
+          if (m) m.runs = true;
+        }
+      },
+    });
+  }
+  // How fast an ordinary step of this one is by now.
+  stride(m: Mob) {
+    const v = C.enemies[m.id][1] * (m.pace ?? 1);
+    if (boss(m.id)) return v;
+    const late = v * Math.min(C.hasteMost, 1 + this.dusk * C.haste);
+    return this.stage ? Math.max(v, Math.min(C.swarm.top, late)) : late;
   }
   // A mark on the ground, with the usual warning before it strikes.
   mark(x: number, y: number, m: Mob) {
@@ -1993,7 +2071,7 @@ export class Run {
     // Old news comes as a flock from one side to the other.
     if (m.id === 10) {
       this.mark(q.x, q.y, m);
-      this.pack(a + Math.PI / 2, c.flock, 10, 1.5);
+      this.pack(a + Math.PI / 2, c.flock, q, 10, 1.5);
     }
   }
   // How a small one of this kind walks right now: a turn, and a pace.
@@ -2290,7 +2368,13 @@ export class Run {
     if (this.stage && attack === "bump" && !boss(id)) {
       damage *=
         ((m as Mob).small ? C.swarm.harm : 1) *
+        Math.min(
+          1,
+          C.swarm.gentle[0] +
+            ((1 - C.swarm.gentle[0]) * this.t) / C.swarm.gentle[1],
+        ) *
         ((m as Mob).brute ? C.camp.brute.harm : 1) *
+        ((m as Mob).runs && (m as Mob).march ? C.flank.harm : 1) *
         (1 + this.loiter * C.swarm.spite) *
         Math.min(C.swarm.pressMost, 1 + C.swarm.press * (this.crush - 1));
     }
@@ -2306,7 +2390,12 @@ export class Run {
         (this.kit.lines[4] && this.still >= 1
           ? 1 - this.kit.lines[4] / 100
           : 1) *
-        (telegraphed ? 1 : 1 + this.dusk * (boss(id) ? C.bossBite : C.bite))) /
+        (telegraphed
+          ? 1
+          : 1 +
+            this.dusk *
+              (boss(id) ? C.bossBite : C.bite) *
+              (this.stage && !boss(id) ? C.swarm.late : 1))) /
       (1 + C.armorStep * this.stats[2]) /
       (1 +
         (C.branchArmor[this.path]?.[this.branch] ??
@@ -3441,7 +3530,8 @@ export class Run {
         m.rest = 0;
       }
       this.campStep();
-      this.flankStep(dt);
+      this.flankStep();
+      this.volleyStep();
       this.hordeStep(dt);
       this.rush = Math.max(0, this.rush - dt / C.swarm.rushFade);
       const slow = Math.min(1, dt / 9);
@@ -3648,9 +3738,7 @@ export class Run {
       const k = Math.min(
         1,
         (dt *
-          info[1] *
-          (m.pace ?? 1) *
-          (!boss(m.id) ? Math.min(C.hasteMost, 1 + this.dusk * C.haste) : 1) *
+          this.stride(m) *
           this.night("speed") *
           (1 + this.flaw("haste")) *
           (this.alley?.pace ?? 1) *

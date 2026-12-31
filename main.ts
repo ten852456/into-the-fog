@@ -535,6 +535,10 @@ ${tonight < 0 ? "" : `<div class="chips night">${early("night." + tonight) ? `<s
   if (lifted >= 0) lift(hand.findIndex((f) => f.path === lifted));
   // Nothing is singled out before the player does it.
   else (document.activeElement as HTMLElement)?.blur();
+  // The street is laid out while somebody chooses, not when they set out.
+  setTimeout(() => {
+    if (mode === "trade") paintTown(going ? going.look : -1);
+  }, 280);
 }
 // In development ?deck=22 shows a full deck, made of the cards there are.
 function crowd() {
@@ -2042,6 +2046,7 @@ function status() {
     "--beat",
     (r.path === 3 && r.swung ? 1 - beat : beat).toFixed(2),
   );
+  thing.style.setProperty("--clean", r.clean.toFixed(1));
   thing.classList.toggle("jump", r.path > 1 && r.t - r.jumped < 0.22);
   const f = r.flare && r.t - r.flare.at < 2.8 ? r.flare.key : "";
   if (el("banner").dataset.key !== f) {

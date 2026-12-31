@@ -596,6 +596,14 @@ function dangers(r: Run, over: boolean) {
         ready(m.dash.at, (boss(m.id) ? C.rail : C.dash).windup),
         over,
       );
+  // Filled while they gather. Once they run only its edges are left.
+  for (const v of r.runs) {
+    const runs = t > v.at;
+    if (runs && !over) continue;
+    g.globalAlpha = runs ? 0.5 : 1;
+    lane(v.from, v.to, v.wide, ready(v.at, C.flank.warning), over);
+    g.globalAlpha = 1;
+  }
   const a = r.tram;
   if (a) {
     const v = C.rules.trams,

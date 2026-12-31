@@ -23,7 +23,7 @@ import {
   star,
   taskOf,
 } from "./stages.ts";
-import { dodge, answer } from "./pilot.mjs";
+import { dodge, answer, players } from "./pilot.mjs";
 import { firstSkill, trades } from "./trades.ts";
 Object.assign(scale, JSON.parse(process.env.SET || "{}"));
 // TUNE='{"swarm":{"force":[1,1.2,1]}}' does the same for config.ts.
@@ -32,37 +32,6 @@ for (const [k, v] of Object.entries(JSON.parse(process.env.TUNE || "{}")))
 const careers = Number(process.argv[2] || 24),
   floors = Number(process.argv[3] || 5),
   most = 12;
-// How late each notices a warning, how often they plan, and how often they
-// keep walking wrongly. "average" is the driver that wins 77% of the free mode.
-const players = {
-  weak: {
-    reaction: 0.6,
-    plan: 0.4,
-    slip: 0.35,
-    sight: 130,
-    room: 30,
-    careless: 0.6,
-  },
-  average: { reaction: 0.35, plan: 0.24, slip: 0.12, careless: 0.15 },
-  strong: {
-    reaction: 0.2,
-    plan: 0.14,
-    slip: 0.02,
-    sight: 280,
-    room: 60,
-    careless: 0,
-  },
-  // Sees a warning at once and walks where nobody is. Stands for a person who
-  // has played a few evenings.
-  skilled: {
-    reaction: 0.12,
-    plan: 0.08,
-    slip: 0,
-    sight: 340,
-    room: 74,
-    careless: 0,
-  },
-};
 const best = (s, i) => gear.change(saves.kit(s), i);
 // Wear what is better, scrap the rest, sharpen the cheapest piece, fill sockets.
 function tidy(s, log) {
@@ -455,6 +424,17 @@ if (!isMainThread) {
         `| ${who} | ${Array.from({ length: 10 }, (_, i) => `${stage(i + 5).key} ${won(all.flat().filter((r) => r[7] === who && r[3] === i + 5))}`).join(" | ")} | all ${won(all.flat().filter((r) => r[7] === who))} of ${all.flat().filter((r) => r[7] === who).length} |`,
       );
     process.exit();
+  }
+  // How often a stage took somebody more than four tries.
+  for (const name of new Set(all.map((l) => l.name))) {
+    const v = all
+        .filter((l) => l.name === name)
+        .flatMap((l) => Object.entries(l.tries))
+        .filter(([k]) => /^[23]-/.test(k)),
+      over = v.filter(([, n]) => n > 4);
+    console.log(
+      `${name}: ${v.length} stages in districts 2 and 3, ${over.length} took more than four tries (${((100 * over.length) / v.length).toFixed(1)}%), ${over.filter(([, n]) => n > 8).length} more than eight`,
+    );
   }
   process.env.TUNER
     ? console.log(

@@ -1379,6 +1379,9 @@ test("most of a crowd is small, worth little, and never tricky", () =>
 test("bodies that press in hurt more, but never kill at once", () => {
   const press = (n) => {
     const r = calm(8);
+    // Late enough for the whole harm, soft enough to stay under the limit.
+    r.t = r.stood = C.swarm.gentle[1];
+    r.stage.bite = 0.3;
     r.mobs = Array.from({ length: n }, (_, i) => ({
       ...mob(0, 8, i),
       small: true,
@@ -1392,6 +1395,11 @@ test("bodies that press in hurt more, but never kill at once", () => {
     [many, r] = press(60);
   assert.ok(four > one * 1.25 && many > four);
   assert.ok(many <= r.full * C.swarm.bumpMost + 1e-9);
+  // The very first touches are gentle.
+  const soon = press(1)[1];
+  Object.assign(soon, { t: 2, hp: soon.full, immune: 0 });
+  soon.hurt(0, soon.mobs[0]);
+  assert.ok(soon.full - soon.hp < one * 0.6);
   // With some health left a single crush leaves the last bit.
   r.hp = r.full * 0.3;
   r.immune = 0;
@@ -1437,7 +1445,11 @@ test("hordes come twice, three times before a boss, with a warning and a breath"
         r.step(1 / 20, Math.sin(r.t / 3), Math.cos(r.t / 5));
         r.queued = 0;
         r.finds = [];
-        if (r.mobs.length > 150) r.mobs.splice(0, 60);
+        // The crowd is thinned out, never the horde itself.
+        if (r.mobs.length > 150) {
+          const all = r.mobs.filter((m) => m.march);
+          r.mobs = [...all, ...r.mobs.filter((m) => !m.march).slice(60)];
+        }
         if (r.horde && r.horde !== last) {
           heard.push(r.t);
           came.push(r.horde.kind);
@@ -1446,7 +1458,10 @@ test("hordes come twice, three times before a boss, with a warning and a breath"
           last = r.horde;
         }
         if (r.horde && r.t > r.horde.at + 1.2)
-          assert.ok(r.mobs.some((m) => m.march) || r.t > r.horde.at + 9);
+          assert.ok(
+            r.mobs.some((m) => m.march) || r.t > r.horde.at + 4,
+            JSON.stringify([level, r.t, r.horde, r.mobs.length]),
+          );
         if (!r.horde && r.t < r.breathing) assert.equal(r.tide, 0);
       }
       assert.equal(heard.length, n);
@@ -1717,45 +1732,103 @@ test("the bell ringer joins with the second district and is never promised", asy
   company.met = [0, 1, 2];
 });
 
-test("whoever has it easy is hunted: packs, then crossing packs, then a leader", () =>
+test("packs run down a red lane that was shown first, for everybody alike", () =>
   seeded(23, () => {
-    const hunt = (level, ease) => {
-      const r = calm(level);
-      Object.assign(r, { t: 80, nextFlank: 0, ease });
-      r.stung = r.eased = 0;
-      r.p = { x: 0, y: 0 };
-      r.velocity = { x: 100, y: 0 };
-      r.mobs = [];
-      r.flankStep(0);
-      return r;
-    };
-    const packs = (r) => r.mobs.filter((m) => m.march);
-    // Never in the first district, nor for somebody who was just hit.
-    assert.equal(hunt(4, 200).mobs.length, 0);
-    assert.equal(hunt(7, 5).mobs.length, 0);
-    const some = hunt(7, C.flank.calm + 1),
-      many = hunt(7, C.flank.cross - 1);
-    assert.ok(packs(some).length >= C.flank.size[0] * 2);
-    assert.ok(packs(some).length < packs(many).length);
-    // One pack on each side of the way ahead.
-    const above = packs(some).filter((m) => m.y < 0).length;
-    assert.equal(above * 2, packs(some).length);
-    assert.ok(packs(some).every((m) => Math.abs(m.y) > 200));
-    assert.ok(C.speed > C.flank.speed);
-    // Much later a second pair runs across the first, a moment after it.
-    assert.ok(!many.pending.length);
-    const cross = hunt(7, C.flank.cross + 1);
-    assert.equal(cross.pending.length, 1);
-    assert.ok(cross.pending[0].at >= cross.t + 1);
-    // A hit eases the hunt once, however many follow it.
-    cross.stung = cross.t = 90;
-    cross.flankStep(0);
-    const after = cross.ease;
-    assert.equal(after, C.flank.cross + 1 - C.flank.drain);
-    cross.stung = cross.t = 91;
-    cross.flankStep(0);
-    assert.equal(cross.ease, after);
+    const c = C.flank,
+      hunt = (level, part, stung = 0) => {
+        const r = calm(level);
+        r.mobs = [];
+        Object.assign(r, {
+          t: c.start + (C.duration - c.start) * part,
+          nextFlank: 0,
+          stung,
+        });
+        r.p = { x: 0, y: 0 };
+        r.velocity = { x: 100, y: 0 };
+        r.flankStep();
+        return r;
+      };
+    assert.equal(hunt(4, 0.5).runs.length, 0);
+    const first = hunt(7, 0.1);
+    assert.equal(first.runs.length, 1);
+    // Nobody is there before the warning is over, and the lane lies on the way.
+    assert.equal(first.mobs.length, 0);
+    const [lane] = first.runs;
+    assert.ok(lane.at - first.t >= c.warning - 1e-9);
+    assert.ok(
+      Math.abs(lane.from.y) < 1 && lane.from.x > 200 && lane.to.x < -200,
+    );
+    // Time enough to notice it and step out before anybody arrives.
+    const arrives = c.warning + (c.from - 20) / c.speed;
+    assert.ok(arrives - 0.35 > (lane.wide / 2 + 12) / C.speed);
+    // Two lanes later leave the other side free, then one comes across.
+    const two = hunt(7, c.beside + 0.02);
+    assert.equal(two.runs.length, 2);
+    const ys = two.runs.map((v) => v.from.y).sort((a, b) => a - b);
+    assert.ok(ys[1] - ys[0] > lane.wide && ys.some((y) => Math.abs(y) < 1));
+    const late = hunt(7, c.across + 0.02);
+    assert.equal(late.pending.length, 3);
+    // A hit changes nothing about when they come.
+    assert.equal(hunt(7, 0.1, 1e9).nextFlank, first.nextFlank);
+    // They keep to their lane.
+    first.t = lane.at;
+    first.pending.forEach((h) => h.fn());
+    const pack = first.mobs.filter((m) => m.runs);
+    assert.ok(pack.length >= c.size[0]);
+    for (const m of pack)
+      assert.ok(
+        Math.abs(m.y) + bulk(m) + C.playerRadius <= lane.wide / 2 + 14 &&
+          m.march.vy ** 2 < 1e-9,
+      );
   }));
+test("nobody in the crowd outruns a walker, however late it is", () => {
+  const r = calm(9);
+  for (const t of [30, 120, 200, C.duration])
+    for (const id of [0, 1, 2, 5, 6, 7, 9]) {
+      r.t = t;
+      const m = { ...mob(id, 90), pace: 1.8 };
+      r.shrink(m, true);
+      assert.ok(r.stride(m) <= Math.max(C.swarm.top, C.swarm.fastest) + 1e-9);
+      assert.ok(r.stride(m) < C.speed * 0.85, id + " at " + t);
+    }
+});
+test("small ones in sight throw at where the walker is going", () =>
+  seeded(29, () => {
+    const r = calm(7),
+      foes = [60, 170, 180, 190, 400].map((x) => ({
+        ...mob(0, x),
+        small: true,
+      }));
+    r.t = C.duration * 0.9;
+    r.mobs = foes;
+    r.velocity = { x: 0, y: 140 };
+    r.pools = [];
+    r.volleyStep();
+    assert.equal(r.pools.length, C.volley.most);
+    // Only from a middle distance, and always with the usual warning.
+    for (const q of r.pools) {
+      assert.ok(q.from.x > C.volley.near && q.from.x < C.volley.far);
+      assert.ok(q.at - r.t >= C.camp.throw.windup - 1e-9);
+    }
+    assert.ok(r.pools[0].y > 60);
+    const n = r.pools.length;
+    r.volleyStep();
+    assert.equal(r.pools.length, n);
+  }));
+test("who stays untouched wins back more waiting, one hit ends it", () => {
+  const r = calm(8),
+    { most, clean } = C.brisk;
+  r.t = 60;
+  r.stung = 60;
+  assert.equal(r.briskMost, most);
+  r.t += clean.seconds / 2;
+  assert.ok(Math.abs(r.briskMost - most - clean.more / 2) < 1e-9);
+  r.t += 99;
+  assert.ok(Math.abs(r.briskMost - most - clean.more) < 1e-9);
+  r.wornGuard = () => false;
+  r.hurt(0, mob(0, 5));
+  assert.equal(r.clean, 0);
+});
 test("the street changes shift after a horde: some leave, others come", () =>
   seeded(31, () => {
     for (let level = 2; level < town; level++) {
@@ -1844,7 +1917,8 @@ test("a leader marks the ground its own way, in time to leave it", () =>
           .join(" ") +
           // What else it brings.
           r.pending.length +
-          r.mobs.length,
+          r.mobs.length +
+          r.runs.length,
       );
       // A step to some side is free of every mark.
       const free = Array.from({ length: 24 }, (_, i) => {

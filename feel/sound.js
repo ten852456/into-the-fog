@@ -2,11 +2,6 @@ import { cfg as C } from "./config.js";
 import { sounds as fuller } from "./rich.js";
 const tau = 2 * Math.PI;
 // Each recipe is mixed to a single voice. No files, no network requests.
-function synth(ctx, notes, length) {
-  const b = ctx.createBuffer(1, Math.ceil(C.rate * length), C.rate);
-  add(b.getChannelData(0), notes);
-  return b;
-}
 export function add(a, notes) {
   for (const [f, d, n, v, start = 0, end = f, bow = false] of notes) {
     let phase = 0,
@@ -67,8 +62,63 @@ const plain = {},
         jobs: (into) => [() => add(into, C.sounds[key])],
       }));
 export const keys = [...Object.keys(C.sounds), ...Object.keys(fuller)];
+// Everything that is only numbers: the effects and the layers of the music. None
+// of it needs an audio device, so it can be ready before the first tap.
 // `settings.instead` may hold others for some keys. Only the compare page uses it.
-export function mix(ctx, settings = C, later = (fn) => fn()) {
+const blank = (length, sampleRate) =>
+  new AudioBuffer({ numberOfChannels: 1, length, sampleRate });
+export function studio(settings = C, later = (fn) => fn()) {
+  const bank = new Map();
+  function sketch(key) {
+    const from = settings.instead?.[key] ?? recipe(key);
+    if (!from || bank.has(from)) return bank.get(from);
+    const buffer = blank(from.length, from.rate),
+      one = { buffer, jobs: from.jobs(buffer.getChannelData(0)) };
+    bank.set(from, one);
+    return one;
+  }
+  // One piece at a time when idle. A sound needed before that is finished at once.
+  const long = (key) => (settings.instead?.[key] ?? recipe(key)).length;
+  const effects = () => {
+    for (const key of [...keys].sort((a, b) => long(a) - long(b)))
+      later(() => {
+        const one = sketch(key),
+          next = () => one.jobs.shift()?.();
+        next();
+        for (let i = one.jobs.length; i > 0; i--) later(next, true);
+      });
+  };
+  const make = (key) => {
+    const one = sketch(key);
+    while (one.jobs.length) one.jobs.shift()();
+    return one.buffer;
+  };
+  // A layer is played once it is whole, by whoever asked for it.
+  const layers = score().map((notes) => ({ notes, wait: [] })),
+    // A few notes at a time, so no single moment is long enough to notice.
+    record = (layer) => {
+      later(() => (layer.buffer = blank(C.rate * C.loop, C.rate)));
+      for (let i = 0; i < layer.notes.length; i += 3)
+        later(() =>
+          add(layer.buffer.getChannelData(0), layer.notes.slice(i, i + 3)),
+        );
+      later(() => {
+        layer.whole = true;
+        for (const fn of layer.wait) fn();
+      });
+    };
+  // What is heard first comes first: the calm music, then the effects.
+  layers.slice(0, 2).forEach(record);
+  effects();
+  layers.slice(2).forEach(record);
+  return { make, layers, effects };
+}
+export function mix(
+  ctx,
+  settings = C,
+  later = (fn) => fn(),
+  { make, layers: tracks } = studio(settings, later),
+) {
   const node = (to) => {
     const g = ctx.createGain();
     g.connect(to);
@@ -84,53 +134,22 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
     music = node(master),
     fx = node(master),
     quiet = node(fx);
-  // Rendering takes a while on a phone, so the game passes a `later` that puts
-  // each piece in its own moment. Every layer joins at the same place in the bar.
-  const layers = score().map((notes) => {
+  // Every layer joins at the same place in the bar, whenever it is ready.
+  const layers = tracks.map((layer) => {
     const g = node(music);
     g.gain.value = 0;
-    // A few notes at a time, so no single moment is long enough to notice.
-    const b = synth(ctx, [], C.loop),
-      part = 3;
-    for (let i = 0; i < notes.length; i += part)
-      later(() => add(b.getChannelData(0), notes.slice(i, i + part)));
-    later(() => {
+    const begin = () => {
       const src = ctx.createBufferSource();
-      src.buffer = b;
+      src.buffer = layer.buffer;
       src.loop = true;
       src.connect(g);
       const t = ctx.currentTime;
       src.start(t, t % C.loop);
-    });
+    };
+    if (layer.whole) begin();
+    else layer.wait.push(begin);
     return g;
   });
-  const bank = new Map();
-  function sketch(key) {
-    const from = settings.instead?.[key] ?? recipe(key);
-    if (!from || bank.has(from)) return bank.get(from);
-    const buffer = ctx.createBuffer(1, from.length, from.rate),
-      one = { buffer, jobs: from.jobs(buffer.getChannelData(0)) };
-    bank.set(from, one);
-    return one;
-  }
-  // One piece at a time when idle. A sound needed before that is finished at once.
-  // Short ones come first: whoever is put in front last is first in line.
-  const long = (key) => (settings.instead?.[key] ?? recipe(key)).length;
-  const prepare = () => {
-    for (const key of [...keys].sort((a, b) => long(b) - long(a)))
-      later(() => {
-        const one = sketch(key),
-          next = () => one.jobs.shift()?.();
-        next();
-        for (let i = one.jobs.length; i > 0; i--) later(next, true);
-      }, true);
-  };
-  const make = (key) => {
-    const one = sketch(key);
-    while (one.jobs.length) one.jobs.shift()();
-    return one.buffer;
-  };
-  prepare();
   const last = new Map();
   let ends = [];
   function update(mode = "town", t = ctx.currentTime) {
@@ -188,13 +207,13 @@ export function mix(ctx, settings = C, later = (fn) => fn()) {
     src.start(t);
     return true;
   }
-  return { play, update, prepare };
+  return { play, update };
 }
 export function audio(settings = C) {
   let ctx,
     bus,
     mode = "town";
-  // Short sounds first, then the music, one per idle moment.
+  // One piece per idle moment, from the title on.
   const jobs = [];
   let busy = false;
   const work = () => {
@@ -207,7 +226,10 @@ export function audio(settings = C) {
       busy = true;
       setTimeout(work, 60);
     },
-    line = (fn, first) => (first ? jobs.unshift(fn) : jobs.push(fn));
+    line = (fn, first) => (first ? jobs.unshift(fn) : jobs.push(fn)),
+    shop = studio(settings, line);
+  // The title gets its first pictures out before this begins.
+  setTimeout(start, 500);
   document.addEventListener("visibilitychange", () => {
     if (ctx) document.hidden ? ctx.suspend() : ctx.resume();
   });
@@ -215,7 +237,7 @@ export function audio(settings = C) {
     unlock() {
       if (!ctx) {
         ctx = new AudioContext();
-        bus = mix(ctx, settings, line);
+        bus = mix(ctx, settings, line, shop);
         start();
         bus.update(mode);
       }
@@ -225,10 +247,10 @@ export function audio(settings = C) {
       return bus?.play(...args);
     },
     // Nothing left to make.
-    idle: () => !!bus && !jobs.length,
+    idle: () => !jobs.length,
     // After `settings.instead` changed: whatever is new gets built when idle.
     renew() {
-      bus?.prepare();
+      shop.effects();
       start();
     },
     update(m = mode) {

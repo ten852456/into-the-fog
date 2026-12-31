@@ -2041,6 +2041,16 @@ textarea {
   border-radius: 50%;
   pointer-events: none;
 }
+/* Nothing has touched the walker for a while: a pale ring grows round the dial. */
+#relic::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 3px solid #fff6dc;
+  opacity: calc(var(--clean, 0) * 0.9);
+  pointer-events: none;
+}
 #relic.jump .dial {
   box-shadow: 0 0 0 3px #fff6dc;
 }

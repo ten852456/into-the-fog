@@ -18,7 +18,7 @@ const { en } = languages;
 // LOOK="390 en" keeps one phone and one language of the lean part.
 const wanted = process.argv.slice(2),
   has = (p) => !wanted.length || wanted.includes(p);
-const shots = "round18/";
+const shots = "round20/";
 mkdirSync(shots, { recursive: true });
 const port = Number(process.env.PORT || 5227);
 const server = await createServer({
@@ -362,8 +362,8 @@ async function ui(width) {
   {
     const known = await set(() => window.qa.save.known.length);
     assert.equal(await page.locator(".words .skills button").count(), known);
-    assert.equal(await page.locator(".words .dark").count(), 34 - known);
-    assert.ok((await page.textContent(".words h2")).endsWith(`${known}/34`));
+    assert.equal(await page.locator(".words .dark").count(), 35 - known);
+    assert.ok((await page.textContent(".words h2")).endsWith(`${known}/35`));
   }
   await snap("words");
   await click("[data-back]");

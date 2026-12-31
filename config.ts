@@ -350,6 +350,8 @@ export const C = {
   // objects.ts. However many fall, one wait never loses more than `most`.
   brisk: {
     most: 0.2,
+    // Untouched for so many seconds, and up to this much more can be won back.
+    clean: { seconds: 14, more: 0.1 },
     draught: 0.03,
     glint: 0.1,
     round: { each: 8, seconds: 0.5 },
@@ -774,7 +776,7 @@ export const C = {
     cap: 300,
     small: 0.84,
     health: 1.6,
-    harm: 0.66,
+    harm: 2.4,
     // Aimed blows are what kills: a dash, a scald or a hot trail in the stages.
     aimed: 2.1,
     // Small scissors that dash too, how many lanes at once, and how soon the
@@ -803,7 +805,7 @@ export const C = {
     // never takes more than a share of all health, nor the last bit at once.
     press: 0.12,
     pressMost: 1.9,
-    bumpMost: 0.2,
+    bumpMost: 0.19,
     mercy: 0.25,
     // Straying less than this from one place draws more of them, up to so many
     // times more.
@@ -811,7 +813,7 @@ export const C = {
     gather: 1.2,
     grim: 3.2,
     // And they bite harder by this much.
-    spite: 1.1,
+    spite: 0.5,
     recoil: 48,
     // Small ones give way to a walker who pushes into them.
     part: 46,
@@ -826,8 +828,8 @@ export const C = {
     // Strength of everything a trade deals here, and what each fog level adds.
     // Tough enemies ask more of a trade that strikes many weakly.
     // The first district teaches, so it has none of this.
-    force: [1.03, 1.68, 1.69, 0.87, 0.48, 0.7, 2.6, 1.6],
-    rise: [0.02, 0.23, 0.05, -0.085, -0.15, 0.08, -0.09, -0.06],
+    force: [1.5, 1.22, 1.63, 0.86, 0.45, 0.9, 1.92, 1.6],
+    rise: [0.05, 0.15, 0.05, -0.085, -0.15, 0.07, -0.1, -0.06],
     // How much more comes in the last half minute.
     end: 1.3,
     // Share of the healing a new level gives in the stages.
@@ -836,6 +838,15 @@ export const C = {
     mix: [1, 0.5, 0.28, 0, 0, 0.35, 0.5, 0.35, 0, 0.45, 0.4],
     // The kind that leads a shift comes this many times as often.
     first: 1.7,
+    // Harm of a touch climbs from this share to the whole over so many seconds,
+    // so somebody who first looks around gets to see what comes.
+    gentle: [0.35, 25],
+    // However late it gets, nobody in the crowd walks faster than this: a walker
+    // who sees a way out can take it. And how much of the late harm counts here.
+    top: 118,
+    late: 0.1,
+    // The same for how much health the late crowd has.
+    tough: 0.95,
     // Learning time at the start of the very first stage.
     lesson: 24,
   },
@@ -861,30 +872,37 @@ export const C = {
   },
   // The Street Wakes: a horde with one clear shape. Times in seconds from the
   // start. A warning by mood only, the shape, then a breath without newcomers.
-  // From 2-2 on, whoever has it easy is hunted. Every second counts up, a hit
-  // counts down. First two packs from both sides of where the walker is going,
-  // larger with time, then two more across them.
+  // Packs run down a red lane, straight at the walker and along the way they are
+  // going: a step aside is enough, walking on is not. The clock calls them, for
+  // everybody alike. First one lane, then a second beside it, then one across.
   flank: {
-    level: 6,
-    start: 24,
-    calm: 20,
-    full: 20,
-    every: 4,
-    size: [13, 38],
+    level: 5,
+    start: 16,
+    // Seconds between two, at the start and from three quarters of the stage on.
+    every: [6, 3.6],
+    warning: 0.85,
     from: 330,
-    speed: 135,
-    lead: 1.3,
-    seconds: 3.4,
+    speed: 235,
+    lead: 0.4,
+    size: [12, 26],
     apart: 24,
+    // Share of the stage from which the second and the third lane come.
+    beside: 0.22,
+    across: 0.48,
     health: 7,
-    // A hit takes this many seconds off the hunt, and nothing more for a while.
-    drain: 25,
-    // From here on two more packs cross the first pair a moment later.
-    cross: 70,
-    later: 1.2,
-    // How much faster they run once nobody has been touched for this long after.
-    haste: 0.65,
-    whole: 40,
+    // It was announced, so it weighs more than a plain bump.
+    harm: 2.15,
+  },
+  // Now and then a small one stops in sight and throws at where the walker will be.
+  volley: {
+    level: 5,
+    start: 12,
+    every: [5, 2.8],
+    near: 110,
+    far: 240,
+    ahead: 0.75,
+    // How many throw at once in the last quarter.
+    most: 3,
   },
   // How the small ones of each kind move, so a crowd of irons asks for other steps
   // than one of cups. Times in seconds, turns in radians, the rest is speed.

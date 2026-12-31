@@ -1271,3 +1271,74 @@ Weak points: the owner heard them on the compare page, not yet over whole evenin
 of play. The new sounds stand beside older, thinner ones, such as china, wood and
 the warning. A list pasted from the ZzFX page is played with our own small variation
 in pitch in place of its own.
+
+## What skill is worth
+
+Strong and weak scripted players won almost equally often (74% and 72%). It was the
+game, not the players. Same gear, 320 runs each, districts 2 and 3, before:
+
+- Somebody walking blindly in circles won 54%, a most skilled one 68%.
+- About 85% of all health went in the last third of a stage, nearly all of it to
+  plain touches. Of what the strong one lost, a third had no way out at all.
+- From half way on the crowd ran faster than the walker: 193 at 2:00 and 258 at
+  2:30 of a three minute stage, the walker 146. A touch then hurt up to ten times
+  as much. So gear and the skills that fire by themselves decided.
+- The hunt eased after every hit and tightened on whoever was untouched, which
+  pulled both players together.
+
+The players had faults too, and were repaired first: they misread the size of thrown
+marks, strong ones did not look ahead, weak ones made no beginner's mistakes. With
+the game unchanged that moved little: 63% weak, 67% strong, 84% skilled, 63% in
+circles (64 runs each).
+
+### What changed in the game
+
+- Nobody in the crowd outruns the walker (at most 118). Late harm and late health
+  grow far less. A touch weighs more from the start, but gently in the first 25 s.
+- Packs announce themselves: a red lane straight along the walker's way, 0.85 s
+  before they run. A step aside is enough. Later a second lane beside it, then one
+  across. Filled means about to run, edges alone mean running. The clock calls them,
+  so a hit no longer eases anything.
+- Small ones in sight throw at where the walker is going, all through the stage.
+- Who stays untouched wins back more of the waiting of skills by kills: up to 30%
+  instead of 20% after 14 seconds. A pale ring round the dial shows it. One hit
+  ends it.
+- No hint and no bonus after losses. Free Night and its results are as before.
+
+### Numbers after
+
+Whole careers, first tries in 2-1 to 3-5, 40 careers each (400 stages):
+
+|                            | Before | After |
+| -------------------------- | ------ | ----- |
+| Strong                     | 74%    | 78%   |
+| Weak                       | 72%    | 52%   |
+| Weak: more than four tries |        | 7.8%  |
+| Strong: more than four     |        | 0.5%  |
+
+Same gear at fog 1: weak 61%, average 77%, strong 83% (640 each). At fog 2 to 5: 45%,
+66%, 77% (640 each). In circles 38%, in any direction 30% (160 each).
+
+All eight at the same gear: 71 to 76% at fog 1 (240 each), 55 to 70% at fog 2 to 5
+(240 each). Standing still falls after 33 seconds at the latest, all eight.
+
+The two aims for weak players do not go together. At one win in two tries, one stage
+in sixteen takes more than four tries by chance alone (6%).
+
+### The start
+
+The street was painted at the moment of setting out, about 150 ms on a slowed phone.
+Now that happens while a character is chosen, and all sounds and music are made while
+the title is on screen. Slowed phone, six starts each, shipped builds in turn:
+
+|                              | Before        | After       |
+| ---------------------------- | ------------- | ----------- |
+| Longest picture at the start | 221 to 252 ms | 58 to 63 ms |
+| Music after the first tap    | 1.8 s         | under 10 ms |
+
+The cost has moved: on the still screen of characters one picture takes about 190 ms.
+
+Weak points: these are scripted players, not people. District 1 is easy for the weak
+one (95 to 100% first tries). Late in a stage two or three lanes and several circles
+can lie on the street at once. In a few weak careers one stage took more than twelve
+tries. `node gap.mjs` prints where health is lost and how much was avoidable.

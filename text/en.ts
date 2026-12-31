@@ -428,6 +428,7 @@ export const en = {
     ["Flung Cups", "Small ones stop out of reach and throw"],
     ["Leader", "Marks the ground, each kind in its own way"],
     ["Wet Sheet", "Wraps you and slows your steps"],
+    ["Pack Run", "A pack runs down a red lane"],
   ],
   reactions: [
     { name: "Soot Blast", line: "Soot meets fire: explodes" },
