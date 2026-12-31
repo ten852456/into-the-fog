@@ -3,7 +3,7 @@
 export function impact(sound, settings = C) {
   let next = 0;
   return {
-    wind(trade, weight = C.trades[trade]) {
+    wind(trade, weight = C.trades[trade] || C.later[trade]) {
       sound.play(trade, 0, undefined, C.weights[weight].pitch);
       return C.weights[weight];
     },
@@ -12,7 +12,7 @@ export function impact(sound, settings = C) {
       material,
       type = "normal",
       marked = false,
-      weight = C.trades[trade],
+      weight = C.trades[trade] || C.later[trade],
       now = performance.now(),
     }) {
       const heavy = weight === "heavy" || type === "heavy",

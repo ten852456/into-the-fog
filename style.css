@@ -44,6 +44,11 @@
   --gold: #ffce78;
   --good: #8fe0b4;
   --bad: #ff7f6e;
+  /* Notches, on whichever side they are. */
+  --left: env(safe-area-inset-left, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --top: env(safe-area-inset-top, 0px);
+  --under: env(safe-area-inset-bottom, 0px);
 }
 body.large {
   --s: 18px;
@@ -228,7 +233,8 @@ article {
   gap: 16px;
   width: min(100%, 460px);
   height: min(100dvh, 860px);
-  padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+  padding: calc(12px + var(--top)) calc(16px + var(--right))
+    calc(20px + var(--under)) calc(16px + var(--left));
   background: var(--night);
   overflow: hidden auto;
   animation: enter 0.2s ease-out;
@@ -243,7 +249,7 @@ article > * {
 @media (min-width: 500px) {
   article {
     border-radius: 24px;
-    padding: 16px 24px 24px;
+    padding: calc(16px + var(--top)) 24px calc(24px + var(--under));
   }
 }
 @keyframes enter {
@@ -379,7 +385,7 @@ main.title {
 }
 .title header {
   position: absolute;
-  top: calc(64px + env(safe-area-inset-top));
+  top: calc(64px + var(--top));
   width: 100%;
   padding: 0 16px;
 }
@@ -417,7 +423,7 @@ p {
 }
 .title footer {
   position: absolute;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(24px + var(--under));
   width: min(100%, 420px);
   padding: 0 24px;
   display: grid;
@@ -432,8 +438,8 @@ p {
 }
 .top {
   position: absolute;
-  top: calc(12px + env(safe-area-inset-top));
-  right: 12px;
+  top: calc(12px + var(--top));
+  right: calc(12px + var(--right));
   display: flex;
   gap: 8px;
 }
@@ -506,7 +512,7 @@ p {
   shape-rendering: crispEdges;
 }
 .trade article {
-  padding-inline: 8px;
+  padding-inline: calc(8px + var(--left)) calc(8px + var(--right));
 }
 .trade .bar {
   padding-inline: 8px;
@@ -674,6 +680,38 @@ p {
 }
 .night ~ .rows:not(.tall) {
   --wide: min(31vw, 10.4dvh, 100px);
+}
+/* Seven and eight: four abreast. The plates take smaller letters, the sign of
+   the last one played goes under its icon. */
+.rows.eight {
+  --wide: min(23vw, 10.8dvh, 92px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 3px;
+}
+.rows.eight.tall {
+  --wide: min(23vw, 100px);
+}
+.rows.eight .tarot-face {
+  --dot: 1.5px;
+}
+.rows.eight .tarot {
+  grid-template-rows: auto 2.4em auto;
+}
+.rows.eight .tarot strong {
+  align-self: start;
+}
+.rows.eight .how {
+  flex-direction: column;
+  gap: 0;
+}
+.rows.eight.tall .tarot-face {
+  height: clamp(120px, 21.5dvh, 186px);
+}
+.night ~ .rows.eight.tall .tarot-face {
+  height: clamp(104px, 18.5dvh, 158px);
+}
+.night ~ .rows.eight:not(.tall) {
+  --wide: min(23vw, 9.9dvh, 86px);
 }
 .rows + .stand {
   min-height: 118px;
@@ -1686,6 +1724,43 @@ dl b {
 .settings article {
   gap: 8px;
 }
+.settings .langs {
+  min-height: 56px;
+}
+.pace {
+  grid-template-columns: 1fr repeat(2, auto);
+}
+.ways-in {
+  display: grid;
+  gap: 40px;
+  margin-block: auto;
+}
+.way-in {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.steps img {
+  border-radius: 14px;
+}
+.step {
+  width: 56px;
+  height: 56px;
+  fill: none;
+  stroke: var(--ivory);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.step:nth-child(even) {
+  width: 32px;
+  stroke: #6f8796;
+}
 textarea {
   width: 100%;
   flex: 1 1 120px;
@@ -1711,8 +1786,8 @@ textarea {
 }
 #hud aside {
   position: absolute;
-  top: calc(10px + env(safe-area-inset-top));
-  left: 10px;
+  top: calc(10px + var(--top));
+  left: calc(10px + var(--left));
   display: grid;
   gap: 8px;
 }
@@ -1754,14 +1829,14 @@ textarea {
 }
 #hud #pause {
   position: absolute;
-  top: calc(10px + env(safe-area-inset-top));
-  right: 10px;
+  top: calc(10px + var(--top));
+  right: calc(10px + var(--right));
   background: #0d1a26b8;
 }
 #hud #mini {
   position: absolute;
-  top: calc(66px + env(safe-area-inset-top));
-  right: 10px;
+  top: calc(66px + var(--top));
+  right: calc(10px + var(--right));
   padding: 0;
   background: none;
   min-height: 0;
@@ -1771,8 +1846,8 @@ textarea {
 }
 #alerts {
   position: absolute;
-  top: calc(140px + env(safe-area-inset-top));
-  left: 10px;
+  top: calc(140px + var(--top));
+  left: calc(10px + var(--left));
   max-width: calc(100% - 110px);
   display: grid;
   gap: 8px;
@@ -1825,8 +1900,8 @@ textarea {
 }
 #guide button {
   position: absolute;
-  top: calc(168px + env(safe-area-inset-top));
-  right: 10px;
+  top: calc(168px + var(--top));
+  right: calc(10px + var(--right));
   background: #0d1a26d9;
 }
 .drag .ic {
@@ -1871,10 +1946,35 @@ textarea {
 #banner:empty {
   display: none;
 }
+/* Three beats before the street goes on. Never in the way of a finger. */
+#ready {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: 210px;
+}
+#ready:empty {
+  display: none;
+}
+#ready span {
+  font-size: 72px;
+  line-height: 1;
+  text-shadow:
+    0 0 6px #0b111c,
+    0 4px #0b111c;
+  animation: beat 0.6s ease-out;
+}
+@keyframes beat {
+  from {
+    scale: 1.5;
+    opacity: 0.5;
+  }
+}
 #hud nav {
   position: absolute;
   left: 50%;
-  bottom: calc(44px + env(safe-area-inset-bottom));
+  bottom: calc(44px + var(--under));
   translate: -50%;
   display: flex;
   justify-content: center;
@@ -1911,8 +2011,8 @@ textarea {
 }
 #hud #relic {
   position: absolute;
-  left: 10px;
-  bottom: calc(118px + env(safe-area-inset-bottom));
+  left: calc(10px + var(--left));
+  bottom: calc(118px + var(--under));
   width: 64px;
   height: 64px;
   padding: 0;
@@ -1928,6 +2028,79 @@ textarea {
   background: #0d1a26;
   display: grid;
   place-items: center;
+}
+/* What kills have won back in waiting, told by the object itself. */
+#relic .dial {
+  position: relative;
+  overflow: hidden;
+}
+#relic .dial::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#relic.jump .dial {
+  box-shadow: 0 0 0 3px #fff6dc;
+}
+/* Draught: the glow climbs in the stove. */
+#relic[data-beat="0"] .dial::after {
+  background: linear-gradient(
+    0deg,
+    #ffe0a3cc,
+    #ffe0a300 calc(var(--beat) * 90%)
+  );
+}
+/* Glint: light runs over the glass. */
+#relic[data-beat="1"] .dial::after {
+  background: linear-gradient(
+    115deg,
+    #dffbf500 calc(var(--beat) * 140% - 40%),
+    #dffbf5cc calc(var(--beat) * 140% - 20%),
+    #dffbf500 calc(var(--beat) * 140%)
+  );
+}
+/* The round: eight doors, one after the other. The hand: twelve minutes. */
+#relic:is([data-beat="2"], [data-beat="4"]) .dial::after {
+  --one: 45deg;
+  background: conic-gradient(#fff6dc calc(var(--beat) * 360deg), #ffffff26 0);
+  mask:
+    repeating-conic-gradient(#000 0 calc(var(--one) * 0.6), #0000 0 var(--one)),
+    radial-gradient(#0000 21px, #000 22px);
+  mask-composite: intersect;
+}
+#relic[data-beat="4"] .dial::after {
+  --one: 30deg;
+}
+/* The swing: over to one side, then to the other. */
+#relic[data-beat="3"] .dial .ico {
+  transform-origin: 50% 10%;
+  transform: rotate(calc(var(--beat) * 56deg - 28deg));
+}
+/* Oil: the light in the lamp spreads. */
+#relic[data-beat="5"] .dial::after {
+  background: radial-gradient(#ffe9b0cc, #ffe9b000 calc(var(--beat) * 80%));
+}
+/* The shuttle runs along its thread. */
+#relic[data-beat="6"] .dial .ico {
+  transform: translateX(calc(var(--beat) * 24px - 12px));
+}
+#relic[data-beat="6"] .dial::after {
+  background: linear-gradient(#f3d3d3, #f3d3d3) center / 100% 2px no-repeat;
+  opacity: 0.5;
+}
+/* Straps close over the lid from both sides. */
+#relic[data-beat="7"] .dial::after {
+  background:
+    linear-gradient(#d9bd79, #d9bd79) 0 34% / calc(var(--beat) * 50%) 4px
+      no-repeat,
+    linear-gradient(#d9bd79, #d9bd79) 100% 34% / calc(var(--beat) * 50%) 4px
+      no-repeat,
+    linear-gradient(#d9bd79, #d9bd79) 0 66% / calc(var(--beat) * 50%) 4px
+      no-repeat,
+    linear-gradient(#d9bd79, #d9bd79) 100% 66% / calc(var(--beat) * 50%) 4px
+      no-repeat;
 }
 #relic .count {
   position: absolute;
@@ -1972,7 +2145,7 @@ textarea {
   z-index: 2;
   left: 50%;
   translate: -50%;
-  bottom: calc(8px + env(safe-area-inset-bottom));
+  bottom: calc(8px + var(--under));
   width: min(96%, 620px);
   display: flex;
   align-items: center;
@@ -2027,6 +2200,17 @@ main:not(.play):not(.level) ~ #gauge {
   background: var(--night);
 }
 @media (max-height: 700px) {
+  .rows:not(.tall) + .stand {
+    min-height: 64px;
+    flex-basis: 64px;
+  }
+  .rows + .stand canvas {
+    min-height: 0;
+  }
+  .rows.eight:not(.tall) {
+    --wide: min(22vw, 9.4dvh, 80px);
+    gap: 2px 3px;
+  }
   .logo {
     width: 64px;
     height: 64px;
@@ -2037,5 +2221,676 @@ main:not(.play):not(.level) ~ #gauge {
   }
   .street {
     min-height: 220px;
+  }
+}
+
+/* A phone on its side. Every screen keeps its parts and its order; they stand in
+   two columns, and the way on is always in the lower right corner. */
+@media (orientation: landscape) and (max-height: 540px) {
+  article {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    padding: calc(6px + var(--top)) calc(16px + var(--right))
+      calc(10px + var(--under)) calc(16px + var(--left));
+    gap: 8px;
+  }
+  button.main {
+    min-height: 52px;
+  }
+  .go {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    background: var(--night);
+  }
+  .tile {
+    min-height: 60px;
+  }
+  .info .scroll,
+  .settings .scroll {
+    width: min(100%, 640px);
+    margin-inline: auto;
+  }
+
+  /* Two columns: what it is about on the left, what to do on the right. */
+  :is(.trade, .city, .end, .pause, .versus, .gear, .smith, .ask, .card, .map)
+    > article,
+  .party > article,
+  .bank > article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    column-gap: 24px;
+    align-content: start;
+  }
+  article > .bar {
+    grid-column: 1/-1;
+  }
+
+  /* Home */
+  .title header {
+    top: 0;
+    bottom: 0;
+    left: var(--left);
+    width: 50%;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+  }
+  .title header p {
+    margin-top: 10px;
+  }
+  .title h1 {
+    font-size: clamp(34px, 6vw, 56px);
+  }
+  .logo {
+    width: 128px;
+    height: 128px;
+    margin-bottom: 4px;
+  }
+  .title footer {
+    right: calc(16px + var(--right));
+    bottom: calc(20px + var(--under));
+    width: min(42%, 380px);
+    padding: 0;
+  }
+
+  /* Who goes */
+  .trade > article {
+    grid-template-columns: minmax(0, 1fr) clamp(190px, 27vw, 260px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    align-content: stretch;
+    column-gap: 14px;
+    row-gap: 6px;
+  }
+  .trade .night {
+    grid-area: 2/2;
+  }
+  .trade .hand {
+    grid-area: 2/1/5/2;
+    align-content: center;
+    padding: 6px 0 0;
+  }
+  .trade .stand {
+    grid-area: 3/2;
+    min-height: 0;
+  }
+  .trade .stand canvas {
+    min-height: 40px;
+  }
+  .trade .go {
+    grid-area: 4/2;
+  }
+  .hand:not(.rows) {
+    --high: min(236px, (100vw - 250px) / 3 * 1.4);
+  }
+  .hand.rows,
+  .hand.rows.tall,
+  .hand.rows.three,
+  .hand.rows.eight {
+    --high: calc((100dvh - 62px - var(--under) - var(--top)) / 2 - 38px);
+  }
+  .hand:not(.fan, .rows) {
+    justify-content: center;
+    grid-auto-columns: minmax(0, 170px);
+  }
+  .hand.rows {
+    justify-content: stretch;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .hand.rows:not(.eight, .three) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .hand.rows.three:not(.eight) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .hand:not(.fan) .tarot,
+  .hand.rows.eight .tarot {
+    position: relative;
+    width: 100%;
+    grid-template-rows: auto auto;
+    gap: 0;
+  }
+  .hand:not(.fan) .tarot-face,
+  .hand.rows .tarot-face,
+  .hand.rows.tall .tarot-face,
+  .night ~ .hand.rows.tall .tarot-face,
+  .night ~ .hand.rows.eight.tall .tarot-face {
+    height: var(--high);
+    width: calc(var(--high) * 2 / 3);
+    aspect-ratio: auto;
+  }
+  .hand.rows .tarot-face {
+    --dot: 1px;
+  }
+  .hand:not(.fan) .tarot strong,
+  .hand.rows.three .tarot strong {
+    align-self: start;
+    padding-top: 6px;
+    line-height: 1.1;
+    white-space: normal;
+  }
+  /* The sign of how it fights stands beside the card. */
+  .hand.rows .how,
+  .hand.rows.eight .how {
+    position: absolute;
+    left: calc(50% + var(--high) / 3 + 2px);
+    top: 0;
+    flex-direction: column;
+  }
+  .hand.rows .how .last {
+    writing-mode: vertical-rl;
+    line-height: 1.1;
+  }
+  .hand .tarot[aria-pressed="true"] {
+    translate: none;
+  }
+
+  /* Town */
+  .city > article {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 50vw, 390px);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    gap: 6px 0;
+    padding-right: var(--right);
+    padding-left: var(--left);
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .street {
+    min-height: 0;
+  }
+  .node {
+    width: 52px;
+    height: 52px;
+  }
+  .node.boss {
+    width: 60px;
+    height: 60px;
+  }
+  .city .sheet {
+    position: static;
+    min-height: 0;
+    overflow: hidden auto;
+    gap: 8px;
+    padding: 0 16px;
+  }
+  .city .go {
+    margin-top: auto;
+    padding-bottom: calc(10px + var(--under));
+  }
+  .city .sheet > * {
+    flex-shrink: 0;
+  }
+  .city .ranks {
+    gap: 5px;
+  }
+  .city .ranks button {
+    min-width: 40px;
+  }
+  .city .who {
+    flex: 1.4 1 140px;
+    gap: 4px;
+    padding-right: 6px;
+    line-height: 1.2;
+  }
+  .city .who .art {
+    width: 40px;
+    height: 40px;
+  }
+  .city .who .ic {
+    width: 20px;
+  }
+  .city .go .main {
+    flex: 1 1 110px;
+    padding-inline: 8px;
+  }
+  .whisper {
+    right: auto;
+    left: calc(12px + var(--left));
+    bottom: calc(10px + var(--under));
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: center;
+    gap: 12px;
+  }
+  .tabs button {
+    min-height: 84px;
+  }
+
+  /* Pause and end */
+  .pause .face,
+  .end .face,
+  .end .line,
+  .end .chips,
+  .end .loots {
+    grid-column: 1;
+    margin-block: 0;
+  }
+  .pause .skills {
+    grid-area: 2/2;
+    align-self: center;
+    gap: 4px;
+  }
+  .pause .skills .foot {
+    min-height: 26px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .pause .skills button {
+    padding: 4px;
+  }
+  .pause .menu {
+    grid-area: 3/1;
+  }
+  .pause .go {
+    grid-area: 3/2;
+    align-self: end;
+  }
+  .pause > article,
+  .end > article {
+    grid-template-rows: auto;
+  }
+  .pause .held {
+    width: 104px;
+  }
+  .end .go {
+    grid-column: 2;
+    grid-row: 2 / span 6;
+    align-self: center;
+    margin: 0;
+    padding-block: 4px;
+  }
+
+  /* Gear, forge and a single thing */
+  .versus .sides {
+    grid-area: 2/1/4/2;
+    margin: 0;
+  }
+  .versus .big {
+    grid-area: 2/2;
+    min-height: 110px;
+  }
+  .versus .go {
+    grid-area: 3/2;
+    align-self: end;
+  }
+  .gear > article {
+    grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+  .gear article > * {
+    grid-column: 1;
+  }
+  .gear article > .bar {
+    grid-column: 1/-1;
+  }
+  .gear .bag {
+    grid-column: 2;
+    grid-row: 2/7;
+    min-height: 0;
+    max-height: calc(100dvh - 140px);
+  }
+  .gear .go {
+    grid-column: 2;
+    grid-row: 7;
+  }
+  .gear .slot {
+    padding: 4px;
+  }
+  .smith article > *,
+  :is(.ask, .card) article > * {
+    grid-column: 2;
+  }
+  :is(.smith, .ask, .card) article > .bar {
+    grid-column: 1/-1;
+  }
+  :is(.smith, .ask, .card) .anvil {
+    grid-column: 1;
+    grid-row: 2 / span 8;
+    align-self: center;
+  }
+  .smith .chips:has(+ .anvil) {
+    grid-row: 2;
+  }
+  .ring {
+    width: 88px;
+    height: 88px;
+  }
+  .ring .huge {
+    font-size: var(--m);
+  }
+  .album > div {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .words .skills {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .shop .card,
+  .reroll .card {
+    min-height: 72px;
+    padding: 8px 16px;
+  }
+
+  /* Cards side by side */
+  .picks {
+    justify-content: start;
+  }
+  .picks .bar {
+    margin-bottom: 0;
+  }
+  .cards {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .cards .pick {
+    align-content: start;
+    min-height: 0;
+    padding-top: 22px;
+    gap: 6px 10px;
+  }
+  .cards .pick:not(.half) .pic {
+    width: 56px;
+  }
+  .cards .where {
+    display: none;
+  }
+  .cards .both {
+    min-height: 40px;
+  }
+  .place {
+    width: 52px;
+    height: 54px;
+  }
+  .hint {
+    position: absolute;
+    right: calc(16px + var(--right));
+    bottom: calc(24px + var(--under));
+  }
+
+  /* Big moments */
+  .party > article,
+  .bank > article {
+    align-content: center;
+    align-items: center;
+  }
+  .party .rays {
+    grid-row: 1 / span 4;
+    min-height: 0;
+    height: calc(100dvh - 40px);
+  }
+  .party article > :not(.rays) {
+    grid-column: 2;
+  }
+  .guest {
+    width: min(220px, 50dvh);
+  }
+  .bank canvas {
+    grid-row: 1 / span 6;
+    grid-column: 1;
+    height: calc(100dvh - 40px);
+    aspect-ratio: 328/440;
+    width: auto;
+    justify-self: center;
+  }
+  .bank article > :not(canvas) {
+    grid-column: 2;
+    justify-self: center;
+  }
+  .turning {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    column-gap: 32px;
+  }
+  .turning .tarot-face {
+    grid-row: 1/3;
+    width: min(260px, 54dvh);
+    --dot: 2px;
+  }
+  .turning strong {
+    align-self: end;
+  }
+  .turning > span:last-child {
+    align-self: start;
+  }
+  .way canvas {
+    aspect-ratio: auto;
+    height: calc(100dvh - 176px);
+    object-fit: cover;
+    object-position: 50% 88%;
+  }
+  .way {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+
+  /* The run's map: large on the left, its signs on the right. */
+  .map .chart {
+    grid-row: 2/4;
+    margin: 0;
+  }
+  .map .chart svg {
+    height: calc(100dvh - 76px);
+    width: auto;
+  }
+  .map .go {
+    align-self: end;
+  }
+  .ways-in {
+    grid-template-columns: 1fr 1fr;
+  }
+  .settings .menu {
+    justify-content: center;
+  }
+  .settings .tile {
+    flex: 0 1 180px;
+    display: flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  /* The street: signs in one row above, skills below, thumbs at both sides. */
+  #hud aside {
+    display: flex;
+    align-items: start;
+  }
+  #goal {
+    display: flex;
+  }
+  #alerts {
+    top: calc(52px + var(--top));
+    max-width: 60%;
+  }
+  #hud #relic {
+    bottom: calc(40px + var(--under));
+  }
+  #hud nav {
+    bottom: calc(30px + var(--under));
+  }
+  #hud nav button {
+    width: 52px;
+    height: 54px;
+  }
+  #guide {
+    inset: 0 0 96px;
+  }
+  #ready {
+    padding-bottom: 150px;
+  }
+  #gauge {
+    width: min(calc(100% - 24px - var(--left) - var(--right)), 620px);
+  }
+
+  /* The way on keeps its corner, however little stands above it. */
+  article {
+    position: relative;
+  }
+  :is(.ask, .card, .versus, .smith) article > .go,
+  .party article > .main,
+  .bank article > .go {
+    position: absolute;
+    grid-area: auto;
+    right: calc(16px + var(--right));
+    bottom: calc(12px + var(--under));
+    width: calc(50% - 28px - var(--right) / 2 - var(--left) / 2);
+  }
+  .ask article > p {
+    padding-top: 24px;
+  }
+  .hand.rows:not(.eight, .three),
+  .hand.rows.tall:not(.eight, .three) {
+    --high: min(
+      calc(100dvh - 140px),
+      (100vw - var(--left) - var(--right) - 290px) / 4 * 1.42
+    );
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hand.rows:not(.eight, .three) .how {
+    position: static;
+    flex-direction: row;
+  }
+  .hand.rows:not(.eight, .three) .how .last {
+    writing-mode: horizontal-tb;
+    font-weight: 400;
+  }
+  .hand.rows:not(.eight, .three) .tarot {
+    grid-template-rows: auto 2.4em 32px;
+    row-gap: 4px;
+  }
+  .hand.rows:not(.eight, .three) .tarot-face {
+    --dot: 1.5px;
+  }
+  .album {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+  }
+  .album > div {
+    grid-template-columns: repeat(2, 1fr);
+    align-content: start;
+  }
+  .settings .scroll {
+    padding: 4px;
+  }
+  .settings .langs {
+    min-height: 56px;
+  }
+  .cards .pick:not(.half) .pic {
+    width: 64px;
+  }
+  .gear .slot {
+    padding: 8px;
+  }
+  .gear .bag {
+    height: 0;
+    min-height: 100%;
+    max-height: none;
+  }
+  .gear .traits {
+    gap: 2px;
+  }
+  .gear article {
+    gap: 6px 24px;
+  }
+  .smith .chips:has(+ .anvil) {
+    grid-area: 2/1;
+  }
+  .smith .anvil {
+    grid-row: 3 / span 7;
+    min-height: 0;
+  }
+  .ring {
+    width: 80px;
+    height: 80px;
+  }
+  .reroll > article:has(.line) {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    gap: 8px 24px;
+  }
+  .reroll > article:has(.line) > :not(.bar) {
+    grid-column: 1;
+  }
+  .reroll > article:has(.line) > .card {
+    grid-column: 2;
+  }
+  .reroll > article:has(.line) > .chips {
+    grid-row: 2;
+  }
+  .reroll > article:has(.line) > .line {
+    grid-row: 3 / span 2;
+  }
+  .reroll > article:has(.line) > .split {
+    grid-row: 5;
+  }
+  .pause .held {
+    width: 92px;
+  }
+  .way canvas {
+    height: calc(100dvh - 226px);
+  }
+  .end .face .art {
+    width: 64px;
+    height: 64px;
+  }
+  .end .loots {
+    gap: 8px;
+  }
+  .end .loots .loots {
+    zoom: 0.8;
+  }
+
+  .gear .bag {
+    grid-row: 2/7;
+    min-height: calc(100% - 84px);
+    align-self: start;
+  }
+  .gear .go {
+    grid-row: 2/7;
+    align-self: end;
+    margin: 0;
+  }
+  .gear > article {
+    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  }
+  .versus .side {
+    gap: 10px;
+    padding: 0 2px 4px;
+  }
+  .reroll > article:has(.line) > .card {
+    min-height: 60px;
+    padding: 2px 16px;
+  }
+  .reroll > article:has(.line) > .line {
+    zoom: 0.8;
+  }
+  .reroll > article:has(.line) > .split {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .gear .slot {
+    padding: 8px 10px;
+  }
+  .gear .slots {
+    gap: 2px;
+    justify-content: center;
+  }
+  .reroll > article:has(.line) > .split {
+    gap: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 740px) {
+  .gear .slot .frame {
+    zoom: 0.8;
   }
 }

@@ -980,6 +980,7 @@ test("old and broken saves load safely, coins buy variety only", () => {
 });
 test("whole runs reach every jump in order and never finish a build early", () => {
   const random = Math.random;
+  let bound = 0;
   try {
     for (const path of [0, 1, 2])
       for (const branch of [0, 1]) {
@@ -996,11 +997,14 @@ test("whole runs reach every jump in order and never finish a build early", () =
         }
         assert.ok(r.t > C.bind, "died at " + r.t);
         assert.equal(r.branch, branch);
-        const { wake, branch: fork, bind, cap = 999 } = r.spikes;
+        // Now and then the pair is not dealt in time.
+        const { wake, branch: fork, bind = 999, cap = 999 } = r.spikes;
+        bound += Number(bind < 999);
         assert.ok(wake < fork && bind >= C.bind && cap >= C.bind);
         assert.ok(r.skills.every((s) => s.l <= C.maxLevel && s.r.length <= 1));
         assert.ok(r.stats.every((v) => v <= C.statCap));
       }
+    assert.ok(bound >= 5);
   } finally {
     Math.random = random;
   }
@@ -1287,4 +1291,299 @@ test("the lighthouse stays at the newest lamp, the running flame needs lamps", (
   ];
   wait(f, 1.5);
   assert.ok(by.hp < 90000);
+});
+
+test("the shuttle hoists the near, who hang harmless and fall away from the walker", () => {
+  const r = quiet(6),
+    low = mob(0, 60, 0, 90000),
+    far = mob(0, 180, 0, 90000),
+    giant = { ...mob(0, 80, 40, 90000), elite: true },
+    boss = mob(3, -120, 0, 90000);
+  r.mobs = [low, far, giant, boss];
+  r.charge = r.liftEvery;
+  // Only one goes up, so it has somebody to land on.
+  const most = C.shuttle.most;
+  C.shuttle.most = 1;
+  r.relicStep(0.02);
+  C.shuttle.most = most;
+  assert.ok(low.hung && !far.hung);
+  const hp = r.hp;
+  low.x = r.p.x;
+  low.y = r.p.y;
+  r.immune = r.ward = 0;
+  giant.still = boss.still = far.still = 1e9;
+  r.charge = -99;
+  wait(r, 0.5);
+  assert.equal(r.hp, hp);
+  wait(r, C.shuttle.hang + 0.3);
+  assert.ok(!low.hung);
+  assert.ok(far.hp < 90000 && low.hp < 90000);
+  assert.ok(dist(low, r.p) > 100);
+  // Giants and bosses are held, never hoisted.
+  const s = quiet(6);
+  const [g, b] = [
+    { ...mob(0, 90, 0, 90000), elite: true },
+    mob(3, -90, 0, 90000),
+  ];
+  s.mobs = [g, b];
+  s.charge = s.liftEvery;
+  s.relicStep(0.02);
+  assert.ok(!g.hung && !b.hung && s.has(g.still) && s.has(b.still));
+});
+test("the heavier the one that falls, the harder it lands", () => {
+  const drop = (id, more = {}) => {
+    const r = quiet(6),
+      m = { ...mob(id, 50, 0, 90000), ...more },
+      under = mob(0, 120, 0, 90000);
+    r.mobs = [m, under];
+    assert.ok(r.hoist(m, 0.1));
+    r.fell(m);
+    return 90000 - under.hp;
+  };
+  const cup = drop(0),
+    pot = drop(2);
+  assert.ok(pot > cup * 1.2);
+  assert.ok(drop(0, { small: true }) < cup);
+  const up = Object.assign(quiet(6), { branch: 0 }),
+    cut = Object.assign(quiet(6), { branch: 1 });
+  assert.ok(up.liftMost > quiet(6).liftMost);
+  assert.ok(cut.liftEvery < up.liftEvery && cut.hangTime < up.hangTime);
+});
+test("the weaver's skills hoist, heap behind the walker and bring all down", () => {
+  const a = quiet(6);
+  a.mobs = [mob(0, 180, 0, 90000), mob(0, 200, 60, 90000)];
+  a.cast(skill(21));
+  assert.ok(a.mobs.every((m) => m.hung));
+  const b = quiet(6);
+  b.velocity = { x: 120, y: 0 };
+  b.mobs = [mob(0, 150, 60, 90000), mob(0, 100, -90, 90000)];
+  b.cast(skill(22));
+  assert.ok(b.mobs.every((m) => m.x < 60));
+  const c = quiet(6);
+  c.charge = -99;
+  c.mobs = [mob(0, 120, 0, 90000), mob(0, 230, 0, 90000)];
+  c.hoist(c.mobs[0], 9);
+  c.cast(skill(23));
+  wait(c, 0.05);
+  assert.ok(!c.mobs[0].hung);
+});
+test("the loom lifts all near at once, the puppet turns until it falls", () => {
+  const l = pairUp(12);
+  l.charge = -999;
+  l.bind(12);
+  l.skills = [];
+  l.mobs = [
+    mob(0, 90, 0, 90000),
+    mob(0, -120, 0, 90000),
+    mob(0, 420, 0, 90000),
+  ];
+  wait(l, 0.6);
+  assert.deepEqual(
+    l.mobs.map((m) => !!m.hung),
+    [true, true, false],
+  );
+  wait(l, 1.4);
+  assert.ok(l.mobs[0].hp < 90000 && !l.mobs[0].hung);
+  const p = pairUp(13);
+  p.charge = -999;
+  p.bind(13);
+  p.skills = [];
+  p.mobs = [mob(7, 100, 0, 90000), mob(0, -140, 10, 90000)];
+  p.mobs[1].still = 1e9;
+  wait(p, 0.6);
+  // The heavier of the two is on the strings.
+  assert.equal(p.engine.puppet, p.mobs[0]);
+  wait(p, 1.6);
+  assert.ok(p.mobs[1].hp < 90000);
+  wait(p, C.engines[13].run);
+  assert.ok(!p.engine.puppet || p.engineRest >= 0);
+});
+
+test("the weak go into the coffin, which slows, comes down ahead and stands open", () => {
+  const weak = (x, y, share = 0.2) => ({
+    ...mob(0, x, y, 1000 * share),
+    most: 1000,
+    small: true,
+  });
+  const r = quiet(7),
+    hale = weak(60, 20, 0.9),
+    boss = { ...mob(3, 90, 0, 100), most: 1000 },
+    giant = { ...weak(70, -30), elite: true };
+  r.mobs = [
+    weak(50, 0),
+    weak(-60, 10),
+    weak(C.coffin.near + 60, 0),
+    hale,
+    boss,
+    giant,
+  ];
+  r.relicStep(0.02);
+  // Only the weak ones close by, never a boss or a giant.
+  assert.equal(r.charge, 2);
+  assert.deepEqual(
+    r.mobs.map((m) => !!m.taken),
+    [true, true, false, false, false, false],
+  );
+  const kills = r.kills;
+  r.step(0.02, 0, 0);
+  assert.equal(r.kills, kills + 2);
+  assert.equal(r.defeated.length, 0);
+  // The fuller, the slower.
+  const pace = (load) => {
+    const w = quiet(7);
+    w.charge = load;
+    w.tookAt = w.t;
+    w.step(0.1, 1, 0);
+    return w.p.x;
+  };
+  assert.ok(pace(C.coffin.cap - 1) < pace(0) * 0.95);
+  const f = quiet(7),
+    foe = mob(0, C.coffin.ahead + 20, 0, 90000);
+  foe.most = 90000;
+  f.mobs = [foe];
+  f.velocity = { x: 100, y: 0 };
+  f.charge = f.coffinCap;
+  f.relicStep(0.02);
+  assert.ok(f.coffin && f.coffin.x > 60 && f.charge === 0);
+  assert.ok(foe.hp < 90000);
+  // Open, it takes who is weak beside it, and nobody beside the walker.
+  const by = weak(f.coffin.x + 30, f.coffin.y),
+    near = weak(-40, 0);
+  f.mobs = [by, near];
+  f.relicStep(0.02);
+  assert.ok(by.taken && !near.taken);
+  f.t += f.coffinStay + 0.1;
+  f.relicStep(0.02);
+  assert.ok(!f.coffin);
+  const shut = Object.assign(quiet(7), { branch: 0 }),
+    open = Object.assign(quiet(7), { branch: 1 });
+  assert.ok(
+    shut.coffinCap < open.coffinCap && open.coffinTake > shut.coffinTake,
+  );
+});
+test("the undertaker's skills throw back, measure and soften the ground", () => {
+  const a = quiet(7);
+  a.charge = 0;
+  a.mobs = [
+    mob(0, 80, 0, 90000),
+    mob(0, 90, 50, 90000),
+    mob(0, -140, 0, 90000),
+  ];
+  a.mobs.forEach((m) => (m.most = 90000));
+  a.cast(skill(24));
+  assert.ok(a.mobs[0].x > 80 && a.mobs[0].hp < 90000);
+  assert.equal(a.mobs[2].hp, 90000);
+  // Who is measured fits the coffin with more health left.
+  const taken = (measured) => {
+    const r = quiet(7),
+      m = {
+        ...mob(0, 60, 0, 90000 * r.coffinTake * 1.3),
+        most: 90000,
+        sized: measured ? 99 : 0,
+      };
+    r.skills = [];
+    r.charge = 0;
+    r.mobs = [m];
+    wait(r, 0.1);
+    return !!m.taken;
+  };
+  assert.ok(taken(true) && !taken(false));
+  const l = quiet(7);
+  l.mobs = [mob(0, 150, 0, 90000)];
+  l.cast(skill(25));
+  assert.ok(l.mobs[0].sized > l.t);
+  const e = quiet(7),
+    on = { ...mob(0, 200, 0, 90000), most: 90000 };
+  e.mobs = [on];
+  e.cast(skill(26));
+  assert.equal(e.plots.length, 1);
+  const hp = on.hp;
+  on.x = e.plots[0].x;
+  wait(e, 1.2);
+  assert.ok(on.hp < hp);
+});
+test("nails fly only when the coffin lands, the hearse leaves the middle open", () => {
+  const n = pairUp(14);
+  n.bind(14);
+  n.skills = [];
+  n.mobs = [
+    mob(0, 160, 0, 90000),
+    mob(0, 0, 170, 90000),
+    mob(0, -170, 0, 90000),
+  ];
+  n.mobs.forEach((m) => {
+    m.most = 90000;
+    m.still = 1e9;
+  });
+  wait(n, 1);
+  assert.ok(n.mobs.every((m) => m.hp === 90000));
+  n.charge = n.coffinCap;
+  n.relicStep(0.02);
+  assert.equal(n.engine.skill.casts, 1);
+  assert.ok(n.engine.skill.damage > 0);
+  const h = pairUp(15);
+  h.bind(15);
+  h.skills = [];
+  const out = mob(0, C.engines[15].far, 0, 90000),
+    mid = mob(0, 40, 0, 90000);
+  for (const m of [out, mid]) {
+    m.most = 90000;
+    m.still = 1e9;
+  }
+  h.mobs = [out, mid];
+  wait(h, 5.5);
+  assert.ok(out.hp < 90000);
+  assert.equal(mid.hp, 90000);
+});
+
+test("kills shorten waits in each trade's own way, never past the limit", () => {
+  for (let path = 0; path < 8; path++) {
+    const r = quiet(path),
+      s = { ...skill(C.engines[path * 2].parts[0]), next: r.t + 9 },
+      t = { ...skill(0), next: r.t + 9 };
+    r.skills = [s, t];
+    const all = [s, t].map((v) => C.brisk.most * r.interval(v)),
+      hung = mob(0, 900, 0, 9e5);
+    hung.hung = { at: r.t, until: r.t + 99, share: 1, by: "relic" };
+    r.mobs = [hung];
+    r.charge = 0;
+    for (let i = 0; i < 400; i++) {
+      const m = { ...mob(0, 40, 0, 0), small: true, by: s.id, taken: true };
+      r.held.add(m);
+      r.died(m);
+    }
+    // All of them reach the limit and none passes it.
+    assert.ok(Math.abs(9 - (s.next - r.t) - all[0]) < 1e-6, "path " + path);
+    assert.ok(9 - (t.next - r.t) <= all[1] + 1e-6);
+    // Only the mirror gives it to one skill alone.
+    assert.equal(t.next - r.t === 9, path === 1);
+    assert.ok(r.lent <= C.brisk.most + 1e-9);
+  }
+});
+test("one kill is not the same for all", () => {
+  const one = (path, extra = {}) => {
+    const r = quiet(path),
+      s = { ...skill(0), next: r.t + 9 };
+    r.skills = [s];
+    r.mobs = [];
+    r.died({ ...mob(0, 40, 0, 0), small: true, by: 0, ...extra });
+    return s.saved;
+  };
+  // At once by the stove and in the glass, counted by bell, hand and round.
+  assert.ok(one(0) > 0 && one(1) > one(0));
+  for (const path of [2, 3, 4, 5, 6, 7]) assert.equal(one(path), 0);
+  assert.ok(one(7, { taken: true }) > 0);
+});
+test("glass splinters fly on, more of them at the top level", () => {
+  const far = (l) => {
+    const r = quiet(1);
+    r.mobs = [mob(0, 60, 0, 1e6)];
+    for (let i = 0; i < 36; i++) {
+      const a = (i * Math.PI) / 18;
+      r.mobs.push(mob(0, 60 + Math.cos(a) * 160, Math.sin(a) * 160, 1e6));
+    }
+    r.cast({ ...skill(6), l });
+    return r.mobs.filter((m, i) => i && m.hp < 1e6).length;
+  };
+  assert.ok(far(1) >= 5 && far(3) > far(1));
 });

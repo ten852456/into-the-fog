@@ -221,7 +221,7 @@ export function read(raw: string | null, best: string | null = null): Save {
     last:
       trades[old.last ?? 0] &&
       (trades[old.last ?? 0].after === undefined ||
-        (stages[keyOf(trades[old.last ?? 0].after!)]?.wins ?? 0) > 0)
+        (stages[stageOf(old.last ?? 0)]?.wins ?? 0) > 0)
         ? (old.last ?? 0)
         : 0,
     tonight: number(old.tonight, -1),
@@ -247,10 +247,14 @@ export function talk(s: Save, lang: Language) {
   speak(lang);
   keep(s);
 }
+// The clear that brings a later trade, as a key of `stages`.
+export const stageOf = (path: number) => {
+  const { after = 0, fog = 1 } = trades[path];
+  return keyOf(after) + (fog > 1 ? "r" + fog : "");
+};
 // Trades this player has met. A later one joins once its stage was cleared.
 export const met = (s: Save, path: number) => {
-  const { after } = trades[path];
-  return after === undefined || cleared(s, keyOf(after));
+  return trades[path].after === undefined || cleared(s, stageOf(path));
 };
 export const muster = (s: Save) =>
   (company.met = trades.flatMap((_, i) => (met(s, i) ? [i] : [])));

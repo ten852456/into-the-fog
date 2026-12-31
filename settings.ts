@@ -26,6 +26,10 @@ export const prefs = {
   // Off-screen arrows to bosses, giants and gifts. The small map shows them too.
   arrows: false,
   speed: 100,
+  // Short shakes of the phone.
+  touch: true,
+  // 0 shows every picture. 1 keeps the phone cool: thirty, with fewer effects.
+  pace: 0,
   ...kept,
   v: 2,
 } as Record<string, number | boolean>;
@@ -35,6 +39,16 @@ export function apply() {
     document.body.classList.toggle(k, !!prefs[k]);
 }
 apply();
+if (![0, 1].includes(Number(prefs.pace))) prefs.pace = 0;
+// iPhone browsers have no such thing. There it stays silent and is not offered.
+const shakes =
+  "vibrate" in navigator && matchMedia("(pointer: coarse)").matches;
+let shook = 0;
+export function buzz(ms: number) {
+  if (!shakes || !prefs.touch || performance.now() - shook < 300) return;
+  shook = performance.now();
+  navigator.vibrate(ms);
+}
 export function settings() {
   const w = T.settings;
   const {
@@ -47,6 +61,7 @@ export function settings() {
       numbers,
       arrows,
       speed,
+      touch,
     } = w,
     titles: Record<string, string> = {
       music,
@@ -58,6 +73,7 @@ export function settings() {
       numbers,
       arrows,
       speed,
+      ...(shakes ? { touch } : {}),
     };
   return Object.entries(titles)
     .map(

@@ -24,12 +24,23 @@ export type Trade = {
     | "trade.defence"
     | "trade.long"
     | "trade.wave"
-    | "trade.lamp";
+    | "trade.lamp"
+    | "trade.above";
   // Stage whose first clear brings this trade, counted from 0. Without one it is
   // there from the start.
   after?: number;
+  // The fog level that clear has to be at. 1 when it is not said.
+  fog?: number;
   // Which way its blows sound and feel. See feel/.
-  feel: "Sweep" | "Mirror" | "Carrier";
+  feel:
+    | "Sweep"
+    | "Mirror"
+    | "Carrier"
+    | "Bell"
+    | "Clock"
+    | "Lamp"
+    | "Weaver"
+    | "Undertaker";
   // Aura around the walker: clip, bright and soft colour.
   aura: [string, string, string];
 };
@@ -88,7 +99,7 @@ export const trades: Trade[] = [
     tint: "#f2b36b",
     reach: "trade.wave",
     after: 9,
-    feel: "Mirror",
+    feel: "Bell",
     aura: ["wave", "#ffe0a3", "#e0a45a77"],
   },
   {
@@ -104,7 +115,7 @@ export const trades: Trade[] = [
     tint: "#9fc4e8",
     reach: "trade.close",
     after: 4,
-    feel: "Mirror",
+    feel: "Clock",
     aura: ["mirror", "#d7ecff", "#6f9cc877"],
   },
   {
@@ -120,8 +131,42 @@ export const trades: Trade[] = [
     tint: "#ffb35c",
     reach: "trade.lamp",
     after: 14,
-    feel: "Sweep",
+    feel: "Lamp",
     aura: ["ember", "#ffe0a3", "#ff9a4a66"],
+  },
+  {
+    arcana: 12,
+    art: "weaver",
+    focus: 46,
+    tool: "shuttle",
+    swing: "shuttle",
+    // The plain walker stands in until sprites.png has this one.
+    hero: "weaver",
+    skills: [21, 22, 23],
+    proves: "s2",
+    tint: "#d99aa0",
+    reach: "trade.above",
+    after: 4,
+    fog: 3,
+    feel: "Weaver",
+    aura: ["seal", "#f3d3d3", "#b5656a77"],
+  },
+  {
+    arcana: 13,
+    art: "undertaker",
+    focus: 44,
+    tool: "coffin",
+    swing: "spade",
+    // The plain walker stands in until sprites.png has this one.
+    hero: "undertaker",
+    skills: [24, 25, 26],
+    proves: "s1",
+    tint: "#a9b4b0",
+    reach: "trade.close",
+    after: 9,
+    fog: 3,
+    feel: "Undertaker",
+    aura: ["soot", "#dfe6e2", "#7d8f9877"],
   },
 ];
 // Skills every trade can learn.

@@ -293,6 +293,62 @@
       ],
       "ms": 150,
       "loop": true
+    },
+    "sheet.move": {
+      "frames": [
+        108,
+        109,
+        110,
+        111
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "sheet.hit": {
+      "frames": [
+        112,
+        113
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "sheet.defeat": {
+      "frames": [
+        114,
+        115,
+        116,
+        117
+      ],
+      "ms": 110,
+      "loop": false
+    },
+    "paper.move": {
+      "frames": [
+        120,
+        121,
+        122,
+        123
+      ],
+      "ms": 135,
+      "loop": true
+    },
+    "paper.hit": {
+      "frames": [
+        124,
+        125
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "paper.defeat": {
+      "frames": [
+        126,
+        127,
+        128,
+        129
+      ],
+      "ms": 110,
+      "loop": false
     }
   }
 }

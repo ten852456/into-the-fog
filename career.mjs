@@ -28,7 +28,7 @@ import { firstSkill, trades } from "./trades.ts";
 Object.assign(scale, JSON.parse(process.env.SET || "{}"));
 // TUNE='{"swarm":{"force":[1,1.2,1]}}' does the same for config.ts.
 for (const [k, v] of Object.entries(JSON.parse(process.env.TUNE || "{}")))
-  C[k] = { ...C[k], ...v };
+  C[k] = Array.isArray(v) || typeof v !== "object" ? v : { ...C[k], ...v };
 const careers = Number(process.argv[2] || 24),
   floors = Number(process.argv[3] || 5),
   most = 12;
@@ -452,7 +452,7 @@ if (!isMainThread) {
     );
     for (const who of ["weak", "average", "strong"])
       console.log(
-        `| ${who} | ${Array.from({ length: 10 }, (_, i) => `${stage(i + 5).key} ${won(all.flat().filter((r) => r[7] === who && r[3] === i + 5))}`).join(" | ")} | all ${won(all.flat().filter((r) => r[7] === who))} |`,
+        `| ${who} | ${Array.from({ length: 10 }, (_, i) => `${stage(i + 5).key} ${won(all.flat().filter((r) => r[7] === who && r[3] === i + 5))}`).join(" | ")} | all ${won(all.flat().filter((r) => r[7] === who))} of ${all.flat().filter((r) => r[7] === who).length} |`,
       );
     process.exit();
   }

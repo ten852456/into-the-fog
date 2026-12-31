@@ -1,5 +1,6 @@
 // Press and hold to see the numbers. One finger, a resting mouse or a key opens
 // them, letting go closes them, and none of it ever picks anything.
+import { buzz } from "./settings.ts";
 type Tell = (el: HTMLElement) => string;
 const WAIT = 300,
   // Ordinary taps wait this long after a choice opens, so a finger that was
@@ -78,6 +79,7 @@ export function listen(fn: Tell) {
     timer = window.setTimeout(() => {
       pressed = true;
       open(el);
+      if (e.pointerType === "touch" && held) buzz(12);
     }, WAIT);
   });
   addEventListener("pointermove", (e) => {

@@ -220,21 +220,27 @@ ${
   );
   // The real street of that district, seen from above, under the stages.
   const canvas = document.querySelector<HTMLCanvasElement>(".street canvas")!,
-    { width, height } = canvas.getBoundingClientRect(),
     g = canvas.getContext("2d")!;
-  canvas.width = width;
-  canvas.height = height;
-  paintTown(deep ? stage(at).look : area);
-  drawTown(g, 0, -60, canvas.width, canvas.height);
-  const dusk = g.createLinearGradient(0, 0, 0, height),
-    // The part not reached yet lies under fog.
-    edge = Math.max(0.02, Math.min(0.98, (stops[walked][1] - 12) / 100));
-  dusk.addColorStop(0, walked < 4 ? "#0b1520d0" : "#0b152055");
-  dusk.addColorStop(edge, walked < 4 ? "#0b1520a0" : "#0b152055");
-  dusk.addColorStop(Math.min(1, edge + 0.14), "#0b152040");
-  dusk.addColorStop(1, "#0b152055");
-  g.fillStyle = dusk;
-  g.fillRect(0, 0, width, height);
+  // Again whenever its place has another size, as when the phone is turned.
+  const paint = () => {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!width || (canvas.width === width && canvas.height === height)) return;
+    canvas.width = width;
+    canvas.height = height;
+    paintTown(deep ? stage(at).look : area);
+    drawTown(g, 0, -60, canvas.width, canvas.height);
+    const dusk = g.createLinearGradient(0, 0, 0, height),
+      // The part not reached yet lies under fog.
+      edge = Math.max(0.02, Math.min(0.98, (stops[walked][1] - 12) / 100));
+    dusk.addColorStop(0, walked < 4 ? "#0b1520d0" : "#0b152055");
+    dusk.addColorStop(edge, walked < 4 ? "#0b1520a0" : "#0b152055");
+    dusk.addColorStop(Math.min(1, edge + 0.14), "#0b152040");
+    dusk.addColorStop(1, "#0b152055");
+    g.fillStyle = dusk;
+    g.fillRect(0, 0, width, height);
+  };
+  paint();
+  new ResizeObserver(paint).observe(canvas);
 }
 // Everything about one stage: what waits, how hard, what it pays, and Enter.
 function sheetOf(level: number, wish: number) {
@@ -261,7 +267,7 @@ function sheetOf(level: number, wish: number) {
     odds = gear.rarityOdds(st.lv, st.luck),
     percent = (n: number) => Math.round(n * 100) + "%",
     cards = [...new Set([...st.foes.map(([id]) => id), st.boss])].filter(
-      (id) => id >= 0 && !s.memories.includes(id),
+      (id) => id >= 0 && gear.memories[id] && !s.memories.includes(id),
     ),
     first = !beaten && !deep && !s.veteran,
     goal =

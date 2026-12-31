@@ -1,4 +1,4 @@
-# Draws the twelve bound engines for cards and the skill bar, 48 x 48 each.
+# Draws the sixteen bound engines for cards and the skill bar, 48 x 48 each.
 #   python tools/engines.py     (needs Pillow; writes public/engines.png and .json)
 import json, math
 from PIL import Image, ImageDraw
@@ -278,8 +278,76 @@ def running():
     return outline(im)
 
 
-names = ["wheel", "snow", "chime", "lantern", "train", "candles", "peal", "cobbles", "pendulum", "midnight", "lighthouse", "running"]
-drawn = (wheel, snow, chime, lantern, train, candles, peal, cobbles, pendulum, midnight, lighthouse, running)
+ROSE, BONE, WOOD = "#b5656a", "#efe3c2", "#5a3a2c"
+
+
+def loom():
+    im, d = pen()
+    # A frame over the street, and three small things hanging from it.
+    d.rectangle([4, 4, 43, 8], fill=B)
+    d.rectangle([4, 4, 43, 5], fill=G)
+    d.rectangle([4, 8, 7, 44], fill=B)
+    d.rectangle([40, 8, 43, 44], fill=B)
+    for x, y, c in ((14, 26, PALE), (24, 34, ICE), (34, 22, PALE)):
+        d.line([(x, 8), (x, y)], fill=ROSE, width=1)
+        d.line([(x - 4, 8), (x, y)], fill=ROSE, width=1)
+        d.ellipse([x - 4, y, x + 4, y + 8], fill=TEAL)
+        d.ellipse([x - 3, y, x + 1, y + 4], fill=c)
+    return outline(im)
+
+
+def puppet():
+    im, d = pen()
+    # A cross of wood, four strings, and a heavy pot on them.
+    d.line([(10, 5), (38, 11)], fill=B, width=4)
+    d.line([(29, 2), (19, 15)], fill=G, width=3)
+    for x, y in ((10, 5), (38, 11), (29, 2), (19, 15)):
+        d.line([(x, y), (24 + (x - 24) * 0.45, 31)], fill=ROSE)
+    d.ellipse([12, 26, 36, 45], fill=TEAL)
+    d.ellipse([14, 27, 28, 37], fill=PALE)
+    d.rectangle([14, 26, 34, 29], fill=SMOKE[2])
+    return outline(im)
+
+
+def crate(d, x, y, k):
+    p = lambda a: [(x + i * k, y + j * k) for i, j in a]
+    d.polygon(p([(-3, -8), (3, -8), (5, -4), (3, 8), (-3, 8), (-5, -4)]), fill=WOOD)
+    d.polygon(p([(-3, -8), (0, -8), (0, 8), (-3, 8), (-5, -4)]), fill="#7a4f39")
+    for j, w in ((-4, 4.6), (4, 3.4)):
+        d.line(p([(-w, j), (w, j)]), fill=G, width=2)
+
+
+def nails():
+    im, d = pen()
+    for i in range(8):
+        a = i * math.pi / 4 + 0.39
+        x, y = math.cos(a), math.sin(a)
+        d.line([(24 + x * 13, 24 + y * 13), (24 + x * 22, 24 + y * 22)], fill=PALE, width=2)
+        d.rectangle([24 + x * 13 - 1, 24 + y * 13 - 1, 24 + x * 13 + 1, 24 + y * 13 + 1], fill=ICE)
+    crate(d, 24, 24, 1.5)
+    return outline(im)
+
+
+def hearse():
+    im, d = pen()
+    d.rectangle([6, 18, 40, 33], fill=INK)
+    d.rectangle([6, 14, 40, 18], fill=SMOKE[1])
+    d.rectangle([6, 14, 40, 14], fill=SMOKE[2])
+    for x in (7, 21, 36):
+        d.rectangle([x, 18, x + 2, 33], fill=B)
+    d.rectangle([12, 24, 33, 30], fill=WOOD)
+    d.rectangle([12, 24, 33, 25], fill="#7a4f39")
+    d.rectangle([4, 33, 43, 35], fill=G)
+    for x in (13, 34):
+        d.ellipse([x - 7, 31, x + 7, 45], outline=B, width=2)
+        d.ellipse([x - 2, 36, x + 2, 40], fill=Y)
+    d.line([(43, 34), (47, 28)], fill=B, width=2)
+    d.rectangle([43, 14, 46, 19], fill=Y)
+    return outline(im)
+
+
+names = ["wheel", "snow", "chime", "lantern", "train", "candles", "peal", "cobbles", "pendulum", "midnight", "lighthouse", "running", "loom", "puppet", "nails", "hearse"]
+drawn = (wheel, snow, chime, lantern, train, candles, peal, cobbles, pendulum, midnight, lighthouse, running, loom, puppet, nails, hearse)
 out = Image.new("RGBA", (48 * len(drawn), 48))
 for i, fn in enumerate(drawn):
     out.paste(fn(), (i * 48, 0))

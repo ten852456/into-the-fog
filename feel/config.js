@@ -38,6 +38,14 @@ export const cfg = {
     heavy: { wind: 178, strike: 65, settle: 340, force: 1.35, pitch: 0.78 },
   },
   trades: { Sweep: "heavy", Mirror: "medium", Carrier: "light" },
+  // Those who joined the town later. The lab shows only the first three.
+  later: {
+    Bell: "heavy",
+    Clock: "light",
+    Lamp: "medium",
+    Weaver: "light",
+    Undertaker: "heavy",
+  },
   skills: {
     spark: "light",
     bell: "heavy",
@@ -67,6 +75,32 @@ export const cfg = {
     Carrier: [
       [1850, 0.045, 0.95, 0.52],
       [990, 0.038, 0.84, 0.32, 0.026],
+    ],
+    // A low brass bell with its hum.
+    Bell: [
+      [392, 0.42, 0.02, 0.27, 0, 388],
+      [1046, 0.26, 0.02, 0.12],
+      [196, 0.5, 0.05, 0.18, 0.01],
+    ],
+    // One dry tick and the catch behind it.
+    Clock: [
+      [2900, 0.026, 0.45, 0.4],
+      [1450, 0.034, 0.3, 0.3, 0.05],
+    ],
+    // Oil that takes: a soft rush upwards.
+    Lamp: [
+      [320, 0.24, 0.96, 0.46, 0, 1150],
+      [150, 0.12, 0.6, 0.2, 0.02],
+    ],
+    // The shuttle against the frame, there and back.
+    Weaver: [
+      [760, 0.04, 0.5, 0.38],
+      [1080, 0.045, 0.35, 0.24, 0.07],
+    ],
+    // Iron into earth.
+    Undertaker: [
+      [130, 0.2, 0.92, 0.56, 0, 62],
+      [840, 0.05, 0.6, 0.18],
     ],
     china: [
       [1270, 0.21, 0.08, 0.23],

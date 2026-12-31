@@ -19,6 +19,8 @@ export const en = {
     "Bell Ringer",
     "Clockmaker",
     "Lamplighter",
+    "Weaver",
+    "Undertaker",
   ],
   playstyle: [
     ["Close range", "Clear a crowd, then set off the soot"],
@@ -30,6 +32,11 @@ export const en = {
       "Slow the street, then let the stolen seconds strike at once",
     ],
     ["Between lamps", "Light lamps as you walk and fight between them"],
+    ["Overhead", "Hoist some of them, then drop them on the rest"],
+    [
+      "Close to you",
+      "Take the weak ones along, then set the coffin down on the rest",
+    ],
   ],
   stats: ["Damage", "Speed", "Toughness"],
   statLines: ["Every skill hits harder", "Walk faster", "Take less damage"],
@@ -64,6 +71,16 @@ export const en = {
       line: "Leaves a lamp every few steps. Lines of light join the lamps, and they burn and hold whoever crosses them.",
       woke: "Lines are wider and burn hotter",
     },
+    {
+      name: "Bone Shuttle",
+      line: "Hoists the nearest enemies on threads. Up there they harm nobody. Then the threads let go, and the heavier the one that falls, the harder it lands.",
+      woke: "Hoists more at a time",
+    },
+    {
+      name: "Strapped Coffin",
+      line: "Weakened enemies close to you go into it. The fuller it is, the slower you walk. Full, it comes down ahead of you, and stands open for a while.",
+      woke: "Comes down a second time",
+    },
   ],
   relicFull: "Full!",
   relicReady: "Ready",
@@ -83,10 +100,28 @@ export const en = {
       `Strikes every ${every}s.<br>Enemies near you are ${slow}% slower.<br>It keeps ${keep}% of the damage dealt near you.`,
     (most: number, hold: number, last: number) =>
       `Up to ${most} lamps stand at once, each for ${last}s.<br>Lines slow enemies by ${hold}%.<br>Lamps too far apart are not joined.`,
+    (every: number, count: number, hang: number) =>
+      `Hoists up to ${count} every ${every}s, for ${hang}s.<br>They fall on others, away from you.<br>Giants and bosses are only held for a moment.`,
+    (cap: number, take: number, stay: number) =>
+      `Holds ${cap}. Takes enemies below ${take}% health.<br>Stands open for ${stay}s and draws others in.<br>Giants and bosses are never taken. Hurting them fills it a little.`,
   ],
   relicAlone: "It works by itself. Nothing to press.",
   wokeNow: "Awake: ",
   wakesAt: (t: string) => `Wakes at ${t}: `,
+  // Said once when the street changes shift, by who comes.
+  shifts: [
+    "The cups walk again",
+    "The scissors are out",
+    "The pots boil over",
+    "The big ones wake",
+    "The big ones wake",
+    "The umbrellas open",
+    "The irons are hot",
+    "The suitcases stir",
+    "The big ones wake",
+    "The washing comes loose",
+    "Old news blows in",
+  ],
   enemies: [
     "Cracked Cup",
     "Stray Scissors",
@@ -97,6 +132,8 @@ export const en = {
     "Walking Iron",
     "Unclaimed Suitcase",
     "The Driverless Tram",
+    "Wet Sheet",
+    "Old Newspaper",
   ],
   // What hurt you when it was not an enemy: pipe, grate, tram.
   theStreet: "The street",
@@ -135,7 +172,11 @@ export const en = {
     ["Night Brush", "Sweeps everything close to you", "drags enemies in"],
     ["Soot Veil", "Blows soot that slows enemies", "leaves a soot cloud"],
     ["Live Coal", "Drags fire through enemies", "burns two ways"],
-    ["Glass Burst", "Scatters glass in a circle", "breaks a second time"],
+    [
+      "Glass Burst",
+      "Bursts, and the splinters fly on",
+      "breaks into more, twice",
+    ],
     ["Bent Light", "Hits one enemy, then bends to another", "splits in two"],
     ["Late Shadow", "Your shadow repeats the attack", "repeats it once more"],
     [
@@ -193,6 +234,36 @@ export const en = {
       "Oil Trail",
       "Leaves burning oil where you walk",
       "leaves two pools at once",
+    ],
+    [
+      "Snare Thread",
+      "Snares two enemies far away and hoists them",
+      "snares one more",
+    ],
+    [
+      "Drawstring",
+      "Draws everybody around into one heap behind you",
+      "the heap is cut as it closes",
+    ],
+    [
+      "Dropped Thimble",
+      "A heavy thimble falls on a crowd, and all who hang fall too",
+      "a second thimble follows",
+    ],
+    [
+      "Spade",
+      "Strikes everyone in front and throws them back",
+      "strikes behind you too",
+    ],
+    [
+      "Measuring Tape",
+      "Lashes in a line. Who is measured fits the coffin sooner",
+      "lashes two ways",
+    ],
+    [
+      "Cold Earth",
+      "Soft ground far away slows and wears down a crowd",
+      "two patches at once",
     ],
   ],
   // Bound engines: name, what it does, its one bad habit.
@@ -257,6 +328,26 @@ export const en = {
       "A flame runs along all your lamps and home to you",
       "Goes only where lamps stand",
     ],
+    [
+      "Great Loom",
+      "Everyone near you is hoisted, and all fall at once",
+      "Five seconds between lifts",
+    ],
+    [
+      "Street Puppet",
+      "The heaviest enemy near you swings round you on strings",
+      "Rests when its puppet falls",
+    ],
+    [
+      "Coffin Nails",
+      "Nails fly out all around when the coffin comes down",
+      "Nothing until the coffin lands",
+    ],
+    [
+      "Night Hearse",
+      "A hearse drives round you and over whoever is in its way",
+      "Leaves the middle open",
+    ],
   ],
   engineRune: "An engine takes no rune",
   // Cinders: name, what it gives for good, and the flaw that burns away.
@@ -312,6 +403,8 @@ export const en = {
     (n: number) => `The flaw is gone after ${n} tolls`,
     (n: number) => `The flaw is gone after ${n} strikes of the watch`,
     (n: number) => `The flaw is gone after ${n} lamps`,
+    (n: number) => `The flaw is gone after ${n} lifts`,
+    (n: number) => `The flaw is gone after ${n} landings of the coffin`,
   ],
   flawGone: "The flaw is gone",
   flawLeft: (n: number) => `${n} to go`,
@@ -333,6 +426,8 @@ export const en = {
     ["Tram Charge", "The Driverless Tram runs down a red lane"],
     ["Red Ring", "A boss strikes where you stood"],
     ["Flung Cups", "Small ones stop out of reach and throw"],
+    ["Leader", "Marks the ground, each kind in its own way"],
+    ["Wet Sheet", "Wraps you and slows your steps"],
   ],
   reactions: [
     { name: "Soot Blast", line: "Soot meets fire: explodes" },
@@ -438,6 +533,27 @@ export const en = {
     },
     { 4: "The moths come back for more", 5: "Moths draw the crowd together" },
     { 2: "Walk far, and the pool grows", 3: "A second fire feeds on the oil" },
+    {
+      0: "Threads in three directions",
+      1: "The snare slips on to the next one",
+    },
+    {
+      2: "Walk far, and the string reaches farther",
+      4: "The string is drawn a second time",
+    },
+    {
+      3: "The street smoulders where it fell",
+      5: "The crowd is pulled under it",
+    },
+    {
+      2: "Walk far, and the spade swings wide",
+      4: "The spade strikes once more",
+    },
+    {
+      0: "Three lines, three directions",
+      1: "The tape snaps on to the next one",
+    },
+    { 3: "The earth smoulders", 5: "The crowd is drawn onto the soft ground" },
   ] as Record<number, string>[],
   branches: [
     [
@@ -500,6 +616,26 @@ export const en = {
         gain: "Every lamp ends in a blast",
       },
     ],
+    [
+      {
+        line: "The shuttle hoists more, and they fall harder",
+        gain: "Clears the ground around you",
+      },
+      {
+        line: "The threads are cut sooner, and pull others under",
+        gain: "Falls come much more often",
+      },
+    ],
+    [
+      {
+        line: "The coffin holds less, so it comes down more often",
+        gain: "Lands wider each time",
+      },
+      {
+        line: "Takes enemies sooner and from farther, and stays open longer",
+        gain: "Needs more to be full",
+      },
+    ],
   ],
   stops: ["Clock Tower", "Boiler House", "Post Office"],
   gifts: [
@@ -552,6 +688,8 @@ export const en = {
   risk: "The Bargain",
   // Taught the first time a stage needs them.
   ideas: {
+    sheet: ["Wet sheets", "They wrap you. You walk slower for a moment"],
+    paper: ["Old news", "It blows straight across the street and turns back"],
     walk: [
       "Sparks",
       "You attack by yourself. Walk to collect sparks, then choose a card",
@@ -658,6 +796,8 @@ export const en = {
       "Rings in rhythm, echoes return",
       "Slow them, then strike once",
       "Lamps burn what crosses between",
+      "Hoist them, drop them on others",
+      "Carry the weak, crush the rest",
     ],
     skills: [
       "Shoots the nearest enemy",
@@ -666,7 +806,7 @@ export const en = {
       "Sweeps everything close",
       "Slows enemies with soot",
       "Drags fire through enemies",
-      "Scatters glass around",
+      "Splinters fly on",
       "Bends to a second enemy",
       "Your shadow strikes again",
       "Pierces a whole line",
@@ -681,6 +821,12 @@ export const en = {
       "Fire through a line",
       "From lamps to enemies",
       "Burns where you walked",
+      "Hoists two far away",
+      "Draws them into a heap",
+      "Falls with all who hang",
+      "Strikes those in front",
+      "Measures for the coffin",
+      "Slows a crowd far away",
     ],
     engines: [
       ["Fire turns around you", "Must cool down"],
@@ -692,9 +838,13 @@ export const en = {
       ["Bells ring in turn", "Rests between rounds"],
       ["Your footsteps ring together", "Only behind you"],
       ["A weight swings through", "Side to side only"],
-      ["All stop, then break", "Once in seven seconds"],
+      ["All stop, then break", "Every seven seconds"],
       ["Beams at your newest lamp", "Stands still"],
       ["Runs along your lamps", "Needs lamps"],
+      ["Everyone up, everyone down", "Five seconds between"],
+      ["An enemy on strings", "Rests between puppets"],
+      ["Nails fly when it lands", "Only then"],
+      ["A hearse drives round you", "Open middle"],
     ],
     runes: [
       "Three ways at once",
@@ -711,6 +861,8 @@ export const en = {
       ["Wider toll, pushes farther", "Pulls in, throws out"],
       ["Strikes sooner and farther", "Slows more, strikes harder"],
       ["Lines close a ring", "Lamps burst when out"],
+      ["Hoists more, falls harder", "Quick drops, pulls under"],
+      ["Lands often, and wider", "Takes more, stays open"],
     ],
     stats: ["Hit harder", "Walk faster", "Take less"],
     traits: [
@@ -738,6 +890,8 @@ export const en = {
     "All around",
     "Around you",
     "Between lamps",
+    "Overhead",
+    "Close to you",
   ],
   // Gear
   slots: ["Tool", "Coat", "Charm"],
@@ -782,6 +936,19 @@ export const en = {
     },
     { name: "Taller Pole", act: "thrusts 30% farther, but 15% slower" },
     { name: "Spare Globe", act: "one more lamp, but lines are 15% weaker" },
+    { name: "Long Needle", act: "snares one more, but hits 20% weaker" },
+    {
+      name: "Lead Bobbin",
+      act: "falls hit 40% harder, but the shuttle is 20% slower",
+    },
+    {
+      name: "Mourning Coat",
+      act: "the spade reaches 30% farther, but is 15% slower",
+    },
+    {
+      name: "Brass Handles",
+      act: "the coffin holds 25% less, but lands 15% weaker",
+    },
   ],
   ownOnly: (trade: string) => `Only works for the ${trade}. Gives double scrap`,
   traits: [
@@ -1183,6 +1350,17 @@ export const en = {
     numbers: "Show damage",
     arrows: "Edge arrows",
     speed: "Speed",
+    pace: "Picture",
+    paces: ["Smooth", "Cool"],
+    touch: "Vibration",
+  },
+  install: {
+    head: "Home screen",
+    phone: "iPhone",
+    own: "It keeps a save of its own",
+    droid: "Android",
+    shared: "It uses this browser's save",
+    add: "Add",
   },
   chart: {
     head: "Map",

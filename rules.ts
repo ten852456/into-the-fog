@@ -22,6 +22,8 @@ export const skill = (id: number) => ({
   damage: 0,
   next: 0,
   casts: 0,
+  // Seconds kills have already taken off this wait.
+  saved: 0,
   // Distance walked since the last cast, for the wide rune.
   walked: 0,
 });
@@ -38,7 +40,7 @@ export const validFind = (key: unknown) => {
   const p = /^p(\d+)-(\d)$/.exec(key);
   return p
     ? !!C.fits[Number(p[1])]?.includes(Number(p[2]))
-    : /^(s[0-3]|r[0-5]|n[0-5]|a\d|e\d\d?)$/.test(key);
+    : /^(s[0-3]|r[0-5]|n[0-5]|a\d\d?|e\d\d?)$/.test(key);
 };
 export const FIRE = 0,
   BELL = 1,
@@ -74,8 +76,8 @@ export function profile(s: Skill) {
       damage * (1 + (s.l - 1) * C.levelGain) * (has(0) ? C.rune.split : 1),
     // Targets beyond the first.
     extra:
-      Number([10, 15].includes(s.id)) +
-      Number(top && [0, 5, 7, 11, 13, 15, 18].includes(s.id)),
+      Number([10, 15, 21].includes(s.id)) +
+      Number(top && [0, 5, 7, 11, 13, 15, 18, 21, 25, 26].includes(s.id)),
     // Quick repeats from where you stand now.
     repeat: Number(s.id === 8) + Number(top && [1, 6, 8].includes(s.id)),
     hops: Number(s.id === 7) + Number(top && s.id === 9),
@@ -137,6 +139,8 @@ export type Engine = {
   falls: (Point & { at: number; until: number; next: number })[];
   waves: (Point & { at: number; sharp: boolean; done: Set<Mob> })[];
   // The train's head, and whether it is on its way home.
+  // The one on the puppet strings.
+  puppet?: Mob;
   head?: Point & { to: Point; home: boolean; gone: number; done: Set<Mob> };
   // When each enemy may be touched again.
   hits: Map<Mob, number>;
@@ -187,6 +191,20 @@ export type Mob = Point & {
   post?: { far: number; next: number };
   // A hard one that walks through the blows.
   brute?: boolean;
+  // The skill that hit it last, and until when the tape has its measure.
+  by?: number;
+  sized?: number;
+  // Gone into the coffin: nothing of it breaks on the street.
+  taken?: boolean;
+  // On a thread above the street, and what a fall from it is worth.
+  hung?: { at: number; until: number; share: number; by: Skill | string };
+  // Leads its shift, and marks the ground.
+  lead?: boolean;
+  // Where it is heading, and when it looks again.
+  way?: number;
+  wayAt?: number;
+  // Its shift is over.
+  leaving?: boolean;
   // Speed of the last step, for the test drivers.
   vx?: number;
   vy?: number;
@@ -224,6 +242,8 @@ type Hit = Point & {
   rune: number;
   // How many times this shot has already jumped.
   hop?: number;
+  // Cast at the top level: the picture changes shape with it.
+  top?: boolean;
 };
 export type Zone = Point & {
   skill: Skill;
@@ -362,6 +382,105 @@ export class Run {
       (this.rushing ? 2 : 1)
     );
   }
+  // How much of its health an enemy still has.
+  health(m: Mob) {
+    return m.hp / (m.most ?? m.hp);
+  }
+  // The coffin while it stands on the street, and who has just gone into it.
+  coffin?: Point & { at: number; until: number; load: number };
+  takings: (Point & { id: number; at: number; to?: Point })[] = [];
+  tookAt = 0;
+  get coffinCap() {
+    const { shut, open } = C.branch;
+    return Math.round(
+      C.coffin.cap *
+        (this.is(7, 0) ? shut.cap : this.is(7, 1) ? open.cap : 1) *
+        (this.own(15) ? 0.75 : 1) *
+        (this.engine?.k === 14 ? 0.7 : 1),
+    );
+  }
+  get coffinTake() {
+    return this.is(7, 1) ? C.branch.open.take : C.coffin.take;
+  }
+  get coffinStay() {
+    return this.is(7, 1) ? C.branch.open.stay : C.coffin.stay;
+  }
+  // Whoever is weak enough goes in, and counts like any other that fell.
+  takeIn(m: Mob, to?: Point) {
+    this.takings.push({ x: m.x, y: m.y, id: m.id, at: this.t, to });
+    this.relicDamage += m.hp;
+    this.total += m.hp;
+    m.taken = true;
+    m.hp = 0;
+    this.tookAt = this.t;
+    this.charge += m.small ? 1 : C.coffin.big;
+  }
+  // The shuttle's beat, load and patience.
+  get liftEvery() {
+    return (
+      ((this.is(6, 1) ? C.branch.cut.every : C.shuttle.every) *
+        (this.own(13) ? 1.2 : 1)) /
+      this.tempo /
+      (this.rushing ? 2 : 1)
+    );
+  }
+  get liftMost() {
+    return (
+      (this.is(6, 0) ? C.branch.more.most : C.shuttle.most) +
+      (this.woken ? 3 : 0)
+    );
+  }
+  get hangTime() {
+    return this.is(6, 1) ? C.branch.cut.hang : C.shuttle.hang;
+  }
+  // Up on a thread. Giants, leaders and bosses only stop for a moment.
+  hoist(m: Mob, seconds: number, share = 1, by: Skill | string = "relic") {
+    if (m.hp <= 0 || m.hung) return false;
+    if (heavy(m)) {
+      m.still = Math.max(m.still ?? 0, this.t + C.shuttle.hold);
+      return false;
+    }
+    m.hung = { at: this.t, until: this.t + seconds, share, by };
+    m.march = m.dash = m.post = undefined;
+    m.shut = 0;
+    return true;
+  }
+  // The thread lets go over others, away from the walker.
+  fell(m: Mob) {
+    const { share, by } = m.hung!,
+      c = C.shuttle;
+    m.hung = undefined;
+    let q: Mob | undefined;
+    for (const v of this.mobs)
+      if (v !== m && v.hp > 0 && !v.hung && dist(v, m) < c.reach)
+        // The one that is farthest from the walker, so the near ground clears.
+        if (!q || dist(v, this.p) > dist(q, this.p)) q = v;
+    if (q) Object.assign(m, { x: q.x, y: q.y });
+    if (this.is(6, 1)) this.gather(m, C.branch.cut.pull, 0);
+    const worth =
+      c.damage *
+      (C.enemies[m.id][3] / 10) *
+      (m.small ? 1 : c.big) *
+      share *
+      (this.is(6, 0) ? C.branch.more.damage : 1) *
+      (this.own(13) ? 1.4 : 1);
+    this.falls.push({ x: m.x, y: m.y, at: this.t, size: bulk(m) });
+    const land = (v: Mob, k: number) => {
+      if (by === "relic") this.touchRelic(v, worth * k, BELL);
+      else if (typeof by !== "string") {
+        this.deal(v, worth * k * this.keep ** 0.5, by);
+        this.affect(v, BELL, worth * k, by);
+      }
+    };
+    for (const v of this.around(m, c.radius))
+      if (v !== m && !v.hung) {
+        land(v, 1);
+        if (v.hp > 0) this.shove(v, c.push, this.p);
+      }
+    land(m, 0.6);
+  }
+  // Where somebody has just come down, for the picture only.
+  falls: (Point & { at: number; size: number })[] = [];
   // Lamps that stand, oldest first, and who is caught in a line between two.
   posts: (Point & { at: number; until: number })[] = [];
   held = new Set<Mob>();
@@ -463,7 +582,10 @@ export class Run {
     else if (by === "react") this.reactDamage += real;
     else if (typeof by === "string")
       this.extra[by] = (this.extra[by] ?? 0) + real;
-    else by.damage += real;
+    else {
+      by.damage += real;
+      m.by = by.id;
+    }
     this.total += real;
     // Part of it that only lasting gear and levels brought.
     if (by !== street) this.lasting += worn ? real : real * (1 - 1 / boost);
@@ -473,6 +595,52 @@ export class Run {
     m.flash = this.t + C.flash;
     this.blows.push({ m, by, real });
     return real;
+  }
+  // Kills bring skills back sooner, up to a firm share of each wait. Engines
+  // keep their own time.
+  hasten(seconds: number, only: readonly Skill[] = this.skills) {
+    for (const s of only) {
+      if (isEngine(s)) continue;
+      const x = Math.min(
+        seconds,
+        C.brisk.most * this.interval(s) - s.saved,
+        s.next - this.t,
+      );
+      if (x <= 0) continue;
+      s.next -= x;
+      s.saved += x;
+    }
+  }
+  // How much of that is used up, for the objects that show it as a level.
+  get hastened() {
+    let n = 0,
+      sum = 0;
+    for (const s of this.skills)
+      if (!isEngine(s) && s.next > this.t) {
+        n++;
+        sum += s.saved / (C.brisk.most * this.interval(s));
+      }
+    return n ? Math.min(1, sum / n) : 0;
+  }
+  // Kills counted towards the object's next jump, and when it last jumped.
+  counted = 0;
+  jumped = -9;
+  // Which side the bell hangs to.
+  swung = false;
+  // Counts a kill. True when `each` are full.
+  beat(each: number, m: Mob) {
+    this.counted += m.small ? 1 : 3;
+    if (this.counted < each) return false;
+    this.counted = 0;
+    this.jumped = this.t;
+    return true;
+  }
+  // What an object with its own clock has already been given this round.
+  lent = 0;
+  lend(share: number) {
+    const x = Math.min(share, C.brisk.most - this.lent);
+    this.lent += x;
+    return x;
   }
   // This step's blows and swings, for sound and picture only.
   blows: { m: Mob; by: Skill | string; real: number }[] = [];
@@ -1449,6 +1617,20 @@ export class Run {
         away = [0, 1, 2, 5, 6, 7].filter((id) => !known.includes(id));
       if (away.length) return away[Math.floor(Math.random() * away.length)];
     }
+    const crew = this.crew;
+    if (crew) {
+      let at =
+        Math.random() *
+        crew.reduce(
+          (n, id, i) => n + C.swarm.mix[id] * (i ? 1 : C.swarm.first),
+          0,
+        );
+      return (
+        crew.find(
+          (id, i) => (at -= C.swarm.mix[id] * (i ? 1 : C.swarm.first)) < 0,
+        ) ?? crew[0]
+      );
+    }
     const open = this.stage
       ? this.stage.foes
           .filter(([, from]) => from * C.duration <= this.t)
@@ -1607,7 +1789,7 @@ export class Run {
       (this.horde ? 0.6 : 1) *
       (1 + this.loiter * C.swarm.gather) *
       // The last stretch has no breath in it.
-      (this.stage!.boss < 0 && !this.street && left < 30 ? 1.3 : 1)
+      (this.stage!.boss < 0 && !this.street && left < 30 ? C.swarm.end : 1)
     );
   }
   horde?: Horde;
@@ -1646,58 +1828,223 @@ export class Run {
     );
   }
   // One body of a horde at a place, with its order to march.
-  recruit(q: Point, march: March, health = C.horde.health) {
+  recruit(
+    q: Point,
+    march: March | undefined,
+    health = C.horde.health,
+    id = this.newcomer(),
+  ) {
     if (this.mobs.length >= C.swarm.cap) return;
-    const m = this.spawn(this.newcomer(), false, 0);
+    const m = this.spawn(id, false, 0);
     this.shrink(m, true);
     m.hp = m.most = m.hp * health;
     m.x = q.x;
     m.y = q.y;
     m.march = march;
   }
+  // Wrapped in a wet sheet until then.
+  wet = 0;
   // Last time anything got through to the walker.
   stung = 0;
   nextFlank = 0;
-  flankStep() {
-    const c = C.flank,
-      easy = this.t - Math.max(this.stung, c.start);
-    if (
-      this.stage!.level < c.level ||
-      easy < c.calm ||
-      this.t < this.nextFlank ||
-      this.horde ||
-      this.glowing ||
-      (this.won && !this.street)
-    )
-      return;
+  // Seconds the walker has had it easy. Time adds to it, a hit takes from it.
+  ease = 0;
+  eased = 0;
+  flankStep(dt = 0) {
+    const c = C.flank;
+    if (this.stage!.level < c.level || this.t < c.start) return;
+    this.ease += dt;
+    if (this.stung > this.eased + 4) {
+      this.eased = this.stung;
+      this.ease = Math.max(0, this.ease - c.drain);
+    }
+    if (this.horde || this.glowing || (this.won && !this.street)) return;
+    if (this.ease < c.calm || this.t < this.nextFlank) return;
     this.nextFlank = this.t + c.every;
-    const k = Math.min(1, (easy - c.calm) / c.full),
+    const k = Math.min(1, (this.ease - c.calm) / c.full),
       n = Math.round(c.size[0] + (c.size[1] - c.size[0]) * k),
       { x, y } = this.velocity,
-      way = x || y ? Math.atan2(y, x) : Math.random() * 6.28,
-      q = { x: this.p.x + x * c.lead, y: this.p.y + y * c.lead };
-    for (const side of [-1, 1]) {
-      const a = way + (side * Math.PI) / 2 + (Math.random() - 0.5) * 0.6,
-        d = { x: Math.cos(a), y: Math.sin(a) };
-      for (let i = 0; i < n; i++) {
-        // Five abreast, so the pack has edges to slip past.
-        const wide = ((i % 5) - 2) * c.apart,
-          deep = c.from + Math.floor(i / 5) * c.apart;
-        this.recruit(
-          {
-            x: q.x + d.x * deep - d.y * wide,
-            y: q.y + d.y * deep + d.x * wide,
-          },
-          {
-            kind: STAMPEDE,
-            until: this.t + c.seconds,
-            vx: -d.x * c.speed,
-            vy: -d.y * c.speed,
-          },
-          c.health,
-        );
-      }
+      way = x || y ? Math.atan2(y, x) : Math.random() * 6.28;
+    this.pack(way + Math.PI / 2, n);
+    this.pack(way - Math.PI / 2, n);
+    // The second pair runs across the first.
+    if (this.ease >= c.cross)
+      this.pending.push({
+        at: this.t + c.later,
+        fn: () => {
+          this.pack(way, Math.round(n * 0.7));
+          this.pack(way + Math.PI, Math.round(n * 0.7));
+        },
+      });
+  }
+  // Runs in from this side at where the walker is going.
+  pack(side: number, n: number, id?: number, health = C.flank.health) {
+    const c = C.flank,
+      { x, y } = this.velocity,
+      q = { x: this.p.x + x * c.lead, y: this.p.y + y * c.lead },
+      fast =
+        c.speed *
+        (1 +
+          c.haste * Math.max(0, Math.min(1, (this.ease - c.cross) / c.whole))),
+      a = side + (Math.random() - 0.5) * 0.6,
+      d = { x: Math.cos(a), y: Math.sin(a) };
+    for (let i = 0; i < n; i++) {
+      // Five abreast, so the pack has edges to slip past.
+      const wide = ((i % 5) - 2) * c.apart,
+        deep = c.from + Math.floor(i / 5) * c.apart;
+      this.recruit(
+        {
+          x: q.x + d.x * deep - d.y * wide,
+          y: q.y + d.y * deep + d.x * wide,
+        },
+        {
+          kind: STAMPEDE,
+          until: this.t + c.seconds,
+          vx: -d.x * fast,
+          vy: -d.y * fast,
+        },
+        health,
+        id,
+      );
     }
+  }
+  // A mark on the ground, with the usual warning before it strikes.
+  mark(x: number, y: number, m: Mob) {
+    const { windup } = C.camp.throw;
+    this.pools.push({
+      x,
+      y,
+      from: { x: m.x, y: m.y },
+      thrown: true,
+      at: this.t + windup,
+      until: this.t + windup + 0.12,
+    });
+  }
+  // What a leader does while it walks. One habit for each kind.
+  leadStep(m: Mob, d: number) {
+    const c = C.lead,
+      { windup } = C.camp.throw;
+    if (m.id === 1) {
+      // Scissors cut back and forth instead of catching their breath.
+      if (!m.dash && (m.rest ?? 0) > this.t + 0.8) m.rest = this.t + 0.8;
+      return;
+    }
+    if (d > c.near || this.t < (m.rest ?? 0)) return;
+    m.rest = this.t + c.aim;
+    this.discover("a10", m);
+    const q = this.ahead(windup),
+      a = Math.atan2(q.y - m.y, q.x - m.x),
+      side = { x: -Math.sin(a), y: Math.cos(a) },
+      row = (n: number, gap: number, along: boolean) => {
+        for (let i = 0; i < n; i++) {
+          const k = along ? (i + 1) * gap : (i - (n - 1) / 2) * gap;
+          this.mark(
+            along ? m.x + Math.cos(a) * k : q.x + side.x * k,
+            along ? m.y + Math.sin(a) * k : q.y + side.y * k,
+            m,
+          );
+        }
+      };
+    // Cups pour three in a row across the way.
+    if (m.id === 0) row(3, c.fan, false);
+    // A pot boils over all round the walker. The middle stays dry.
+    if (m.id === 2)
+      for (let i = 0; i < 6; i++)
+        this.mark(
+          q.x + Math.cos(i * 1.047) * c.ring,
+          q.y + Math.sin(i * 1.047) * c.ring,
+          m,
+        );
+    // An umbrella turns: four spokes, a little further every time.
+    if (m.id === 5) {
+      m.rest = this.t + c.aim * 0.55;
+      m.way = (m.way ?? 0) + 0.6;
+      for (let i = 0; i < 4; i++)
+        for (const far of [70, 145])
+          this.mark(
+            m.x + Math.cos(m.way + i * 1.571) * far,
+            m.y + Math.sin(m.way + i * 1.571) * far,
+            m,
+          );
+    }
+    // An iron presses one long line.
+    if (m.id === 6) row(7, c.line, true);
+    // A suitcase throws more of its kind.
+    if (m.id === 7) {
+      this.mark(q.x, q.y, m);
+      this.pending.push({
+        at: this.t + windup,
+        fn: () => {
+          for (let i = 0; i < c.cases; i++)
+            this.recruit(
+              {
+                x: q.x + Math.cos(i * 1.257) * 34,
+                y: q.y + Math.sin(i * 1.257) * 34,
+              },
+              undefined,
+              1,
+              7,
+            );
+        },
+      });
+    }
+    // A sheet falls right across the way, wide.
+    if (m.id === 9) row(5, c.fan * 0.92, false);
+    // Old news comes as a flock from one side to the other.
+    if (m.id === 10) {
+      this.mark(q.x, q.y, m);
+      this.pack(a + Math.PI / 2, c.flock, 10, 1.5);
+    }
+  }
+  // How a small one of this kind walks right now: a turn, and a pace.
+  gait(m: Mob, d: number): [number, number] {
+    const c = C.gait,
+      t = this.t + (m.eager ?? 0) * 7,
+      s = Math.sign(m.side ?? 1) || 1,
+      beat = (g: {
+        every: number;
+        stop: number;
+        slow: number;
+        fast: number;
+      }) => (t % g.every < g.stop ? g.slow : g.fast),
+      close = d < c.near ? 0.25 : 1;
+    if (m.id === 0) return [Math.sin(t * 2.3) * c.sway * close, 1];
+    if (m.id === 1) return [0, beat(c.dart)];
+    if (m.id === 5) return [s * c.glide.turn * close, c.glide.pace];
+    if (m.id === 6 || m.id === 10) {
+      const g = m.id === 6 ? c.press : c.fly;
+      // Straight on, and only now and then a look where the walker is.
+      if (this.t >= (m.wayAt ?? 0)) {
+        m.wayAt = this.t + g.turn * (0.8 + Math.random() * 0.4);
+        m.way = Math.atan2(this.p.y - m.y, this.p.x - m.x);
+      }
+      const now = Math.atan2(this.p.y - m.y, this.p.x - m.x);
+      return [m.way! - now, g.pace];
+    }
+    if (m.id === 7) return [0, beat(c.tumble)];
+    if (m.id === 9)
+      return [Math.sin(t * 1.4) * c.drift.turn * close, c.drift.pace];
+    return [0, 1];
+  }
+  // The street changes shift: whoever is not wanted any more walks off.
+  shift = 0;
+  shiftAt = -9;
+  get crew(): number[] | undefined {
+    const all = this.stage?.shifts;
+    return all?.[Math.min(this.shift, all.length - 1)];
+  }
+  changeShift() {
+    const all = this.stage?.shifts;
+    if (!all || this.shift + 1 >= all.length) return;
+    this.shift++;
+    this.shiftAt = this.t;
+    const crew = this.crew!;
+    for (const m of this.mobs)
+      if (m.small && !crew.includes(m.id)) {
+        m.leaving = true;
+        m.march = m.post = m.dash = undefined;
+      }
+    this.say(T.shifts[crew[0]], "foe" + crew[0]);
   }
   hordeStep(dt: number) {
     const c = C.horde,
@@ -1723,6 +2070,7 @@ export class Run {
     if (this.t >= h.until) {
       this.horde = undefined;
       this.breathing = this.t + c.breath;
+      this.changeShift();
       // Whoever is left loses the shape, and the sparks come home.
       for (const s of this.sparks) if (dist(s, this.p) < 420) s.pulling = true;
       return;
@@ -1867,7 +2215,7 @@ export class Run {
   get crush() {
     let n = 0;
     for (const m of this.mobs)
-      if (dist(m, this.p) < bulk(m) + C.playerRadius + 12) n++;
+      if (!m.hung && dist(m, this.p) < bulk(m) + C.playerRadius + 12) n++;
     return n;
   }
   spawn(id: number, elite = false, angle?: number) {
@@ -1952,6 +2300,7 @@ export class Run {
     this.hp -=
       (damage *
         (this.stage?.bite ?? 1) *
+        (1 + this.camped * C.camp.grow) *
         (id < 0 ? 1 : this.tender) *
         ((1 + this.flaw("sore")) / (1 + this.boon("tough"))) *
         (this.kit.lines[4] && this.still >= 1
@@ -1965,7 +2314,10 @@ export class Run {
           0));
     if (this.stage && attack === "bump" && !boss(id)) {
       const c = C.swarm;
-      this.hp = Math.max(this.hp, before - this.full * c.bumpMost);
+      this.hp = Math.max(
+        this.hp,
+        before - this.full * c.bumpMost * (1 + this.camped * C.camp.grow),
+      );
       // One crush never ends a run that still had some health in it.
       if (before > this.full * c.mercy) this.hp = Math.max(1, this.hp);
     }
@@ -1989,7 +2341,8 @@ export class Run {
       hot *
       (lines[8] ? 1.05 : 1) *
       (s.id === 3 && this.own(0) ? 1.15 : 1) *
-      (s.id === 18 && this.own(10) ? 1.15 : 1)
+      (s.id === 18 && this.own(10) ? 1.15 : 1) *
+      (s.id === 24 && this.own(14) ? 1.15 : 1)
     );
   }
   // A skill as it is in this run: its own numbers, then trade, crowd and gear.
@@ -2009,7 +2362,12 @@ export class Run {
     if (s.id === 3 && this.own(0)) f.radius *= 1.35;
     if (s.id === 13 && this.own(6)) f.radius *= 0.8;
     if (s.id === 15 && this.own(8)) f.damage *= 0.8;
+    if (s.id === 21 && this.own(12)) f.damage *= 0.8;
     if (s.id === 18 && this.own(10)) f.range *= 1.3;
+    if (s.id === 24 && this.own(14)) {
+      f.range *= 1.3;
+      f.radius *= 1.3;
+    }
     if (s.id === 6 && this.own(2)) {
       f.damage *= 0.8;
       f.repeat++;
@@ -2101,6 +2459,7 @@ export class Run {
         this.discover("p" + s.id + "-" + s.r[0], this.p);
       }
       s.next = this.t + this.interval(s);
+      s.saved = 0;
       s.casts++;
       this.swings.push({
         skill: s.id,
@@ -2136,9 +2495,16 @@ export class Run {
     const strike = (
       a: Point,
       q: Point,
-      o: { radius?: number; share?: number; line?: boolean; hop?: number } = {},
+      o: {
+        radius?: number;
+        share?: number;
+        line?: boolean;
+        hop?: number;
+        // Part of a picture that is drawn already.
+        unseen?: boolean;
+      } = {},
     ) => {
-      const line = o.line ?? [5, 9, 18].includes(s.id),
+      const line = o.line ?? [5, 9, 18, 25].includes(s.id),
         radius = f.radius * (o.radius ?? 1),
         damage = f.damage * (o.share ?? 1),
         dx = q.x - a.x,
@@ -2149,18 +2515,20 @@ export class Run {
           radius * x.pull + (f.range ? 40 : 0),
           f.range ? 0 : C.pullStop,
         );
-      this.hits.push({
-        x: q.x,
-        y: q.y,
-        skill: s.id,
-        from: { x: a.x, y: a.y },
-        line,
-        time: this.t,
-        color: f.color,
-        radius,
-        rune: s.r[0] ?? -1,
-        hop: o.hop,
-      });
+      if (!o.unseen)
+        this.hits.push({
+          x: q.x,
+          y: q.y,
+          skill: s.id,
+          from: { x: a.x, y: a.y },
+          line,
+          time: this.t,
+          color: f.color,
+          radius,
+          rune: s.r[0] ?? -1,
+          hop: o.hop,
+          top: s.l === C.maxLevel,
+        });
       if (touch === FIRE) this.light(q);
       for (const m of this.mobs) {
         if (m.hp <= 0) continue;
@@ -2178,6 +2546,7 @@ export class Run {
           continue;
         this.deal(m, damage, s);
         this.affect(m, touch, damage, s);
+        if (s.id === 25) m.sized = this.t + C.sized.seconds;
         if (s.id === 2 && s.l === C.maxLevel && !from)
           this.pending.push({
             at: this.t + 0.5,
@@ -2210,7 +2579,26 @@ export class Run {
           x.zone,
         );
     };
-    if (s.id === 19) {
+    if (s.id === 22) {
+      // One heap, a little behind, so the way ahead is free.
+      const v = this.velocity,
+        far = Math.hypot(v.x, v.y),
+        a = (far > 20 ? Math.atan2(v.y, v.x) : this.facing) + Math.PI,
+        q = { x: p.x + Math.cos(a) * 118, y: p.y + Math.sin(a) * 118 };
+      for (const m of this.around(p, f.radius)) {
+        if (heavy(m) || m.hung) continue;
+        m.x += (q.x - m.x) * 0.62;
+        m.y += (q.y - m.y) * 0.62;
+        m.march = undefined;
+      }
+      this.pulls.push({ ...q, from: { ...p }, radius: f.radius, at: this.t });
+      strike(q, q, { radius: 0.62 });
+      if (s.l === C.maxLevel)
+        this.pending.push({
+          at: this.t + 0.35,
+          fn: () => strike(q, q, { radius: 0.62, share: 0.8 }),
+        });
+    } else if (s.id === 19) {
       // From every lamp, or from the pole itself while none stands.
       const from = this.posts.length ? this.posts : [p],
         used = new Set<Mob>();
@@ -2254,7 +2642,8 @@ export class Run {
         Number(this.is(1, 1) && [6, 7].includes(s.id)) +
         Number(this.is(2, 1) && [9, 10].includes(s.id)) +
         Number(s.id === 9 && this.own(4)) +
-        Number(s.id === 13 && this.own(6));
+        Number(s.id === 13 && this.own(6)) +
+        Number(s.id === 21 && this.own(12));
       const angle = (m: Point) => Math.atan2(m.y - p.y, m.x - p.x);
       let aims: Mob[] = [];
       if (f.split) {
@@ -2273,7 +2662,30 @@ export class Run {
         if (aims.length < 1 + f.extra + more && !aims.includes(m)) aims.push(m);
       for (const m of aims) {
         let q = { x: m.x, y: m.y };
-        if (s.id === 18) {
+        if (s.id === 24) {
+          // In front, not on one head: the middle of the swing.
+          const d = dist(p, m) || 1,
+            back = { x: 0, y: 0 };
+          q = {
+            x: p.x + ((m.x - p.x) / d) * 74,
+            y: p.y + ((m.y - p.y) / d) * 74,
+          };
+          back.x = 2 * p.x - q.x;
+          back.y = 2 * p.y - q.y;
+          for (const v of this.around(q, f.radius)) this.shove(v, 30, p);
+          if (s.l === C.maxLevel) strike(p, back, { share: 0.8 });
+        }
+        if (s.id === 26)
+          this.plots.push({
+            ...q,
+            radius: f.radius,
+            damage: f.damage,
+            skill: s,
+            at: this.t,
+            next: this.t + 0.4,
+            until: this.t + 3.2,
+          });
+        if (s.id === 18 || s.id === 25) {
           // The whole length of the pole, whoever it was aimed at.
           const d = dist(p, m) || 1;
           q = {
@@ -2284,11 +2696,42 @@ export class Run {
             const a =
               Math.atan2(v.y - p.y, v.x - p.x) -
               Math.atan2(q.y - p.y, q.x - p.x);
-            if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35)
+            if (
+              s.id === 18 &&
+              Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35
+            )
               this.shove(v, 38, p);
           }
         }
         strike(p, q);
+        if (s.id === 6) {
+          // The pieces fly on from where it broke.
+          const { count, top, far, wide, share } = C.shatter,
+            n = s.l === C.maxLevel ? top : count,
+            turn = angle(q);
+          for (let i = 0; i < n; i++) {
+            const a = turn + ((i + 0.5) * 2 * Math.PI) / n;
+            strike(
+              q,
+              { x: q.x + Math.cos(a) * far, y: q.y + Math.sin(a) * far },
+              { line: true, radius: wide / f.radius, share, unseen: true },
+            );
+          }
+        }
+        if (s.id === 21) this.hoist(m, C.shuttle.hang, 1, s);
+        if (s.id === 23) {
+          // Whoever hangs comes down with it, on the same crowd.
+          for (const v of this.mobs)
+            if (v.hung) {
+              v.hung.until = this.t;
+              if (dist(v, q) < 330) Object.assign(v, { x: q.x, y: q.y });
+            }
+          if (s.l === C.maxLevel)
+            this.pending.push({
+              at: this.t + 0.5,
+              fn: () => strike(q, q, { share: 0.7 }),
+            });
+        }
         // Tick, and then the tock on the same spot.
         if (s.id === 15) {
           const more = Number(this.own(8));
@@ -2348,6 +2791,17 @@ export class Run {
     }
     if (!from) s.walked = 0;
   }
+  // Soft ground: slows and wears down.
+  plots: (Point & {
+    radius: number;
+    damage: number;
+    skill: Skill;
+    at: number;
+    next: number;
+    until: number;
+  })[] = [];
+  // Drawstrings that have just closed, for the picture only.
+  pulls: (Point & { from: Point; radius: number; at: number })[] = [];
   // Where the walker was some seconds ago, a few steps a second.
   steps: (Point & { at: number })[] = [];
   placeAt(ago: number): Point {
@@ -2398,7 +2852,10 @@ export class Run {
     if (e.k === 2) return Math.max(0, (e.quiet - this.t) / c.silent!);
     if (e.k === 3) return this.moving ? 0 : 1;
     if (e.k === 4) return e.head ? 1 : 0;
-    if (e.k === 8 || e.k === 10) return 0;
+    if (e.k === 8 || e.k === 10 || e.k === 15) return 0;
+    if (e.k === 14) return Math.max(0, 1 - this.charge / this.coffinCap);
+    if (e.k === 13)
+      return e.puppet ? 0 : Math.max(0, (e.next - this.t) / c.rest!);
     if (e.k === 11) return this.posts.length ? 0 : 1;
     if (e.k === 6)
       return e.skill.casts % c.cars!
@@ -2419,6 +2876,30 @@ export class Run {
       line: false,
       rune: -1,
     });
+  }
+  // Where the hearse is on its round.
+  get hearse(): Point {
+    const c = this.machine,
+      a = this.engine!.angle;
+    return {
+      x: this.p.x + Math.cos(a) * c.far!,
+      y: this.p.y + Math.sin(a) * c.far! * 0.82,
+    };
+  }
+  // Nails from where the coffin came down. Whoever is hit stands pinned.
+  nails(q: Point) {
+    const c = this.machine;
+    this.engine!.skill.casts++;
+    this.engine!.falls = [{ ...q, at: this.t, until: this.t + 0.4, next: 0 }];
+    for (const m of this.around(q, c.long!)) {
+      const a = Math.atan2(m.y - q.y, m.x - q.x),
+        gap = (Math.PI * 2) / c.arms!,
+        off = Math.abs((((((a % gap) + gap) % gap) + gap / 2) % gap) - gap / 2);
+      if (Math.sin(Math.min(off, 1.5)) * dist(m, q) > c.wide! + bulk(m))
+        continue;
+      this.grind(m, SHARD);
+      if (!heavy(m)) m.still = this.t + c.wait!;
+    }
   }
   // Where the pendulum's weight is now.
   get bob(): Point {
@@ -2578,6 +3059,68 @@ export class Run {
         }
       }
     }
+    if (e.k === 15) {
+      // Always the same wide round, so the middle stays open.
+      e.angle += c.turn! * dt;
+      const q = this.hearse;
+      for (const m of this.mobs)
+        if (dist(m, q) < c.radius! + bulk(m) && ready(m)) {
+          this.grind(m, MARK);
+          this.shove(m, 30, p);
+        }
+    }
+    if (e.k === 12 && t >= e.next) {
+      e.next = t + c.every!;
+      e.skill.casts++;
+      this.chime(p, c.radius!, c.color, 12);
+      let n = 0;
+      for (const m of this.around(p, c.radius!).sort(
+        (a, b) => dist(a, p) - dist(b, p),
+      ))
+        if (n < c.most! && this.hoist(m, c.wait!, 0, "loom")) n++;
+      this.pending.push({
+        at: t + c.wait! + 0.02,
+        fn: () => {
+          // All at once, on the same ground.
+          this.chime(this.p, c.radius! * 0.9, "#ffce78", 12);
+          for (const m of this.around(this.p, c.radius!)) this.grind(m, BELL);
+        },
+      });
+    }
+    if (e.k === 13) {
+      // Held by the strings, the puppet itself does no harm.
+      const m = e.puppet;
+      if (m && (m.hp <= 0 || !this.mobs.includes(m) || t >= e.hot)) {
+        if (m.hung) m.hung.until = t;
+        e.puppet = undefined;
+        e.next = t + c.rest!;
+      } else if (m) {
+        e.angle += c.turn! * dt;
+        m.x = p.x + Math.cos(e.angle) * c.far!;
+        m.y = p.y + Math.sin(e.angle) * c.far!;
+        m.hung!.until = e.hot + 0.1;
+        for (const v of this.mobs)
+          if (
+            v !== m &&
+            !v.hung &&
+            dist(v, m) < c.radius! + bulk(v) &&
+            ready(v)
+          ) {
+            this.grind(v, MARK, 0.7 + bulk(m) / 30);
+            this.shove(v, 22, p);
+          }
+      } else if (t >= e.next) {
+        const best = this.around(p, 260)
+          .filter((v) => !heavy(v) && !v.hung)
+          .sort((a, b) => bulk(b) - bulk(a) || dist(a, p) - dist(b, p))[0];
+        if (best && this.hoist(best, c.run!, 1, e.skill)) {
+          e.puppet = best;
+          e.angle = Math.atan2(best.y - p.y, best.x - p.x);
+          e.hot = t + c.run!;
+          e.skill.casts++;
+        }
+      }
+    }
     if (e.k === 10) {
       e.angle += c.turn! * dt;
       const o = this.posts.at(-1) ?? p;
@@ -2731,6 +3274,10 @@ export class Run {
       (C.speed *
         this.night("walk") *
         (1 - this.flaw("heavy")) *
+        (this.has(this.wet) ? 1 - C.wet.slow : 1) *
+        (this.path === 7
+          ? 1 - C.coffin.slow * Math.min(1, this.charge / this.coffinCap)
+          : 1) *
         (this.kit.lines[9] ? 0.96 : 1) *
         (this.own(4) ? 0.95 : 1) *
         (1 + C.speedStep * this.stats[1]) *
@@ -2860,10 +3407,16 @@ export class Run {
       const n = this.carriers++;
       this.spawn(
         this.stage
-          ? this.stage.foes[n % this.stage.foes.length][0]
+          ? (this.crew?.[0] ?? this.stage.foes[n % this.stage.foes.length][0])
           : C.elites.types[n % C.elites.types.length],
         true,
       );
+      if (this.stage && this.stage.level >= C.lead.level) {
+        const m = this.mobs.at(-1)!;
+        m.lead = true;
+        m.hp = m.most = m.hp * C.lead.health;
+        m.rest = this.t + C.lead.aim;
+      }
       if (this.stage && this.stage.rank > 1) {
         const a = this.mobs.at(-1)!,
           b = this.spawn(a.id, true);
@@ -2888,7 +3441,7 @@ export class Run {
         m.rest = 0;
       }
       this.campStep();
-      this.flankStep();
+      this.flankStep(dt);
       this.hordeStep(dt);
       this.rush = Math.max(0, this.rush - dt / C.swarm.rushFade);
       const slow = Math.min(1, dt / 9);
@@ -2921,6 +3474,18 @@ export class Run {
         this.t + Math.max(C.minimumDelay, C.spawnDelay - this.t * C.ramp);
     }
     this.hits = this.hits.filter((h) => this.t - h.time < C.hitDuration);
+    this.takings = this.takings.filter((q) => this.t - q.at < 0.34);
+    this.plots = this.plots.filter((q) => this.t < q.until);
+    for (const q of this.plots) {
+      if (this.t < q.next) continue;
+      q.next = this.t + 0.5;
+      for (const m of this.around(q, q.radius)) {
+        this.deal(m, q.damage, q.skill);
+        this.affect(m, SOOT, q.damage, q.skill);
+      }
+    }
+    this.pulls = this.pulls.filter((q) => this.t - q.at < 0.4);
+    this.falls = this.falls.filter((q) => this.t - q.at < 0.3);
     for (const h of this.pending.filter((h) => h.at <= this.t)) h.fn();
     this.pending = this.pending.filter((h) => h.at > this.t);
     for (const s of this.skills) if (this.t >= s.next) this.cast(s);
@@ -2972,7 +3537,8 @@ export class Run {
               }
             : {}),
         });
-        this.defeated.push({ x: m.x, y: m.y, id: m.id, at: this.t });
+        if (!m.taken)
+          this.defeated.push({ x: m.x, y: m.y, id: m.id, at: this.t });
         if (boss(m.id)) this.warning = undefined;
         if (m.elite) {
           this.tally.big++;
@@ -3000,6 +3566,12 @@ export class Run {
       }
       const d = dist(m, this.p) || 1,
         info = C.enemies[m.id];
+      if (m.hung) {
+        // Nothing touches the street, nothing hurts.
+        if (this.t < m.hung.until) return true;
+        this.fell(m);
+        return true;
+      }
       if (d > C.cullDistance && !heavy(m)) return false;
       if (m.elite && d > C.elites.far) {
         const a = Math.random() * Math.PI * 2;
@@ -3069,7 +3641,8 @@ export class Run {
           this.hurt(8, m, false, "dash", C.rail.damage);
         return true;
       }
-      if (m.id === 2 && !m.small) this.poolStep(m, d);
+      if (m.lead) this.leadStep(m, d);
+      if (m.id === 2 && !m.small && !m.lead) this.poolStep(m, d);
       if (m.id === 6 && !m.small) this.pressStep(m, d);
       if (m.id === 5 && !m.small) this.canopyStep(m, d);
       const k = Math.min(
@@ -3103,11 +3676,31 @@ export class Run {
         gx = ((x - y * wide) / size) * d;
         gy = ((y + x * wide) / size) * d;
       }
+      if (m.leaving) {
+        // Back into the fog, and out of the street.
+        if (d > 520) return false;
+        const u = Math.min(1, (105 * dt) / d);
+        m.x -= (this.p.x - m.x) * u;
+        m.y -= (this.p.y - m.y) * u;
+        return true;
+      }
+      if (m.small && this.stage && !this.camped) {
+        const [turn, pace] = this.gait(m, d),
+          cos = Math.cos(turn) * pace,
+          sin = Math.sin(turn) * pace;
+        [gx, gy] = [gx * cos - gy * sin, gy * cos + gx * sin];
+      }
       m.x += gx * k;
       m.y += gy * k;
       m.vx = (m.x - m.vx!) / dt;
       m.vy = (m.y - m.vy!) / dt;
-      if (d < bulk(m) + C.playerRadius) this.hurt(m.id, m);
+      if (d < bulk(m) + C.playerRadius) {
+        if (m.id === 9) {
+          this.wet = this.t + C.wet.seconds;
+          this.discover("a11", m);
+        }
+        this.hurt(m.id, m);
+      }
       if (boss(m.id) && (!this.warning || this.t > this.warning.at + C.pulse)) {
         this.warning = { ...this.p, at: this.t + C.warning };
         this.discover("a8", this.p);
@@ -3448,6 +4041,7 @@ export class Run {
     const n = (this.pity[m.id] = (this.pity[m.id] ?? 0) + 1),
       card = memories[m.id];
     if (
+      card &&
       this.can("memory") &&
       (n >= card.pity || Math.random() < (1 + (rank - 1) * 0.25) / card.odds)
     ) {

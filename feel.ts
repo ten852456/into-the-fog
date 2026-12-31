@@ -18,6 +18,7 @@ export function tune() {
   desk.reduceShake = desk.reduceFlash = !!prefs.quiet;
   sound.update();
 }
+const beats: Record<string, string> = { ...cfg.trades, ...cfg.later };
 const skills = [
   "spark",
   "bell",
@@ -43,6 +44,14 @@ const skills = [
   "ember",
   "letter",
   "ember",
+  // The weaver: light threads, a heavy thimble.
+  "letter",
+  "seal",
+  "ash",
+  // The undertaker: iron and earth, a light tape.
+  "brush",
+  "letter",
+  "soot",
 ] as const;
 // Fire wheel and candles hit hard, paper and light barely make a sound.
 const engines: Weight[] = [
@@ -56,6 +65,10 @@ const engines: Weight[] = [
   "medium",
   "heavy",
   "heavy",
+  "medium",
+  "heavy",
+  "heavy",
+  "medium",
   "medium",
   "heavy",
 ];
@@ -74,6 +87,8 @@ const materials = [
   "iron",
   "wood",
   "brass",
+  "wood",
+  "wood",
 ] as const;
 export type Chip = {
   x: number;
@@ -156,7 +171,7 @@ export function after(r: Run) {
       dead = m.hp <= 0,
       weight: Weight =
         b.by === "relic"
-          ? cfg.trades[trade] === "light"
+          ? beats[trade] === "light"
             ? "medium"
             : "heavy"
           : id >= 0

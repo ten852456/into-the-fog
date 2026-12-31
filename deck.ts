@@ -79,10 +79,16 @@ export const cardOf = (path: number): Face => ({
   name: T.trades[path],
 });
 // More cards than fit side by side lie in a fan that is swiped.
-export const fanned = (n: number) => n > 6;
-// Four stand two by two, five and six three by two.
+export const fanned = (n: number) => n > 8;
+// Four stand two by two, five and six three by two, seven and eight four by two.
 export const rows = (n: number) =>
-  n < 4 || fanned(n) ? "" : n === 4 ? "rows" : "rows three";
+  n < 4 || fanned(n)
+    ? ""
+    : n === 4
+      ? "rows"
+      : n < 7
+        ? "rows three"
+        : "rows three eight";
 // Each card leans by how far it lies from the middle.
 export function fan(box: HTMLElement) {
   const lean = () => {

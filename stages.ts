@@ -5,6 +5,8 @@ export const LAMPS = 0,
   VENTS = 1,
   TRAMS = 2;
 export type Idea =
+  | "sheet"
+  | "paper"
   | "walk"
   | "gear"
   | "scissors"
@@ -81,6 +83,8 @@ export type Stage = {
   minutes: number;
   // Enemy number and the share of the stage after which it appears.
   foes: [number, number, number?][];
+  // Who walks in each shift, the first of them most. Undefined: they only add up.
+  shifts?: number[][];
   boss: number;
   ideas: Idea[];
   // Enemy health, harm done to you, and crowd size against the free mode.
@@ -99,7 +103,12 @@ export type Stage = {
   guestHealth: number;
   floor: number;
 };
-const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
+const plan: {
+  ideas: Idea[];
+  foes: [number, number, number?][];
+  shifts?: number[][];
+}[] = [
+  // The street changes shift after every horde: some go, others come.
   // Kind, share of the stage it arrives at, and how common it is.
   {
     ideas: ["walk", "scissors"],
@@ -122,6 +131,11 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [1, 0.08],
       [2, 0.18],
     ],
+    shifts: [
+      [0, 1],
+      [2, 0],
+      [1, 2],
+    ],
   },
   {
     ideas: ["umbrella", "memory"],
@@ -129,6 +143,11 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [0, 0],
       [5, 0.1],
       [1, 0.25],
+    ],
+    shifts: [
+      [0, 1],
+      [5, 0],
+      [1, 5],
     ],
   },
   {
@@ -139,6 +158,12 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [2, 0.2],
       [5, 0.35],
     ],
+    shifts: [
+      [0, 1],
+      [2, 0],
+      [5, 1],
+      [0, 2],
+    ],
   },
   {
     ideas: ["iron", "vents"],
@@ -147,6 +172,7 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [6, 0.08],
       [2, 0.3],
     ],
+    shifts: [[0], [6, 0], [2, 6]],
   },
   {
     ideas: ["rune", "branch"],
@@ -155,6 +181,7 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [1, 0.1],
       [5, 0.25],
     ],
+    shifts: [[6], [5, 1], [6, 1]],
   },
   {
     ideas: ["bind", "reroll"],
@@ -164,14 +191,25 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [2, 0.12],
       [1, 0.3],
     ],
+    shifts: [
+      [0, 6],
+      [2, 1],
+      [6, 1],
+    ],
   },
   {
-    ideas: ["street"],
+    ideas: ["street", "sheet"],
     foes: [
       [6, 0],
       [5, 0.08],
       [2, 0.2],
       [1, 0.3],
+      [9, 0.4],
+    ],
+    shifts: [
+      [6, 2],
+      [9, 5],
+      [6, 9],
     ],
   },
   {
@@ -182,6 +220,13 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [1, 0.15],
       [5, 0.3],
       [2, 0.4],
+      [9, 0.4],
+    ],
+    shifts: [
+      [0, 6],
+      [9, 2],
+      [1, 5],
+      [6, 9],
     ],
   },
   {
@@ -191,13 +236,20 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [7, 0.08],
       [1, 0.25],
     ],
+    shifts: [[0], [7, 0], [1, 7]],
   },
   {
-    ideas: ["glow"],
+    ideas: ["glow", "paper"],
     foes: [
       [7, 0],
       [5, 0.1],
       [2, 0.25],
+      [10, 0.4],
+    ],
+    shifts: [
+      [7, 5],
+      [10, 2],
+      [7, 10],
     ],
   },
   {
@@ -207,6 +259,12 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [7, 0.05],
       [6, 0.15],
       [0, 0.3],
+      [10, 0.4],
+    ],
+    shifts: [
+      [1, 6],
+      [7, 0],
+      [10, 1],
     ],
   },
   {
@@ -217,6 +275,12 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [5, 0.2],
       [2, 0.3],
       [1, 0.4],
+      [10, 0.4],
+    ],
+    shifts: [
+      [7, 5],
+      [10, 6],
+      [2, 7],
     ],
   },
   {
@@ -227,18 +291,25 @@ const plan: { ideas: Idea[]; foes: [number, number, number?][] }[] = [
       [1, 0.12],
       [5, 0.25],
       [6, 0.4],
+      [10, 0.4],
+    ],
+    shifts: [
+      [0, 7],
+      [5, 10],
+      [6, 1],
+      [7, 10],
     ],
   },
 ];
 // One number for each stage, tuned with `node career.mjs`.
 export const scale = {
   health: [
-    0.56, 0.63, 0.71, 0.91, 1.24, 1.34, 1.51, 1.51, 1.51, 1.95, 1.95, 1.95,
-    1.95, 1.95, 2.33,
+    0.56, 0.56, 0.56, 0.7, 1.24, 1.34, 1.51, 1.51, 1.51, 1.95, 1.95, 1.95, 1.95,
+    1.95, 2.33,
   ],
   bite: [
-    0.68, 0.8, 0.99, 1.32, 1.4, 0.48, 0.55, 1.2, 1, 1.45, 0.86, 0.64, 0.88,
-    0.68, 2.87,
+    0.68, 0.7, 0.56, 0.72, 1.05, 0.86, 0.46, 0.56, 0.62, 1.35, 0.47, 0.54, 0.95,
+    0.57, 1.18,
   ],
   crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 0.92, 0.94, 1, 1, 1],
   boss: [88, 47, 24],
@@ -271,6 +342,26 @@ const stranger = (level: number, foes: [number, number, number?][]) =>
     (id, i) =>
       !foes.some(([k]) => k === id) && (i > 0 || level < 5 || level > 9),
   ) ?? 0;
+// Who walks in which shift. Below the last stage any two after any two, and at fog
+// level 4 the stranger joins from the second shift on.
+function crews(
+  level: number,
+  floor: number,
+  rank: number,
+  foes: [number, number, number?][],
+) {
+  if (floor) {
+    const ids = foes.map(([id]) => id);
+    return [0, 1, 2, 3].map((i) => [
+      ids[(i * 2) % ids.length],
+      ids[(i * 2 + 1) % ids.length],
+    ]);
+  }
+  const { shifts } = plan[level];
+  return rank > 3 && shifts
+    ? shifts.map((s, i) => (i ? [...s, stranger(level, foes)] : s))
+    : shifts;
+}
 export function stage(level: number, wish = 1): Stage {
   const floor = Math.max(0, level - town + 1),
     last = town - 1,
@@ -306,6 +397,7 @@ export function stage(level: number, wish = 1): Stage {
       rank > 3
         ? [...foes, [stranger(level, foes), 0.15] as [number, number]]
         : foes,
+    shifts: crews(level, floor, rank, foes),
     boss,
     guest: rank > 4 ? [4, 8, 3][look] : -1,
     guestHealth: (24000 / C.enemies[[4, 8, 3][look]][0]) * (0.7 + level * 0.06),
@@ -358,6 +450,8 @@ const lines = [
   [8, 9, 7],
   [6, 3, 8],
   [0, 4, 9],
+  [8, 2, 6],
+  [5, 1, 7],
 ];
 // Trades the player has met. Stages are only known for those.
 export const company = { met: [0, 1, 2] };
@@ -371,7 +465,9 @@ export function star(level: number): Star {
         ? n
         : n === 3 && later.length
           ? later[d % later.length]
-          : (d + n) % 3;
+          : n === 4 && later.length > 3
+            ? later[(d + 3) % later.length]
+            : (d + n) % 3;
   return {
     trade,
     line: lines[trade][d],

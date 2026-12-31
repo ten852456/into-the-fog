@@ -51,7 +51,8 @@ import { catalog, metWith, nameOfFind } from "./found.ts";
 import * as feel from "./feel.ts";
 import { nameOf, ranks, stage, tune, type Stage } from "./stages.ts";
 import { build as paintTown } from "./town.ts";
-import { prefs, apply, settings } from "./settings.ts";
+import { prefs, apply, buzz, settings } from "./settings.ts";
+import { installed, installView } from "./install.ts";
 import { asset, cards as deck, extras, load } from "./atlas.ts";
 import Phaser from "phaser";
 import "./style.css";
@@ -92,9 +93,10 @@ const time = (n: number) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 // Screens of a run. Everything found so far is stored if the page closes there.
 const inRun =
-  "play choose turn level info pause words map settings versus ask bank".split(
+  "play count choose turn level info pause words map settings versus ask bank".split(
     " ",
   );
+const running = () => mode === "play" || mode === "count";
 function show(m: string, html = "", actions: (() => void)[] = []) {
   gauge.hidden = m !== "play";
   hud.inert = false;
@@ -134,6 +136,28 @@ function offer() {
 }
 // After a win nothing is offered until its screen has been answered.
 const settled = () => !!paid?.win && !r.street;
+// Back from a pause: the picture stands still for three beats. A finger or a key
+// may already point the way, and the walker goes there on the last one.
+const BEAT = 620;
+let left = 0;
+function ready() {
+  // A choice comes first, and the scene after a win never waits.
+  if (settled() || r.decision) return play();
+  show("play");
+  mode = "count";
+  left = 3 * BEAT;
+  status();
+}
+// After a card the street goes on at once, unless it was read for a while and
+// something stands close by.
+let asked = 0;
+function walkOn() {
+  const long = performance.now() - asked > C.ready.read * 1000,
+    close =
+      feel.danger(r) < C.ready.near ||
+      r.mobs.some((m) => Math.hypot(m.x - r.p.x, m.y - r.p.y) < C.ready.foe);
+  return long && close ? ready() : play();
+}
 function play() {
   if (r.decision && !settled()) {
     offer();
@@ -147,14 +171,15 @@ function found() {
   const i = r.finds.shift()!;
   // A later piece may have beaten it already, or it was scrapped by a full bag.
   if (!saves.piece(save, i.id) || gear.change(r.kit, i) <= 0) return play();
+  asked = performance.now();
   hub.compareView(i, {
     inRun: true,
-    back: play,
+    back: walkOn,
     wear: () => {
       saves.wear(save, i.id);
       saves.keep(save);
       r.wear(saves.kit(save, r.path));
-      play();
+      walkOn();
     },
   });
 }
@@ -469,6 +494,16 @@ ${tonight < 0 ? "" : `<div class="chips night">${early("night." + tonight) ? `<s
     canvas.width = canvas.clientWidth * 2;
     canvas.height = canvas.clientHeight * 2;
   };
+  // Turned over, the figure stands in a place of another size.
+  const { width: wide, height: high } = canvas.getBoundingClientRect(),
+    seen = [wide, high];
+  new ResizeObserver(() => {
+    const now = [canvas.clientWidth, canvas.clientHeight];
+    if (chosen < 0 || (now[0] === seen[0] && now[1] === seen[1])) return;
+    [seen[0], seen[1]] = now;
+    fit();
+    act(canvas, chosen, { ...blank(save.begin[chosen]), l: 1 });
+  }).observe(canvas);
   if (fanned(hand.length)) fan(main.querySelector(".hand")!);
   function lift(i: number) {
     const { path } = hand[i],
@@ -699,13 +734,16 @@ function choose(head: string, note: string, list: Option[], again = false) {
         o.act();
         tutorial = false;
         updateGauge();
-        (o.then ?? play)();
+        (o.then ?? walkOn)();
       }),
     ],
   );
   // Nothing is singled out. The focus shows once a key is used.
   (document.activeElement as HTMLElement)?.blur();
-  if (!again) holding.opened();
+  if (!again) {
+    holding.opened();
+    asked = performance.now();
+  }
   main.querySelectorAll<HTMLElement>(".pick").forEach((el, i) => {
     const light = (on: boolean) =>
       list[i].slots?.forEach((k) =>
@@ -830,7 +868,7 @@ function branch() {
 }
 // The card turns once, then the street goes on by itself. A tap skips it.
 function turn() {
-  const now = () => mode === "turn" && play();
+  const now = () => mode === "turn" && walkOn();
   show(
     "turn",
     `<button class="turning" style="--c:${trades[r.path].tint}">${tarot(cardOf(r.path), r.branch)}<strong>${T.trade.sides[r.branch]}</strong><span>${T.trades[r.path]}</span></button>`,
@@ -1089,6 +1127,24 @@ function relicState(): [string, number, boolean, string] {
           false,
           Math.floor(r.charge) + "/" + r.furnaceNeed,
         ];
+  if (r.path === 7) {
+    if (r.coffin) {
+      const left = Math.ceil(r.coffin.until - r.t);
+      return [ic("down", 20), 1, true, T.seconds(Math.max(0, left))];
+    }
+    const n = `${Math.floor(r.charge)}/${r.coffinCap}`;
+    return [n, Math.min(1, r.charge / r.coffinCap), false, n];
+  }
+  if (r.path === 6) {
+    const up = r.mobs.filter((m) => m.hung).length,
+      u = Math.min(1, r.charge / r.liftEvery);
+    return [
+      up ? "↑" + up : String(Math.max(0, Math.ceil(r.liftEvery - r.charge))),
+      u,
+      up > 0,
+      T.seconds(Math.max(0, Math.ceil(r.liftEvery - r.charge))),
+    ];
+  }
   if (r.path === 5) {
     const n = `${r.posts.length}/${r.postMost}`;
     return [n, r.charge / C.poles.step, r.lines.length > 0, n];
@@ -1125,7 +1181,7 @@ function relicState(): [string, number, boolean, string] {
 // The card as it lies now, small.
 const sideArt = () =>
   `<span class="mini-card">${tarot(cardOf(r.path), r.branch, false)}</span>`;
-function relicView(back: () => void = play) {
+function relicView(back: () => void = ready) {
   const m = C.mirror,
     s = C.stamp,
     { name, line, woke } = T.relics[r.path],
@@ -1161,6 +1217,20 @@ function relicView(back: () => void = play) {
         0,
         0,
       ),
+      T.relicHow[6](
+        Math.round(r.liftEvery * 10) / 10,
+        r.liftMost,
+        r.hangTime,
+        0,
+        0,
+      ),
+      T.relicHow[7](
+        r.coffinCap,
+        Math.round(100 * r.coffinTake),
+        r.coffinStay,
+        0,
+        0,
+      ),
     ][r.path];
   info(
     name,
@@ -1187,7 +1257,7 @@ function relicView(back: () => void = play) {
     back,
   );
 }
-function skillView(s: Skill, back: () => void = play) {
+function skillView(s: Skill, back: () => void = ready) {
   if (isEngine(s)) {
     const k = s.id - ENGINE,
       [name, does, fault] = T.engines[k];
@@ -1217,8 +1287,8 @@ function skillView(s: Skill, back: () => void = play) {
   );
 }
 function pause() {
-  if (mode === "pause") return play();
-  if (mode !== "play") return;
+  if (mode === "pause") return ready();
+  if (!running()) return;
   const b = T.branches[r.path][r.branch],
     n = T.nights[r.tonight];
   show(
@@ -1273,7 +1343,7 @@ function pause() {
       () => mapView(pauseBack),
       () => options(pauseBack),
       leave,
-      play,
+      ready,
     ],
   );
 }
@@ -1371,14 +1441,26 @@ function options(back: () => void, atHome = false) {
   const again = () => options(back, atHome);
   show(
     "settings",
-    `<article>${bar(T.settings.head, true, false)}<div class="scroll"><div class="pref langs"><span>${T.settings.language}</span><button aria-pressed="${save.lang === "en"}">${T.languages[0]}</button><button aria-pressed="${save.lang === "th"}">${T.languages[1]}</button></div>${settings()}</div>${atHome ? `<div class="menu">${tile(ic("save", 32), T.home.save, 'id="saves"')}${tile(ic("info", 32), T.home.credits, 'id="credits"')}</div>` : ""}</article>`,
+    `<article>${bar(T.settings.head, true, false)}<div class="scroll"><div class="pref langs"><span>${T.settings.language}</span><button aria-pressed="${save.lang === "en"}">${T.languages[0]}</button><button aria-pressed="${save.lang === "th"}">${T.languages[1]}</button></div><div class="pref langs pace"><span>${T.settings.pace}</span>${T.settings.paces.map((v, i) => `<button aria-pressed="${prefs.pace === i}">${v}</button>`).join("")}</div>${settings()}</div>${atHome ? `<div class="menu">${tile(ic("save", 32), T.home.save, 'id="saves"')}${tile(ic("info", 32), T.home.credits, 'id="credits"')}${installed() ? "" : tile(ic("house", 32), T.install.head, 'id="install"')}</div>` : ""}</article>`,
     [
       back,
       ...(["en", "th"] as const).map((code) => () => {
         talk(code);
         again();
       }),
-      ...(atHome ? [() => hub.saveView(again), () => credits(again)] : []),
+      ...[0, 1].map((i) => () => {
+        prefs.pace = i;
+        apply();
+        pace();
+        again();
+      }),
+      ...(atHome
+        ? [
+            () => hub.saveView(again),
+            () => credits(again),
+            () => installView(again),
+          ]
+        : []),
     ],
   );
   main.querySelectorAll("input").forEach(
@@ -1393,7 +1475,7 @@ function options(back: () => void, atHome = false) {
       }),
   );
 }
-function mapView(back: () => void = play) {
+function mapView(back: () => void = ready) {
   const e = C.map.stops[r.event],
     key = (picture: string, word: string) =>
       `<span class="chip">${picture}<span>${word}</span></span>`,
@@ -1440,7 +1522,7 @@ function mapView(back: () => void = play) {
                 `<p>${T.chart.optional}. ${T.chart.stay(C.map.hold)}</p>`,
           () => mapView(back),
         ),
-      play,
+      ready,
     ],
   );
 }
@@ -1656,7 +1738,9 @@ ${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%<
           card,
         );
   // Somebody whose stage this was joins, with the card the player will find.
-  const comer = trades.findIndex((t) => t.after === here?.level),
+  const comer = trades.findIndex(
+      (t) => t.after === here?.level && (t.fog ?? 1) === here?.rank,
+    ),
     joined = () =>
       comer < 0
         ? first()
@@ -1682,6 +1766,9 @@ ${left && !win ? `<div class="line">${figure(bodies[left.id])}<strong>${ratio}%<
         : T.end.openDeep,
       joined,
     );
+  // At a higher fog level only the newcomer is news.
+  else if (win && here && comer >= 0 && save.stages[here.key].wins === 1)
+    joined();
   else first();
 }
 // The same again, or somebody else: two buttons of one size.
@@ -1718,7 +1805,7 @@ function updateGauge(full = false) {
   fill.style.transform = "scaleX(" + fraction + ")";
 }
 hud.innerHTML =
-  '<button id="pause"></button><aside><div class="life"></div><div class="plate" id="clock"></div><div id="goal"></div></aside><button id="mini"></button><button id="relic" hidden></button><div id="alerts"></div><div id="point"></div><div id="tags"></div><div id="guide"></div><div id="banner"></div><nav></nav>';
+  '<button id="pause"></button><aside><div class="life"></div><div class="plate" id="clock"></div><div id="goal"></div></aside><button id="mini"></button><button id="relic" hidden></button><div id="alerts"></div><div id="point"></div><div id="tags"></div><div id="guide"></div><div id="banner"></div><div id="ready"></div><nav></nav>';
 const el = (id: string) => document.getElementById(id)!;
 // Words that are only written once. Again whenever the language changes.
 function dub() {
@@ -1770,13 +1857,15 @@ function announce(busy: boolean) {
       // Old news is told over the walker's head.
       late = r.t - n.at > 1.4,
       spot = late ? { x: r.p.x, y: r.p.y - 76 } : { x: n.x, y: n.y - 44 },
+      // Room for the signs above and the skills below.
+      brim = innerHeight < 540 ? 124 : 230,
       x = Math.max(
         -innerWidth / 2 + 80,
         Math.min(innerWidth / 2 - 80, spot.x - r.p.x),
       ),
       y = Math.max(
-        -innerHeight / 2 + 230,
-        Math.min(innerHeight / 2 - 230, spot.y - r.p.y),
+        -innerHeight / 2 + brim,
+        Math.min(innerHeight / 2 - brim, spot.y - r.p.y),
       );
     if (feel.danger(r, { x: r.p.x + x, y: r.p.y + y }) > 46) {
       shown = { key: n.key, x: r.p.x + x, y: r.p.y + y, until: r.t + 2.2 };
@@ -1793,8 +1882,12 @@ function announce(busy: boolean) {
   );
   if (shown) {
     const tag = el("tags").firstElementChild as HTMLElement;
-    tag.style.left = innerWidth / 2 + shown.x - r.p.x + "px";
-    tag.style.top = innerHeight / 2 + shown.y - r.p.y + "px";
+    // Between the signs and the skills, also after the phone was turned.
+    const brim = innerHeight < 540 ? 110 : 200,
+      within = (v: number, most: number, edge: number) =>
+        Math.max(edge, Math.min(most - edge, most / 2 + v)) + "px";
+    tag.style.left = within(shown.x - r.p.x, innerWidth, 70);
+    tag.style.top = within(shown.y - r.p.y, innerHeight, brim);
   }
 }
 // Written again only when it changed, so nothing blinks or is read out twice.
@@ -1931,6 +2024,25 @@ function status() {
       thing.innerHTML = `<span class="dial">${tool(r.path)}</span><span class="count">${text}</span><span class="coals">${r.cinders.map((c) => `<span class="coal ${c.left ? "raw" : ""}">${cinderArt(c.k)}${c.left ? `<span>${c.left}</span>` : ""}</span>`).join("")}</span>`;
     }
   }
+  // How far kills have brought the skills on, in each object's own way.
+  const each = [
+      0,
+      0,
+      C.brisk.round.each,
+      C.brisk.swing.each,
+      C.brisk.hand.each,
+    ][r.path],
+    beat = each
+      ? r.counted / each
+      : r.path === 1
+        ? Math.min(1, (r.t - r.jumped) / 0.3)
+        : r.hastened;
+  thing.dataset.beat = String(r.path);
+  thing.style.setProperty(
+    "--beat",
+    (r.path === 3 && r.swung ? 1 - beat : beat).toFixed(2),
+  );
+  thing.classList.toggle("jump", r.path > 1 && r.t - r.jumped < 0.22);
   const f = r.flare && r.t - r.flare.at < 2.8 ? r.flare.key : "";
   if (el("banner").dataset.key !== f) {
     el("banner").dataset.key = f;
@@ -2013,7 +2125,7 @@ onkeyup = (e) => keys.delete(e.code);
 // Leaving the tab or closing it pauses and stores the stage as it stands.
 const away = () => {
   keys.clear();
-  if (mode === "play") {
+  if (running()) {
     bank();
     pause();
   }
@@ -2024,12 +2136,13 @@ addEventListener("pagehide", () => {
   if (paid) r.lootStep(0, true);
   bank();
 });
-onblur = () => {
+// Phaser puts its own function into window.onblur, so this one listens beside it.
+addEventListener("blur", () => {
   keys.clear();
-  if (mode === "play") pause();
-};
+  if (running()) pause();
+});
 onpointerdown = (e) => {
-  if (mode === "play" && e.target instanceof HTMLCanvasElement)
+  if (running() && e.target instanceof HTMLCanvasElement)
     drag = [e.clientX, e.clientY, 0, 0];
 };
 onpointermove = (e) => {
@@ -2087,7 +2200,10 @@ function tick(dt: number) {
   if (giant && !bossHere) feel.sound.play("arrival");
   if (!giant && bossHere && !r.cause) feel.sound.play("defeat");
   bossHere = giant;
-  if (old > r.hp) feel.sound.play("hurt");
+  if (old > r.hp) {
+    feel.sound.play("hurt");
+    buzz(35);
+  }
   if (r.found.length > stowed || r.memos.length) bank();
   if (r.cause) {
     r.fallAt = r.t;
@@ -2144,6 +2260,21 @@ function safely(what: () => void) {
 }
 feel.tune();
 dub();
+// Where the finger went down, and which way it already points.
+function thumb(g: CanvasRenderingContext2D) {
+  if (!drag) return;
+  const [x, y, a, b] = drag,
+    k = 30 / Math.max(1, Math.hypot(a, b));
+  g.strokeStyle = "#ffce78";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(x, y, 42, 0, 7);
+  g.stroke();
+  g.fillStyle = "#ffce7899";
+  g.beginPath();
+  g.arc(x + a * k, y + b * k, 12, 0, 7);
+  g.fill();
+}
 class Night extends Phaser.Scene {
   create() {
     const texture = this.textures.createCanvas("town", 1, 1)!,
@@ -2154,24 +2285,37 @@ class Night extends Phaser.Scene {
     };
     resize();
     this.scale.on("resize", resize);
+    pace();
     home();
     document.body.dataset.ready = "1";
-    this.events.on("update", (time: number, ms: number) => {
+    // Real time since the last picture. Phaser's own number runs ahead as soon as
+    // pictures are held back, and the street would run ahead with it.
+    let last = 0;
+    this.events.on("update", (time: number) => {
+      const now = performance.now(),
+        ms = Math.min(250, now - last);
+      last = now;
       const g = texture.context,
         w = g.canvas.width,
         h = g.canvas.height;
       if (mode === "title") title(g, w, h, time / 1000);
       else if (mode === "play") {
-        for (let i = 0; i < speed && mode === "play"; i++)
-          safely(() => tick(Math.min(ms / 1000, 0.05)));
+        // Half the pictures, but the street still moves in steps of the same
+        // size, so nothing about the fight changes.
+        const steps = prefs.pace ? 2 : 1;
+        for (let i = 0; i < speed * steps && mode === "play"; i++)
+          safely(() => tick(Math.min(ms / 1000, 0.05) / steps));
         if (mode === "play") safely(status);
         safely(() => field(g, w, h, r));
-        if (drag) {
-          g.strokeStyle = "#ffce78";
-          g.lineWidth = 3;
-          g.beginPath();
-          g.arc(drag[0], drag[1], 42, 0, 7);
-          g.stroke();
+        thumb(g);
+      } else if (mode === "count") {
+        put("ready", `<span>${Math.ceil(left / BEAT)}</span>`);
+        safely(() => field(g, w, h, r));
+        thumb(g);
+        left -= Math.min(ms, 100);
+        if (left <= 0) {
+          put("ready", "");
+          mode = "play";
         }
       } else if (mode === "fall") {
         r.fallAt -= ms / 1000;
@@ -2181,6 +2325,16 @@ class Night extends Phaser.Scene {
     });
   }
 }
+// Turned in the middle of a run: both hands moved, so it counts back in. A turn
+// changes no screen. Styles and observers put everything where it belongs.
+matchMedia("(orientation: portrait)").addEventListener("change", () => {
+  drag = undefined;
+  if (running()) ready();
+});
+// Every picture the screen can show, or thirty a second. A little above the round
+// number, so none is dropped twice in a row.
+let game: Phaser.Game | undefined;
+const pace = () => game?.loop.setFPSLimit(prefs.pace ? 31 : 0);
 let speed = 1,
   steer: ((r: Run) => { x: number; y: number }) | undefined;
 if (import.meta.env.DEV)
@@ -2207,7 +2361,7 @@ load()
     () => {
       // A slow or broken picture only leaves its place empty.
       extras().catch(() => {});
-      new Phaser.Game({
+      game = new Phaser.Game({
         type: Phaser.CANVAS,
         parent: "world",
         pixelArt: true,

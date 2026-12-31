@@ -1505,6 +1505,278 @@
       ],
       "ms": 210,
       "loop": false
+    },
+    "weaver.south.idle": {
+      "frames": [
+        440,
+        441
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "weaver.south.walk": {
+      "frames": [
+        442,
+        443,
+        444,
+        445
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "weaver.south.hit": {
+      "frames": [
+        446,
+        447
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "weaver.south.defeat": {
+      "frames": [
+        448,
+        449
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "weaver.north.idle": {
+      "frames": [
+        450,
+        451
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "weaver.north.walk": {
+      "frames": [
+        452,
+        453,
+        454,
+        455
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "weaver.north.hit": {
+      "frames": [
+        456,
+        457
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "weaver.north.defeat": {
+      "frames": [
+        458,
+        459
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "weaver.east.idle": {
+      "frames": [
+        460,
+        461
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "weaver.east.walk": {
+      "frames": [
+        462,
+        463,
+        464,
+        465
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "weaver.east.hit": {
+      "frames": [
+        466,
+        467
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "weaver.east.defeat": {
+      "frames": [
+        468,
+        469
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "weaver.west.idle": {
+      "frames": [
+        470,
+        471
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "weaver.west.walk": {
+      "frames": [
+        472,
+        473,
+        474,
+        475
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "weaver.west.hit": {
+      "frames": [
+        476,
+        477
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "weaver.west.defeat": {
+      "frames": [
+        478,
+        479
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "undertaker.south.idle": {
+      "frames": [
+        480,
+        481
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "undertaker.south.walk": {
+      "frames": [
+        482,
+        483,
+        484,
+        485
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "undertaker.south.hit": {
+      "frames": [
+        486,
+        487
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "undertaker.south.defeat": {
+      "frames": [
+        488,
+        489
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "undertaker.north.idle": {
+      "frames": [
+        490,
+        491
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "undertaker.north.walk": {
+      "frames": [
+        492,
+        493,
+        494,
+        495
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "undertaker.north.hit": {
+      "frames": [
+        496,
+        497
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "undertaker.north.defeat": {
+      "frames": [
+        498,
+        499
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "undertaker.east.idle": {
+      "frames": [
+        500,
+        501
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "undertaker.east.walk": {
+      "frames": [
+        502,
+        503,
+        504,
+        505
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "undertaker.east.hit": {
+      "frames": [
+        506,
+        507
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "undertaker.east.defeat": {
+      "frames": [
+        508,
+        509
+      ],
+      "ms": 210,
+      "loop": false
+    },
+    "undertaker.west.idle": {
+      "frames": [
+        510,
+        511
+      ],
+      "ms": 540,
+      "loop": true
+    },
+    "undertaker.west.walk": {
+      "frames": [
+        512,
+        513,
+        514,
+        515
+      ],
+      "ms": 120,
+      "loop": true
+    },
+    "undertaker.west.hit": {
+      "frames": [
+        516,
+        517
+      ],
+      "ms": 95,
+      "loop": false
+    },
+    "undertaker.west.defeat": {
+      "frames": [
+        518,
+        519
+      ],
+      "ms": 210,
+      "loop": false
     }
   }
 }

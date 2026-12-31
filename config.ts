@@ -97,7 +97,7 @@ export const C = {
   bind: 180,
   // XP per enemy, in the order of `enemies`. Last curve step repeats with growth.
   xp: {
-    values: [2, 3, 5, 45, 75, 4, 4, 6, 75],
+    values: [2, 3, 5, 45, 75, 4, 4, 6, 75, 4, 3],
     // Half-width of a spark: base + root * sqrt(its EXP), up to most.
     size: { base: 2.5, root: 0.95, most: 12 },
     // A drop joins a waiting spark this close. Past the cap, the closest two join.
@@ -162,6 +162,10 @@ export const C = {
     [34, 62, 7, 14, "#ff7952"],
     [58, 40, 8, 17, "#c47942"],
     [900, 62, 22, 34, "#88b6ab"],
+    // A wet sheet: hardly hurts, but it slows whoever it wraps. Old news: fast,
+    // straight across the street and gone.
+    [26, 50, 3, 13, "#c7d6d8"],
+    [15, 128, 5, 12, "#d6ccb0"],
   ] as const,
   warning: 1.45,
   blast: 94,
@@ -227,6 +231,39 @@ export const C = {
     damage: 26,
     hold: 0.45,
   },
+  // The shuttle: how far it reaches, how many it hoists and how long they hang.
+  // A fall is worth `damage` for every ten of the body's size, more for a
+  // full-sized one, on all within `radius`.
+  shuttle: {
+    every: 1.3,
+    near: 190,
+    most: 14,
+    hang: 1.4,
+    damage: 165,
+    big: 2,
+    radius: 88,
+    reach: 190,
+    push: 34,
+    hold: 0.6,
+  },
+  // The coffin: takes who is below `take` of full health within `near`, counts a
+  // full-sized one as `big`, and comes down `ahead` when it holds `cap`, or
+  // half-full when nobody came for `late` seconds. Then it stands open.
+  coffin: {
+    take: 0.35,
+    near: 155,
+    cap: 20,
+    big: 3,
+    late: 5,
+    ahead: 92,
+    radius: 178,
+    damage: 85,
+    stay: 2.4,
+    draw: 150,
+    pull: 52,
+    slow: 0.1,
+    boss: 0.6,
+  },
   stamp: {
     near: 300,
     every: 1.15,
@@ -277,13 +314,13 @@ export const C = {
     [54, 1.05, 0, 203, "#f3e3ae"],
     [62, 1.43, 149, 84, "#a9cfc9"],
     [38, 0.65, 158, 30, "#ffe9b0"],
-    [42, 1.18, 260, 99, "#86eee0"],
+    [36, 1.18, 260, 99, "#86eee0"],
     [26, 0.86, 300, 35, "#a6efe6"],
     [30, 1.32, 250, 67, "#cfe9df"],
     [37, 1.13, 295, 23, "#fff1ba"],
     [23, 0.62, 315, 28, "#9fe6cf"],
     [48, 1.55, 345, 86, "#e8e2b4"],
-    [46, 1.15, 0, 182, "#ffd592"],
+    [54, 1.35, 0, 182, "#ffd592"],
     [50, 1.2, 300, 86, "#f2b36b"],
     [78, 1.35, 0, 160, "#ffe9c4"],
     [34, 0.98, 275, 50, "#d7ecff"],
@@ -292,7 +329,36 @@ export const C = {
     [56, 1.05, 205, 30, "#ffb35c"],
     [40, 1.2, 0, 46, "#ffe0a3"],
     [30, 1.25, 0, 78, "#ff9a4a"],
+    [88, 1.05, 285, 48, "#e7a9ad"],
+    [92, 1.35, 0, 210, "#d99aa0"],
+    [142, 1.45, 280, 104, "#ffce78"],
+    [127, 1.45, 160, 98, "#c9d4cf"],
+    [92, 1.0, 265, 26, "#efe3c2"],
+    [30, 1.7, 255, 96, "#a9926f"],
   ] as const,
+  // Glass Burst: pieces that fly on from where it broke, more at the top level.
+  shatter: { count: 5, top: 9, far: 150, wide: 11, share: 0.42 },
+  // Measuring Tape: how long somebody stays measured, and how much more health
+  // still fits the coffin then.
+  sized: { seconds: 6, fits: 1.5 },
+  // Heavy tools are seen going up this long before they come down.
+  raise: { 12: 0.42, 13: 0.45, 23: 0.5, 24: 0.45 } as Record<number, number>,
+  // Three counts after a card: only when it was open for `read` seconds and an
+  // enemy or a danger mark is this near.
+  ready: { read: 4, foe: 130, near: 30 },
+  // Kills shorten the waits of skills, for each trade in its own way: see
+  // objects.ts. However many fall, one wait never loses more than `most`.
+  brisk: {
+    most: 0.2,
+    draught: 0.03,
+    glint: 0.1,
+    round: { each: 8, seconds: 0.5 },
+    swing: { each: 10, seconds: 0.26 },
+    hand: { each: 12, seconds: 0.3 },
+    oil: { lamp: 0.04, seconds: 0.03 },
+    thread: { lift: 0.05, seconds: 0.035 },
+    strap: { back: 0.08, seconds: 0.05 },
+  },
   // Bound engines: two finished skills of one trade become a single machine.
   // `damage` is one touch before level and power. `parts` are skill numbers.
   engines: [
@@ -434,6 +500,52 @@ export const C = {
       wide: 66,
       wait: 0.35,
     },
+    // Great Loom: up with everybody near, then all of them down at once.
+    {
+      path: 6,
+      parts: [21, 22],
+      damage: 300,
+      color: "#e7a9ad",
+      every: 5,
+      radius: 215,
+      most: 16,
+      wait: 1.1,
+    },
+    // Street Puppet: the heaviest one near on strings, round and round.
+    {
+      path: 6,
+      parts: [1, 23],
+      damage: 170,
+      color: "#d99aa0",
+      far: 138,
+      radius: 66,
+      turn: 3.4,
+      run: 5,
+      rest: 1.8,
+      again: 0.35,
+    },
+    // Coffin Nails: nothing at all until the coffin comes down.
+    {
+      path: 7,
+      parts: [24, 26],
+      damage: 420,
+      color: "#dfe6e2",
+      long: 310,
+      wide: 17,
+      arms: 16,
+      wait: 0.8,
+    },
+    // Night Hearse: a wide round, with open ground in the middle.
+    {
+      path: 7,
+      parts: [2, 25],
+      damage: 250,
+      color: "#a9b4b0",
+      far: 205,
+      radius: 70,
+      turn: 1.25,
+      again: 0.5,
+    },
   ] as EngineSpec[],
   // Stoke: a felled giant or visiting boss leaves embers, and one of three
   // cinders goes into the object. The boon stays. The flaw burns away once the
@@ -456,7 +568,7 @@ export const C = {
   // A skill's last level shows both runes that suit it, half a card each. Off,
   // the rune is dealt and the card shows which.
   twoRunes: true,
-  stoke: { burn: [9, 8, 36, 5, 6, 14], stage: 2, free: 3 },
+  stoke: { burn: [9, 8, 36, 5, 6, 14, 9, 5], stage: 2, free: 3 },
   levelGain: 0.32,
   // Pulling stops this far from the walker so a crowd never lands on top.
   pullStop: 110,
@@ -481,7 +593,10 @@ export const C = {
   },
   cloud: { seconds: 3.4, radius: 92, most: 150, grow: 6, burst: 66 },
   // Which state each skill brings. 0 fire, 1 bell, 2 soot, 3 shard, 4 mark, 5 none.
-  touch: [0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5, 1, 3, 1, 4, 1, 3, 0, 4, 0],
+  touch: [
+    0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5, 1, 3, 1, 4, 1, 3, 0, 4, 0, 4, 3, 1, 2,
+    4, 2,
+  ],
   // The two runes that suit each skill. What each pair does is in the text.
   fits: [
     [0, 1],
@@ -505,6 +620,12 @@ export const C = {
     [0, 3],
     [4, 5],
     [2, 3],
+    [0, 1],
+    [2, 4],
+    [3, 5],
+    [2, 4],
+    [0, 1],
+    [3, 5],
   ],
   rune: {
     split: 0.8,
@@ -538,6 +659,10 @@ export const C = {
     },
     chain: { count: 3, share: 0.95, reach: 200 },
     full: { need: 27, radius: 1.25, push: 1.7 },
+    shut: { cap: 0.65, radius: 1.25 },
+    open: { take: 0.58, near: 1.35, cap: 1.12, stay: 3.6 },
+    more: { most: 24, damage: 1.35 },
+    cut: { every: 0.9, hang: 0.55, pull: 120 },
     closed: { hold: 0.6, damage: 1.3, link: 1.5 },
     burst: { last: 7, radius: 130, damage: 3.2 },
     quick: { every: 4.4, radius: 1.3, damage: 1.7 },
@@ -552,11 +677,13 @@ export const C = {
     [0.2, 0.24],
     [0.3, 0.2],
     [0.2, 0.2],
+    [0.2, 0.2],
+    [0.2, 0.2],
   ],
   // In story stages before the branch is known, so no trade starts behind.
-  storyArmor: [0.62, 0.28, 0.36, 0.36, 0.36, 0.36],
+  storyArmor: [0.62, 0.28, 0.36, 0.36, 0.36, 0.36, 0.36, 0.36],
   // The same for damage, until the path is chosen.
-  storyDamage: [0.92, 1.3, 1.7, 1.3, 1.3, 1.3],
+  storyDamage: [0.92, 1.3, 1.7, 1.3, 1.3, 1.3, 1.3, 1.3],
   // Stronger object from `wake` on. A startled crowd arrives `before` seconds
   // ahead, then one wave of light hits everything within `reach`.
   woken: {
@@ -639,8 +766,8 @@ export const C = {
   // longer between two blocks, or it never loses.
   free: {
     health: 1.4,
-    bite: [1.4, 2.1, 1.1, 1.05, 1.6, 1.7],
-    force: [1.1, 0.4, 1.45, 2.05, 0.55, 0.85],
+    bite: [1.4, 2.1, 1.1, 1.05, 1.6, 1.7, 1.3, 1.3],
+    force: [1.1, 0.4, 1.45, 1.88, 0.53, 0.85, 1.36, 1.42],
     block: 1.9,
   },
   swarm: {
@@ -694,17 +821,21 @@ export const C = {
     rushFade: 1.5,
     haste: 0.1,
     // Width of every skill, and shots more at a time, for each trade.
-    reach: [1.15, 1.4, 1.85, 1.6, 1.3, 1.35],
-    shots: [0, 2, 2, 2, 2, 1],
+    reach: [1.15, 1.4, 1.85, 1.6, 1.3, 1.35, 1.4, 1.4],
+    shots: [0, 2, 2, 2, 2, 1, 2, 1],
     // Strength of everything a trade deals here, and what each fog level adds.
     // Tough enemies ask more of a trade that strikes many weakly.
     // The first district teaches, so it has none of this.
-    force: [1, 1.65, 1.82, 1.35, 0.68, 0.84],
-    rise: [0.02, 0.23, 0.05, -0.12, -0.13, 0.03],
+    force: [1.03, 1.68, 1.69, 0.87, 0.48, 0.7, 2.6, 1.6],
+    rise: [0.02, 0.23, 0.05, -0.085, -0.15, 0.08, -0.09, -0.06],
+    // How much more comes in the last half minute.
+    end: 1.3,
     // Share of the healing a new level gives in the stages.
     heal: 0.35,
     // How often each kind turns up among those a stage has.
-    mix: [1, 0.5, 0.28, 0, 0, 0.35, 0.5, 0.35],
+    mix: [1, 0.5, 0.28, 0, 0, 0.35, 0.5, 0.35, 0, 0.45, 0.4],
+    // The kind that leads a shift comes this many times as often.
+    first: 1.7,
     // Learning time at the start of the very first stage.
     lesson: 24,
   },
@@ -725,12 +856,14 @@ export const C = {
     dash: 3.4,
     pot: 3,
     brute: { every: 3.2, health: 9, harm: 1.8 },
+    // Every second more on the spot, everything hurts this much more.
+    grow: 0.04,
   },
   // The Street Wakes: a horde with one clear shape. Times in seconds from the
   // start. A warning by mood only, the shape, then a breath without newcomers.
-  // From 2-2 on: whoever has not been touched for `calm` seconds
-  // is hunted. Two packs close in from both sides of where the walker is going,
-  // larger the longer it lasts, and tough enough to arrive. One hit and it is off.
+  // From 2-2 on, whoever has it easy is hunted. Every second counts up, a hit
+  // counts down. First two packs from both sides of where the walker is going,
+  // larger with time, then two more across them.
   flank: {
     level: 6,
     start: 24,
@@ -744,6 +877,41 @@ export const C = {
     seconds: 3.4,
     apart: 24,
     health: 7,
+    // A hit takes this many seconds off the hunt, and nothing more for a while.
+    drain: 25,
+    // From here on two more packs cross the first pair a moment later.
+    cross: 70,
+    later: 1.2,
+    // How much faster they run once nobody has been touched for this long after.
+    haste: 0.65,
+    whole: 40,
+  },
+  // How the small ones of each kind move, so a crowd of irons asks for other steps
+  // than one of cups. Times in seconds, turns in radians, the rest is speed.
+  gait: {
+    sway: 0.3,
+    dart: { every: 1.5, stop: 0.5, slow: 0.25, fast: 1.38 },
+    glide: { turn: 0.95, pace: 1.12 },
+    press: { turn: 1.25, pace: 1.2 },
+    tumble: { every: 1.9, stop: 0.95, slow: 0.12, fast: 1.75 },
+    drift: { turn: 0.8, pace: 1 },
+    fly: { turn: 2.5, pace: 1 },
+    near: 105,
+  },
+  // Touching a wet sheet: this much slower for so many seconds.
+  wet: { slow: 0.26, seconds: 1.6 },
+  // Giants from the second district on lead their shift. Each kind marks the
+  // ground in its own way, always `windup` of camp.throw before it strikes.
+  lead: {
+    level: 5,
+    aim: 2.6,
+    near: 430,
+    health: 1.7,
+    fan: 74,
+    ring: 100,
+    line: 66,
+    cases: 5,
+    flock: 11,
   },
   horde: {
     at: [60, 126],
@@ -815,7 +983,7 @@ export const C = {
       blow: 1.8,
       push: 105,
       you: 28,
-      light: [1, 1, 0.8, 0, 0, 2.1, 0.35, 0.45, 0],
+      light: [1, 1, 0.8, 0, 0, 2.1, 0.35, 0.45, 0, 1.4, 1.8],
     },
     kinds: [
       {

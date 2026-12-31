@@ -1,13 +1,14 @@
 // The few pieces every panel is made of: one header, one set of line icons, and
 // one info view that always opens and closes in the same corner.
+import { bodies } from "./art.ts";
 import { T } from "./words.ts";
-import { cinderArt, skillArt, thing } from "./instrument.ts";
+import { cinderArt, figure, skillArt, thing } from "./instrument.ts";
 import { ic, lines } from "./lines.ts";
 import { fresh, sign } from "./signs.ts";
 export { ic, sign, fresh };
 export type Act = () => void;
 type Show = (mode: string, html: string, actions: Act[]) => void;
-let show: Show;
+export let show: Show;
 export const use = (s: Show) => (show = s);
 // Words only a screen reader meets.
 export const sr = (text: string) => `<span class="sr">${text}</span>`;
@@ -54,6 +55,8 @@ export function signOf(name: string, size = 24): string {
   if (name === "coin" || name === "scrap" || name === "memory")
     return thing(name);
   if (name.startsWith("skill")) return skillArt(Number(name.slice(5)));
+  if (name.startsWith("foe"))
+    return figure(bodies[Number(name.slice(3))], 0.75);
   if (name.startsWith("cinder")) return cinderArt(Number(name.slice(6)));
   if (name === "horde") return ic("bell", size);
   if (name.startsWith("street"))

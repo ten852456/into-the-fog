@@ -28,7 +28,9 @@ const FONT = "Fog, Tahoma, sans-serif";
 type Pen = CanvasRenderingContext2D;
 let g: Pen;
 export const bodies =
-  "cup scissors pot clock cabinet umbrella iron suitcase tram".split(" ");
+  "cup scissors pot clock cabinet umbrella iron suitcase tram sheet paper".split(
+    " ",
+  );
 // Skill order in config to effect clips.
 const clips = [
   "ember",
@@ -52,6 +54,12 @@ const clips = [
   "ember",
   "ember",
   "ember",
+  "seal",
+  "seal",
+  "seal",
+  "soot",
+  "seal",
+  "soot",
 ];
 const shares: Record<string, HTMLCanvasElement> = {};
 function box(x: number, y: number, w: number, h: number, c: string) {
@@ -125,6 +133,9 @@ const carrying: ((r: Run) => [string, string, number])[] = [
     14,
   ],
   (r) => [walker("lamp"), r.posts.length ? "#ffce7899" : "#c98f4566", 14],
+  (r) => [walker("weaver"), "#d99aa088", 14],
+  // Dimmer than the others, and heavier as it fills.
+  (r) => [walker("undertaker"), r.coffin ? "#a9b4b055" : "#a9b4b088", 14],
 ];
 const carried = (r: Run): [string, string, number] =>
   carrying[r.path]?.(r) ?? ["plain", "#fff1baaa", 11];
@@ -258,6 +269,7 @@ function hero(r: Run) {
     seconds,
   );
   tool(r, x + lean.x, y + lean.y);
+  raising(r, x, y);
 }
 // Three beats: draw back just before a skill is ready, lunge as it lands, then
 // settle. The walker's place never waits for any of it.
@@ -291,6 +303,34 @@ function pose(r: Run) {
   }
   return { x: Math.cos(angle) * k, y: Math.sin(angle) * k * 0.6 };
 }
+// Heavy tools go up over the walker first, and a line closes until they fall.
+function raising(r: Run, x: number, y: number) {
+  if (r.cause) return;
+  for (const s of r.skills) {
+    const all = C.raise[s.id],
+      left = s.next - r.t;
+    if (!all || left <= 0 || left > all) continue;
+    const range = C.skills[s.id][2],
+      foe = r.nearest(r.p, range || 260);
+    if (!foe) continue;
+    const u = 1 - left / all,
+      side = foe.x < r.p.x ? -1 : 1;
+    g.save();
+    g.globalAlpha = 0.35 + 0.65 * u;
+    g.translate(x - side * 20 * u, y - 24 - 26 * u);
+    g.rotate(-side * 1.1 * u);
+    g.scale(1.2 + 0.5 * u, 1.2 + 0.5 * u);
+    sprite(g, "icons", RAISED[s.id], 0, 0);
+    g.restore();
+    ring(x, y, 34, C.skills[s.id][4], 3, u);
+  }
+}
+const RAISED: Record<number, string> = {
+  12: "handbell",
+  13: "drop",
+  23: "thimble",
+  24: "spade",
+};
 // The trade's own tool sweeps through the blow, heavier trades more slowly.
 function tool(r: Run, x: number, y: number) {
   const s = feel.stage.swing;
@@ -985,6 +1025,111 @@ function relic(r: Run) {
       );
     }
   }
+  for (const q of r.plots) {
+    // Turned earth, with clods at its edge.
+    const left = Math.min(1, (q.until - t) * 2),
+      up = Math.min(1, (t - q.at) / 0.25);
+    g.globalAlpha = left;
+    orb(q.x, q.y, q.radius * up, "#3a262077");
+    orb(q.x, q.y, q.radius * 0.72 * up, "#0b111c55");
+    for (let i = 0; i < 16; i++) {
+      const a = i * 0.3927 + (i % 2) * 0.12,
+        d = q.radius * (i % 2 ? 0.96 : 0.86) * up;
+      box(
+        q.x + Math.cos(a) * d - 4,
+        q.y + Math.sin(a) * d - 3,
+        8,
+        5,
+        i % 3 ? "#5a3a2c" : "#7a4f39",
+      );
+    }
+    g.globalAlpha = 1;
+  }
+  if (r.path === 7) {
+    const c = r.coffin,
+      shape = (cx: number, cy: number, k: number, lid: boolean) => {
+        const pts = [
+          [-3, -8],
+          [3, -8],
+          [5, -4],
+          [3, 8],
+          [-3, 8],
+          [-5, -4],
+        ];
+        for (const [grow, col] of [
+          [1.25, "#0b111c"],
+          [1, "#5a3a2c"],
+          [0.72, lid ? "#7a4f39" : "#0b111c"],
+        ] as [number, string][]) {
+          g.fillStyle = col;
+          g.beginPath();
+          pts.forEach(([px, py], i) =>
+            g[i ? "lineTo" : "moveTo"](cx + px * k * grow, cy + py * k * grow),
+          );
+          g.fill();
+        }
+        if (lid)
+          for (const [j, w] of [
+            [-4, 4],
+            [4, 3],
+          ])
+            box(cx - w * k, cy + j * k, w * 2 * k, 2, "#d9983a");
+      };
+    if (c) {
+      const u = Math.min(1, (t - c.at) / 0.14),
+        left = (c.until - t) / r.coffinStay;
+      // It has come down, and stands open.
+      ring(
+        c.x,
+        c.y,
+        C.coffin.draw * (0.9 + 0.1 * Math.sin(t * 5)),
+        "#a9b4b044",
+        3,
+      );
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785 + t * 0.7,
+          d = C.coffin.draw * (1 - ((t * 0.9 + i * 0.13) % 1));
+        box(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 3, 3, "#dfe6e2");
+      }
+      shape(c.x, c.y - 90 * (1 - u) * (1 - u), 4.2, false);
+      ring(c.x, c.y, 46, "#dfe6e2", 2, Math.max(0, left));
+    } else {
+      // How full it is, as a ring close to the walker.
+      const u = Math.min(1, r.charge / r.coffinCap);
+      if (u > 0) ring(x, y + 4, 31, "#dfe6e2aa", 3, u);
+      shape(x - 13, y - 6, 1.9 + u * 0.5, true);
+    }
+    for (const q of r.takings) {
+      const u = (t - q.at) / 0.34,
+        to = q.to ?? { x: x - 13, y: y - 6 },
+        s = 1 - u * 0.75;
+      g.save();
+      g.globalAlpha = 1 - u * 0.4;
+      g.translate(
+        q.x + (to.x - q.x) * u * u,
+        q.y + (to.y - q.y) * u * u - 26 * Math.sin(u * Math.PI),
+      );
+      g.scale(s * 0.6, s * 0.6);
+      sprite(g, "monsters", bodies[q.id] + ".move", 0, 0, 0);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+  for (const q of r.pulls) {
+    const u = (t - q.at) / 0.4;
+    if (u > 1) continue;
+    // Strings from all around, closing on the heap.
+    g.strokeStyle = "#e7a9ad";
+    g.lineWidth = 2;
+    for (let i = 0; i < 12; i++) {
+      const a = i * 0.5236,
+        d = q.radius * (1 - u);
+      g.beginPath();
+      g.moveTo(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d);
+      g.lineTo(q.x + Math.cos(a) * d * 0.55, q.y + Math.sin(a) * d * 0.55);
+      g.stroke();
+    }
+  }
   if (r.path === 5) {
     // Lines of light, brighter where they were lit last, and the lamps on them.
     const wide = C.poles.wide * (r.woken ? 1.5 : 1),
@@ -1150,6 +1295,69 @@ function engine(r: Run) {
       sprite(g, "icons", "handbell", px, py);
       g.globalAlpha = 1;
     }
+  }
+  if (e.k === 14)
+    for (const q of e.falls) {
+      const u = (t - q.at) / 0.34;
+      if (u > 1) continue;
+      for (let i = 0; i < c.arms!; i++) {
+        const a = (i * Math.PI * 2) / c.arms!,
+          d = 40 + (c.long! - 40) * u;
+        g.strokeStyle = "#0b111c";
+        g.lineWidth = 6;
+        for (const [w, k] of [
+          [6, "#0b111c"],
+          [3, "#dfe6e2"],
+        ] as [number, string][]) {
+          g.strokeStyle = k;
+          g.lineWidth = w;
+          g.beginPath();
+          g.moveTo(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d);
+          g.lineTo(q.x + Math.cos(a) * (d - 26), q.y + Math.sin(a) * (d - 26));
+          g.stroke();
+        }
+      }
+    }
+  if (e.k === 15) {
+    const q = r.hearse;
+    g.save();
+    g.beginPath();
+    g.ellipse(x, y, c.far!, c.far! * 0.82, 0, 0, 7);
+    g.setLineDash([3, 14]);
+    g.strokeStyle = "#a9b4b055";
+    g.lineWidth = 3;
+    g.stroke();
+    g.setLineDash([]);
+    ring(q.x, q.y, c.radius!, "#a9b4b04d", 3);
+    g.translate(Math.round(q.x), Math.round(q.y));
+    // It faces the way it drives.
+    if (Math.sin(e.angle) > 0) g.scale(-1, 1);
+    const s = sheets.engines,
+      i = s.clips.hearse.frames[0];
+    g.drawImage(
+      s.image,
+      (i % s.columns) * 48,
+      Math.floor(i / s.columns) * 48,
+      48,
+      48,
+      -40,
+      -44,
+      80,
+      80,
+    );
+    g.restore();
+  }
+  if (e.k === 13 && e.puppet) {
+    const m = e.puppet;
+    g.strokeStyle = "#e7a9ad";
+    g.lineWidth = 2;
+    for (const n of [-6, 0, 6]) {
+      g.beginPath();
+      g.moveTo(x + n * 0.4, y - 26);
+      g.lineTo(m.x + n, m.y - 46);
+      g.stroke();
+    }
+    ring(m.x, m.y, c.radius!, "#d99aa055", 3);
   }
   if (e.k === 10) {
     const o = r.posts.at(-1) ?? r.p;
@@ -1517,6 +1725,12 @@ const skillIcons = [
   "thrust",
   "moths",
   "oil",
+  "snare",
+  "gather",
+  "thimble",
+  "spade",
+  "tape",
+  "earth",
 ];
 // The fire rune burns in the shape of the skill that dropped it.
 function patch(z: Zone, t: number) {
@@ -1590,7 +1804,9 @@ function veil(w: number, h: number, alpha: number, draw: () => void) {
 // Bits of china, iron, wood and brass knocked loose by a blow.
 function chips(t: number) {
   if (prefs.quiet) return;
-  for (const c of feel.stage.chips.slice(-Math.round(160 - 135 * press))) {
+  for (const c of feel.stage.chips.slice(
+    -Math.round((light() ? 40 : 160) * (1 - 0.84 * press)),
+  )) {
     const u = t - c.at,
       k = u / c.life;
     g.globalAlpha = 1 - k * k;
@@ -1993,6 +2209,8 @@ export function scene(
 }
 // How full the screen around the walker is, from 0 to 1.
 let press = 0;
+// The cool picture draws less of our own. Danger stays whole.
+const light = () => Number(prefs.pace) > 0;
 function crowding(r: Run, w: number, h: number) {
   let n = 0;
   for (const m of r.mobs)
@@ -2023,6 +2241,8 @@ function fog(r: Run, w: number, h: number, cx: number, cy: number) {
     p.fillRect(0, 0, w, h);
   }
   g.drawImage(edges, 0, 0);
+  // Drifting banks are the dearest part of the picture for what they add.
+  if (light()) return;
   for (let i = 1; i < 16; i++) {
     const span = w + 460,
       tall = h + 400,
@@ -2136,6 +2356,20 @@ export function field(ctx: Pen, w: number, h: number, r: Run) {
   chips(t);
   oil(r);
   for (const s of r.loot) if (seen(s)) loot(r, s);
+  // The street wakes differently: one slow blink of its lamps.
+  const change = (t - r.shiftAt) / 1.5;
+  if (change >= 0 && change < 1 && !prefs.quiet) {
+    g.globalAlpha = Math.sin(change * Math.PI) * 0.34;
+    g.fillStyle =
+      ["#1b2a44", "#33506a", "#4a2f5e"][r.stage?.look ?? 0] ?? "#1b2a44";
+    g.fillRect(cx - w, cy - h, w * 2, h * 2);
+    g.globalAlpha = 1;
+  }
+  if (r.has(r.wet))
+    for (let i = 0; i < 5; i++) {
+      const u = (t * 1.6 + i * 0.2) % 1;
+      box(cx - 12 + i * 6, cy - 14 + u * 34, 2, 4, "#c7d6d8");
+    }
   if (r.flaw("light")) dusky(r.flaw("light"), cx, cy, w, h);
   closing(r, w, h, true);
   dangers(r, true);
@@ -2299,10 +2533,45 @@ export function actors(ctx: Pen, r: Run) {
     (m) => Math.abs(m.x - r.p.x) < halfW && Math.abs(m.y - r.p.y) < halfH,
   );
   const thick = near.length > 70;
+  // Those on threads are drawn last, above the street and over everybody.
+  const up = near.filter((m) => m.hung);
+  for (const f of r.falls) {
+    const u = (t - f.at) / 0.3;
+    if (u > 1) continue;
+    ring(f.x, f.y, f.size + C.shuttle.radius * u, "#ffe9c4", 5 * (1 - u) + 1);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05,
+        d = f.size + 50 * u;
+      box(
+        f.x + Math.cos(a) * d - 2,
+        f.y + Math.sin(a) * d * 0.7 - 2,
+        4,
+        4,
+        "#b9a878",
+      );
+    }
+  }
   for (const m of near.sort((a, b) => a.y - b.y)) {
+    if (m.hung) continue;
     if (m.small) {
       many(m, t, thick);
       continue;
+    }
+    if (m.lead) {
+      // A leader: a crown of spikes in the danger colour turns round it.
+      const R = bulk(m) + 10;
+      ring(m.x, m.y + 3, R, "#0b111c", 7);
+      ring(m.x, m.y + 3, R, "#c8401f", 3);
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.7854 + (prefs.quiet ? 0 : t * 0.8);
+        box(
+          m.x + Math.cos(a) * (R + 4) - 3,
+          m.y + 3 + Math.sin(a) * (R + 4) - 3,
+          6,
+          6,
+          "#ff7952",
+        );
+      }
     }
     if (m.brute) {
       // Plated: a double brass ring round it.
@@ -2430,6 +2699,30 @@ export function actors(ctx: Pen, r: Run) {
     g.globalAlpha = 1;
   }
   states(r);
+  for (const m of up) {
+    const h = m.hung!,
+      rise = Math.min(1, (t - h.at) / 0.22),
+      drop = Math.max(0, 1 - (h.until - t) / 0.12),
+      lift = 46 * rise * (1 - drop * drop),
+      sway = prefs.quiet ? 0 : Math.sin(t * 5 + m.x) * 3 * rise;
+    // Its shadow stays on the street, where it will come down.
+    box(m.x - bulk(m), m.y + bulk(m) - 1, bulk(m) * 2, 5, "#0b111c99");
+    g.strokeStyle = "#e7a9ad";
+    g.lineWidth = 1.5;
+    // One short thread each while many hang, three for a few.
+    for (const n of up.length > 9 ? [0] : [-5, 0, 5]) {
+      g.beginPath();
+      g.moveTo(m.x + n * 2 + sway, m.y - lift - (up.length > 9 ? 46 : 80));
+      g.lineTo(m.x + n, m.y - lift - bulk(m) + 3);
+      g.stroke();
+    }
+    g.save();
+    g.translate(sway, -lift);
+    if (m.small) many(m, t, false);
+    else sprite(g, "monsters", bodies[m.id] + ".move", m.x, m.y, 0);
+    g.restore();
+    g.globalAlpha = 1;
+  }
   g = old;
 }
 // What an enemy suffers, as small gauges over its head that run empty. Two at
@@ -2492,7 +2785,7 @@ export function strikes(ctx: Pen, r: Run) {
   const many = r.hits.length,
     full = many - Math.round(9 - 5 * press);
   for (const [n, b] of r.hits.entries()) {
-    if (n < many - (press > 0.5 ? 10 : 22)) continue;
+    if (n < many - (press > 0.5 || light() ? 10 : 22)) continue;
     const plain = n < full,
       age = t - b.time,
       u = Math.min(1, age / C.hitDuration),
@@ -2551,13 +2844,92 @@ export function strikes(ctx: Pen, r: Run) {
           age,
         );
       }
-    } else if (b.skill === 6 || b.skill === 8) {
+    } else if (b.skill === 6) {
+      // It breaks, and each piece goes its own way.
+      const { count, top, far } = C.shatter,
+        n = b.top ? top : count;
+      for (let i = 0; i < n; i++) {
+        const a = turn + ((i + 0.5) * 2 * Math.PI) / n,
+          d = far * (1 - (1 - u) ** 2),
+          c = Math.cos(a),
+          s = Math.sin(a);
+        g.strokeStyle = "#dffbf5";
+        g.lineWidth = 5 * (1 - u) + 1;
+        g.beginPath();
+        g.moveTo(b.x + c * d * 0.45, b.y + s * d * 0.45);
+        g.lineTo(b.x + c * d, b.y + s * d);
+        g.stroke();
+        fly(b.x + c * d, b.y + s * d, 0);
+      }
+    } else if (b.skill === 8) {
       for (let i = 0; i < 6; i++)
         fly(
           b.x + Math.cos(i * 1.05) * b.radius * u * 0.8,
           b.y + Math.sin(i * 1.05) * b.radius * u * 0.8,
           0,
         );
+    } else if (b.skill === 24) {
+      // The spade's way through the air, in front of the walker.
+      const mid = Math.atan2(b.y - b.from.y, b.x - b.from.x),
+        a = mid - 1.2 + 2.4 * u;
+      g.strokeStyle = b.color + "aa";
+      g.lineWidth = 12 * (1 - u) + 2;
+      g.beginPath();
+      g.arc(b.from.x, b.from.y, b.radius * 1.35, mid - 1.2, a);
+      g.stroke();
+      g.save();
+      g.translate(
+        b.from.x + Math.cos(a) * b.radius * 1.2,
+        b.from.y + Math.sin(a) * b.radius * 1.2,
+      );
+      g.rotate(a + 2.4);
+      g.scale(1.6, 1.6);
+      sprite(g, "icons", "spade", 0, 0);
+      g.restore();
+    } else if (b.skill === 25) {
+      const k = Math.sin(Math.min(1, u * 1.3) * Math.PI);
+      for (const [w, c] of [
+        [7, "#0b111c"],
+        [4, "#efe3c2"],
+      ] as [number, string][]) {
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(b.from.x, b.from.y);
+        g.lineTo(
+          b.from.x + (b.x - b.from.x) * k,
+          b.from.y + (b.y - b.from.y) * k,
+        );
+        g.stroke();
+      }
+      for (let i = 1; i < 9; i++)
+        box(
+          b.from.x + ((b.x - b.from.x) * k * i) / 9 - 1,
+          b.from.y + ((b.y - b.from.y) * k * i) / 9 - 2,
+          2,
+          5,
+          "#2a1608",
+        );
+    } else if (b.skill === 26) ring(b.x, b.y, b.radius * u, b.color, 3);
+    else if (b.skill === 21) {
+      // A thread out to the one that is snared.
+      g.strokeStyle = "#e7a9ad";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(b.from.x, b.from.y);
+      g.quadraticCurveTo(
+        (b.from.x + b.x) / 2,
+        (b.from.y + b.y) / 2 - 34 * (1 - u),
+        b.x,
+        b.y,
+      );
+      g.stroke();
+      ring(b.x, b.y, 18 * (1 - u) + 5, "#f3d3d3", 2);
+    } else if (b.skill === 22) ring(b.x, b.y, b.radius * (1 - u), b.color, 4);
+    else if (b.skill === 23 || b.skill === ENGINE + 12) {
+      ring(b.x, b.y, b.radius * u, b.color, 6 * (1 - u) + 2);
+      if (b.skill === 23)
+        sprite(g, "icons", "thimble", b.x, b.y - 60 * Math.max(0, 1 - u * 4));
     } else if (b.skill === 18) {
       // The pole itself, out and back, its flame in front.
       const k = Math.sin(Math.min(1, u * 1.2) * Math.PI),

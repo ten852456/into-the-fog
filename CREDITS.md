@@ -33,3 +33,7 @@ The Bell Ringer card and paired portraits are original OpenAI image generations 
 ### Clockmaker and Lamplighter
 
 The two cards and the calm and hurt portrait pairs are original OpenAI image generations made with this project's cards and portraits as visual references. The art was scaled and mapped to the game palette, with the existing brass frame on the cards and separate face crops for the portraits. The 80 walker frames were drawn with pixel primitives in Pillow and appended to the existing atlas.
+
+### Weaver, Undertaker, Wet Sheet and Old Newspaper
+
+The Weaver and Undertaker cards and four full-length portraits are original OpenAI image generations using this project's art for visual reference. They were scaled and palette-mapped, with the existing brass frame, hand-drawn wrist thread detail and separate face crops. The 80 walker frames and 20 enemy frames were drawn in code with Pillow pixel primitives.

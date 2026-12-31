@@ -26,6 +26,8 @@ const states = ["burning", "soot", "marked", "cracked"],
     "danger.boss",
     "danger.circle",
     "danger.fall",
+    "danger.circle",
+    "state.slowed",
   ];
 export const catalog = (): Entry[] => [
   ...T.states.map((v, i) => ({

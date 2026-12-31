@@ -91,6 +91,8 @@ test("fifteen stages in three districts, two new ideas at most, bosses fifth", (
       5: "umbrella",
       6: "iron",
       7: "suitcase",
+      9: "sheet",
+      10: "paper",
     };
     for (const [id] of s.foes) assert.ok(!names[id] || knows(i, names[id]));
     if (i) assert.ok(s.power > stage(i - 1).power);
@@ -612,7 +614,13 @@ test("a version 2 save turns its thick fog into ranks and loses nothing", () => 
   const s = saves.read(JSON.stringify(old));
   assert.deepEqual(
     [s.coins, s.scrap, s.worn, s.memories, s.trade],
-    [77, 9, [0, 4, 0], [2], [10, 20, 30, 0, 0, 0]],
+    [
+      77,
+      9,
+      [0, 4, 0],
+      [2],
+      [10, 20, 30, ...Array(T.trades.length - 3).fill(0)],
+    ],
   );
   assert.equal(s.items[0].own, -1);
   assert.equal(saves.rankOpen(s, 0), 4);
@@ -768,7 +776,10 @@ test("memory cards work with the skills they name", () =>
     clock.mobs = [{ ...mob(0, 60), still: 999 }];
     assert.equal(
       Math.round(
-        clock.deal(clock.mobs[0], 100, s) / clock.kit.damage / C.storyDamage[0],
+        clock.deal(clock.mobs[0], 100, s) /
+          clock.kit.damage /
+          clock.force /
+          C.storyDamage[0],
       ),
       140,
     );
@@ -895,7 +906,7 @@ test("damaged version 2 saves are repaired, not trusted", () => {
   );
   assert.deepEqual(
     [s.offer, s.live, s.begin],
-    [null, null, [3, 6, 9, 12, 15, 18]],
+    [null, null, T.trades.map((_, i) => 3 + i * 3)],
   );
   assert.equal(s.next, 5);
   assert.equal(s.pity.length, 9);
@@ -1037,7 +1048,9 @@ test("both languages have every line, and each says something", () => {
     // Thai lines keep no English beyond these names and the title.
     if (!/^text\.(code|other|languages|credits)/.test(at))
       assert.ok(
-        !/[A-Za-z]{2,}/.test(th.replace(/<br>|Tool|Cinder &(amp;)? Cog/g, "")),
+        !/[A-Za-z]{2,}/.test(
+          th.replace(/<br>|Tool|iPhone|Android|Cinder &(amp;)? Cog/g, ""),
+        ),
         at + " " + th,
       );
   }
@@ -1704,30 +1717,201 @@ test("the bell ringer joins with the second district and is never promised", asy
   company.met = [0, 1, 2];
 });
 
-test("two packs hunt whoever stays untouched, from the second district on", () =>
+test("whoever has it easy is hunted: packs, then crossing packs, then a leader", () =>
   seeded(23, () => {
-    const hunt = (level, stung) => {
+    const hunt = (level, ease) => {
       const r = calm(level);
-      Object.assign(r, { t: 80, nextFlank: 0, stung, p: { x: 0, y: 0 } });
+      Object.assign(r, { t: 80, nextFlank: 0, ease });
+      r.stung = r.eased = 0;
+      r.p = { x: 0, y: 0 };
       r.velocity = { x: 100, y: 0 };
       r.mobs = [];
-      r.flankStep();
+      r.flankStep(0);
       return r;
     };
-    assert.equal(hunt(4, 0).mobs.length, 0);
-    assert.equal(hunt(7, 79).mobs.length, 0);
-    const r = hunt(7, 0),
-      above = r.mobs.filter((m) => m.y < 0).length;
-    assert.ok(r.mobs.length >= C.flank.size[0] * 2);
-    // One pack on each side of the way ahead, never one behind the walker's back.
-    assert.equal(above * 2, r.mobs.length);
-    assert.ok(r.mobs.every((m) => Math.abs(m.y) > 200));
-    // Walking on, a walker is out of their way before they meet.
+    const packs = (r) => r.mobs.filter((m) => m.march);
+    // Never in the first district, nor for somebody who was just hit.
+    assert.equal(hunt(4, 200).mobs.length, 0);
+    assert.equal(hunt(7, 5).mobs.length, 0);
+    const some = hunt(7, C.flank.calm + 1),
+      many = hunt(7, C.flank.cross - 1);
+    assert.ok(packs(some).length >= C.flank.size[0] * 2);
+    assert.ok(packs(some).length < packs(many).length);
+    // One pack on each side of the way ahead.
+    const above = packs(some).filter((m) => m.y < 0).length;
+    assert.equal(above * 2, packs(some).length);
+    assert.ok(packs(some).every((m) => Math.abs(m.y) > 200));
     assert.ok(C.speed > C.flank.speed);
-    // The longer untouched, the larger.
-    const soon = hunt(7, 80 - C.flank.calm - 1);
-    assert.ok(soon.mobs.length < r.mobs.length);
-    // Not twice at once.
-    r.flankStep();
-    assert.equal(r.mobs.length, above * 2);
+    // Much later a second pair runs across the first, a moment after it.
+    assert.ok(!many.pending.length);
+    const cross = hunt(7, C.flank.cross + 1);
+    assert.equal(cross.pending.length, 1);
+    assert.ok(cross.pending[0].at >= cross.t + 1);
+    // A hit eases the hunt once, however many follow it.
+    cross.stung = cross.t = 90;
+    cross.flankStep(0);
+    const after = cross.ease;
+    assert.equal(after, C.flank.cross + 1 - C.flank.drain);
+    cross.stung = cross.t = 91;
+    cross.flankStep(0);
+    assert.equal(cross.ease, after);
   }));
+test("the street changes shift after a horde: some leave, others come", () =>
+  seeded(31, () => {
+    for (let level = 2; level < town; level++) {
+      const st = stage(level);
+      assert.equal(st.shifts.length, st.boss >= 0 ? 4 : 3, st.key);
+      for (const [n, crew] of st.shifts.entries()) {
+        assert.ok(crew.length > 0 && crew.length < 4);
+        for (const id of crew) assert.ok(st.foes.some(([k]) => k === id));
+        // Never the same leading kind twice in a row.
+        if (n) assert.notEqual(crew[0], st.shifts[n - 1][0], st.key);
+        assert.ok(T.shifts[crew[0]]);
+      }
+    }
+    const r = calm(6),
+      [old, now] = r.stage.shifts;
+    assert.deepEqual(r.crew, old);
+    for (let i = 0; i < 40; i++) assert.ok(old.includes(r.newcomer()));
+    const goes = old.find((id) => !now.includes(id));
+    r.mobs = [
+      { ...mob(goes, 200), small: true, side: 0, eager: 0 },
+      { ...mob(now[0], 0, 210), small: true, side: 0, eager: 0 },
+      { ...mob(goes, -220), elite: true },
+    ];
+    r.changeShift();
+    assert.deepEqual(
+      r.mobs.map((m) => !!m.leaving),
+      [true, false, false],
+    );
+    for (let i = 0; i < 60; i++) assert.ok(now.includes(r.newcomer()));
+    const [off] = r.mobs,
+      far = dist(off, r.p);
+    r.skills = [];
+    wait(r, 1);
+    assert.ok(dist(off, r.p) > far + 60);
+    wait(r, 5);
+    assert.ok(!r.mobs.includes(off));
+  }));
+test("small ones of each kind have a way of walking of their own", () =>
+  seeded(37, () => {
+    const path = (id) => {
+      const r = calm(12);
+      r.skills = [];
+      r.readyAt = r.immune = 1e9;
+      const m = {
+        ...mob(id, 300),
+        small: true,
+        side: 0.5,
+        eager: 0.2,
+        pace: 1,
+      };
+      r.mobs = [m];
+      const steps = [];
+      for (let i = 0; i < 40; i++) {
+        const { x, y } = m;
+        wait(r, 0.1);
+        steps.push([m.x - x, m.y - y]);
+      }
+      const pace = steps.map(([x, y]) => Math.hypot(x, y)),
+        turn = steps.map(([x, y]) => Math.atan2(y, -x));
+      return {
+        // How unevenly it walks, and how far off the straight way.
+        beat: Math.max(...pace) / Math.max(0.1, Math.min(...pace)),
+        off: Math.max(...turn.map(Math.abs)),
+      };
+    };
+    assert.ok(path(0).beat < 1.6);
+    assert.ok(path(1).beat > 2.5 && path(7).beat > 4);
+    assert.ok(path(5).off > 0.4 && path(9).off > 0.4);
+  }));
+test("a leader marks the ground its own way, in time to leave it", () =>
+  seeded(29, () => {
+    const seen = new Set();
+    for (const id of [0, 2, 5, 6, 7, 9, 10]) {
+      const r = calm(10);
+      r.t = 90;
+      r.nextFlank = 1e9;
+      const m = { ...mob(id, 210), elite: true, lead: true, rest: 0 };
+      r.mobs = [m];
+      r.leadStep(m, 210);
+      assert.ok(r.pools.length > 0, T.enemies[id]);
+      const { windup, radius } = C.camp.throw;
+      for (const q of r.pools) assert.ok(q.at - r.t >= windup - 1e-9);
+      seen.add(
+        r.pools
+          .map((q) => [Math.round(q.x), Math.round(q.y)].join())
+          .join(" ") +
+          // What else it brings.
+          r.pending.length +
+          r.mobs.length,
+      );
+      // A step to some side is free of every mark.
+      const free = Array.from({ length: 24 }, (_, i) => {
+        const a = (i * Math.PI) / 12,
+          far = C.speed * (windup - 0.35);
+        return [0, 0.35, 0.7, 1].some((k) => {
+          const p = { x: Math.cos(a) * far * k, y: Math.sin(a) * far * k };
+          return r.pools.every((q) => dist(q, p) > radius + 12);
+        });
+      });
+      assert.ok(free.some(Boolean), T.enemies[id]);
+      // Then it waits.
+      const n = r.pools.length;
+      r.leadStep(m, 210);
+      assert.equal(r.pools.length, n);
+    }
+    assert.equal(seen.size, 7);
+    // They come in the quiet between hordes.
+    const st = stage(7);
+    tune(st);
+    for (const at of C.elites.at)
+      for (const h of C.horde.at)
+        assert.ok(at < h - 5 || at > h + C.horde.seconds + C.horde.breath - 1);
+  }));
+test("a wet sheet slows and hardly hurts", () => {
+  const r = calm(8);
+  r.skills = [];
+  r.mobs = [{ ...mob(9, 5), small: true, side: 0, eager: 0 }];
+  const hp = r.hp;
+  wait(r, 0.1);
+  assert.ok(r.has(r.wet) && hp - r.hp < 8);
+  r.mobs = [];
+  const pace = () => {
+    const x = r.p.x;
+    r.step(0.1, 1, 0);
+    return r.p.x - x;
+  };
+  const slow = pace();
+  r.wet = 0;
+  assert.ok(slow < pace() * 0.85);
+});
+test("some join only once their stage was cleared in thicker fog", async () => {
+  const { company } = await import("./stages.ts"),
+    { trades } = await import("./trades.ts"),
+    s = saves.read(null);
+  for (const [path, t] of trades.entries()) {
+    if (!t.fog) continue;
+    const win = (fog) =>
+      (s.stages[stage(t.after, fog).key] = {
+        tries: 1,
+        wins: 1,
+        time: 200,
+        left: 50,
+      });
+    win(1);
+    win(2);
+    saves.muster(s);
+    assert.ok(!company.met.includes(path));
+    win(t.fog);
+    saves.muster(s);
+    assert.ok(company.met.includes(path));
+    // A save that already did it has them at once, and may have them last.
+    const again = saves.read(JSON.stringify({ ...s, last: path }));
+    assert.equal(again.last, path);
+    assert.ok(saves.met(again, path));
+    delete s.stages[stage(t.after, t.fog).key];
+    assert.equal(saves.read(JSON.stringify({ ...s, last: path })).last, 0);
+  }
+  company.met = [0, 1, 2];
+});

@@ -263,7 +263,7 @@ const watchStep = (r: Run, dt: number) => {
   const reach = c.radius * (upright ? quick.radius : 1);
   // Nobody there: the hand waits at twelve.
   if (!r.nearest(r.p, reach)) return;
-  r.charge = 0;
+  r.charge = r.lent = 0;
   r.temper();
   const strike = (share: number) => {
     const n = Math.max(c.share, r.around(r.p, reach).length);
@@ -295,7 +295,7 @@ const poleStep = (r: Run, dt: number) => {
   if (r.moving)
     r.charge += Math.hypot(r.velocity.x, r.velocity.y) * dt * r.tempo;
   if (r.charge >= c.step / (r.rushing ? 2 : 1)) {
-    r.charge = 0;
+    r.charge = r.lent = 0;
     r.posts.push({ ...r.p, at: r.t, until: r.t + r.postLast });
     r.temper();
     r.stir();
@@ -336,6 +336,89 @@ const poleStep = (r: Run, dt: number) => {
     }
   }
 };
+// Up with the nearest few. The threads let go by themselves: see fell().
+const shuttleStep = (r: Run, dt: number) => {
+  const c = C.shuttle;
+  r.charge += dt;
+  if (r.charge < r.liftEvery) return;
+  const near = r
+    .around(r.p, c.near)
+    .filter((m) => !m.hung)
+    .sort((a, b) => dist(a, r.p) - dist(b, r.p));
+  // Nobody close: the shuttle waits.
+  if (!near.length) return;
+  r.charge = r.lent = 0;
+  let n = 0;
+  for (const m of near) {
+    if (n >= r.liftMost) break;
+    if (r.hoist(m, r.hangTime + Math.random() * 0.15)) n++;
+  }
+  r.temper();
+  r.stir();
+};
+// The weak go in while it is on the back. Full, it comes down ahead and stands
+// open, and nobody is taken from around the walker until it is back.
+const coffinStep = (r: Run, dt: number) => {
+  const c = C.coffin,
+    { shut, open } = C.branch,
+    turned = r.is(7, 1),
+    fits = (m: Mob) =>
+      m.hp > 0 &&
+      !m.taken &&
+      !m.elite &&
+      ![3, 4, 8].includes(m.id) &&
+      r.health(m) <= r.coffinTake * ((m.sized ?? 0) > r.t ? C.sized.fits : 1),
+    box = r.coffin;
+  if (box) {
+    const reach = c.draw * (turned ? 1.25 : 1);
+    for (const m of r.around(box, reach)) {
+      if (fits(m) && dist(m, box) < 78) {
+        r.takeIn(m, box);
+        continue;
+      }
+      // Its open lid draws them, though never a giant.
+      if (m.elite || [3, 4, 8].includes(m.id)) continue;
+      const d = dist(m, box) || 1,
+        k = Math.min(1, (c.pull * dt) / d);
+      if (d > 30) {
+        m.x += (box.x - m.x) * k;
+        m.y += (box.y - m.y) * k;
+      }
+    }
+    if (r.t >= box.until) r.coffin = undefined;
+    return;
+  }
+  for (const m of r.around(r.p, c.near * (turned ? open.near : 1)))
+    if (r.charge < r.coffinCap && fits(m)) r.takeIn(m);
+  const full = r.charge >= r.coffinCap,
+    tired = r.charge >= r.coffinCap / 2 && r.t - r.tookAt > c.late;
+  if (!full && !tired) return;
+  // Down where the walker is going, or where most of them are.
+  const v = r.velocity,
+    foe = r.nearest(r.p, 260),
+    a =
+      Math.hypot(v.x, v.y) > 20
+        ? Math.atan2(v.y, v.x)
+        : foe
+          ? Math.atan2(foe.y - r.p.y, foe.x - r.p.x)
+          : r.facing,
+    q = { x: r.p.x + Math.cos(a) * c.ahead, y: r.p.y + Math.sin(a) * c.ahead },
+    load = Math.min(1.2, r.charge / r.coffinCap),
+    land = (share: number) =>
+      r.release(
+        q,
+        r.p,
+        c.radius * (r.is(7, 0) ? shut.radius : 1),
+        c.damage * (0.4 + 0.9 * load) * (r.own(15) ? 0.85 : 1) * share,
+        SOOT,
+      );
+  r.charge = r.lent = 0;
+  r.coffin = { ...q, at: r.t, until: r.t + r.coffinStay, load };
+  land(1);
+  if (r.engine?.k === 14) r.nails(q);
+  if (r.woken) r.pending.push({ at: r.t + 0.55, fn: () => land(0.6) });
+  r.temper();
+};
 export const objects: Thing[] = [
   {
     step: furnaceStep,
@@ -346,10 +429,19 @@ export const objects: Thing[] = [
         r.charge < r.furnaceNeed
       )
         r.charge += m.small ? 0.34 : 1;
+      // Each death close by draws air through the stove.
+      if (dist(m, r.p) <= C.furnace.near) r.hasten(C.brisk.draught);
     },
   },
   {
     step: mirrorStep,
+    // The kill is thrown back to the skill that made it.
+    died(r, m) {
+      const s = r.skills.find((s) => s.id === m.by);
+      if (!s) return;
+      r.hasten(C.brisk.glint, [s]);
+      r.jumped = r.t;
+    },
     block(r, m) {
       if (r.t < r.readyAt) return false;
       r.immune = r.t + C.iframes;
@@ -368,6 +460,15 @@ export const objects: Thing[] = [
   {
     step: stampStep,
     died(r, m) {
+      // The round goes on: whoever would have waited longest is next.
+      const { each, seconds } = C.brisk.round;
+      if (r.beat(each, m) || m === r.marked) {
+        const late = r.skills
+          .filter((s) => s.id < 100)
+          .sort((a, b) => b.next - a.next)[0];
+        if (late) r.hasten(seconds, [late]);
+        r.jumped = r.t;
+      }
       if (m !== r.marked) return;
       r.temper();
       r.marked = undefined;
@@ -384,9 +485,25 @@ export const objects: Thing[] = [
       r.moveAt = r.t + C.stamp.move;
     },
   },
-  { step: bellStep },
+  {
+    step: bellStep,
+    // Full swing: everything rings on one stroke.
+    died(r, m) {
+      const { each, seconds } = C.brisk.swing;
+      if (!r.beat(each, m)) return;
+      r.swung = !r.swung;
+      r.hasten(seconds);
+    },
+  },
   {
     step: watchStep,
+    // Twelve fall, and the hand jumps on, for its own strike as well.
+    died(r, m) {
+      const { each, seconds } = C.brisk.hand;
+      if (!r.beat(each, m)) return;
+      r.hasten(seconds);
+      r.charge += r.lend(0.1) * r.watchEvery;
+    },
     dealt(r, m, real, by) {
       // Its own strike is spent. All else near the walker is partly kept.
       if (by !== "relic" && dist(m, r.p) < C.watch.near + 60)
@@ -404,11 +521,44 @@ export const objects: Thing[] = [
   },
   {
     step: poleStep,
+    // Who falls in the light leaves oil for the next lamp.
+    died(r, m) {
+      if (!r.held.has(m)) return;
+      r.charge += r.lend(C.brisk.oil.lamp) * C.poles.step;
+      r.hasten(C.brisk.oil.seconds);
+    },
     slow: (r, m) =>
       r.held.has(m)
         ? 1 -
           (r.is(5, 0) ? C.branch.closed.hold : C.poles.hold) *
             (m.elite || m.id === 3 || m.id === 4 || m.id === 8 ? 0.4 : 1)
         : 1,
+  },
+  {
+    step: shuttleStep,
+    // While somebody hangs, each death sends the shuttle back sooner.
+    died(r, m) {
+      if (!m.hung && !r.mobs.some((v) => v.hung)) return;
+      r.charge += r.lend(C.brisk.thread.lift) * r.liftEvery;
+      r.hasten(C.brisk.thread.seconds);
+    },
+  },
+  {
+    step: coffinStep,
+    // Each one laid in pulls the straps tight: up and on sooner.
+    died(r, m) {
+      if (!m.taken) return;
+      if (r.coffin) r.coffin.until -= r.lend(C.brisk.strap.back) * r.coffinStay;
+      r.hasten(C.brisk.strap.seconds);
+    },
+    dealt(r, m, real) {
+      // Those it never takes still add a little.
+      if ((m.elite || [3, 4, 8].includes(m.id)) && !r.coffin)
+        r.charge = Math.min(
+          r.coffinCap,
+          r.charge + (real / (m.most ?? real)) * r.coffinCap * C.coffin.boss,
+        );
+    },
+    slow: (r, m) => (r.plots.some((q) => dist(q, m) < q.radius) ? 0.5 : 1),
   },
 ];

@@ -1081,3 +1081,167 @@ Walkers go at the end of `public/sprites.png` (64x64 cells, 10 in a row) and int
 north, east, west and the moves idle (2 frames, 540 ms, loop), walk (4, 120 ms,
 loop), hit (2, 95 ms), defeat (2, 210 ms). That is 40 frames each. They show up as
 soon as `<name>.south.idle` exists; the plain walker stands in until then.
+
+## Eight characters, shifts, leaders and quicker skills
+
+- XII, the Weaver joins after 1-5 at fog 3. The Bone Shuttle lifts the nearest
+  enemies on threads and drops them on others.
+- XIII, the Undertaker joins after 2-5 at fog 3. The Strapped Coffin takes weak
+  enemies while it is carried. Full, it is set down ahead and stands open. This
+  is not the first idea: filling up by deaths nearby and then bursting is what
+  the Sweep's stove does, so the coffin takes the living instead.
+- Eight cards stand clear at 390 px without swiping. Old saves get both at once
+  if they had cleared those stages.
+
+### The street changes shift
+
+From 1-3 on each stage has three shifts, boss stages four. A horde ends a shift:
+some kinds walk off, others arrive, and each kind moves in its own way. New are
+the Wet Sheet (Laundry Row, drifts and makes the walker wet and slow) and the Old
+Newspaper (Last Station, tumbles fast and flies up). Tea Lane gets no new kind.
+
+Between hordes a leader comes, one of the kinds in that shift, larger and with
+danger-colour spikes. Each kind has one habit, always marked on the ground first:
+three pots in a row, cuts back and forth, a ring of six, four turning spokes, a
+long line, thrown cases, a row of five, a flock.
+
+Packs that cross the way ahead run faster the longer nobody has been touched. One
+hit slows them again. This is what presses good players: harder contact alone did
+not reach them (82% won), faster packs did (74%).
+
+### Kills bring skills back
+
+One wait never loses more than 20% (`C.brisk.most`). It began at 30%, which put
+strong players at 79%, so it was lowered before anything else.
+
+| Trade          | What counts                                | What comes sooner              | On the dial            |
+| -------------- | ------------------------------------------ | ------------------------------ | ---------------------- |
+| Chimney Sweep  | each death close to the stove              | all skills, a little           | glow climbs            |
+| Mirror Maker   | each death                                 | only the skill that did it     | light runs over glass  |
+| Letter Carrier | every 8th death, or the one with the stamp | the skill that would come last | eight doors            |
+| Bell Ringer    | every 10th death                           | everything on one stroke       | bell swings to a side  |
+| Clockmaker     | every 12th death                           | all skills and the watch       | twelve minutes         |
+| Lamplighter    | deaths in the light                        | the next lamp and all skills   | light spreads          |
+| Weaver         | deaths while somebody hangs                | the shuttle and all skills     | shuttle runs on thread |
+| Undertaker     | each one laid in the coffin                | the coffin and all skills      | straps close           |
+
+### Does each skill belong to its person?
+
+Beats: light and quick are Letter Carrier, Mirror Maker and Clockmaker. Slow and
+heavy with a tool seen going up first are Bell Ringer (Long Toll, Bell Drop),
+Undertaker (Spade) and the Weaver's Dropped Thimble. Laid down and waiting are
+Lamplighter, Left Note and Cold Earth. The Sweep scrubs steadily.
+
+Could have belonged to anybody, and changed:
+
+- Glass Burst was a circle of damage. It now breaks into five splinters that fly
+  on, nine at the top level.
+- Measuring Tape hit the weakened harder. Now whoever is measured fits the coffin
+  with more health left.
+- Spade and Long Toll were as quick as light tools. Now slower, harder, and
+  raised first.
+- Five trades borrowed another trade's swing. Each has its own sound now: brass
+  hum, dry tick, oil catching, shuttle on wood, iron in earth.
+
+Still the plainest: Live Coal, Wax Seal and Pole Thrust (a line or a circle with
+a good picture). Wick Shot, Wind Bell and Ash Rain are shared and belong to the
+town. At the top level Tick-Tock, Bent Light and Bell Drop only add one target.
+
+### Numbers
+
+Whole careers, first tries in 2-1 to 3-5, scripted players:
+
+| When                | Strong          | Weak            | Most tries, weak |
+| ------------------- | --------------- | --------------- | ---------------- |
+| Before this round   | 88%             |                 |                  |
+| Shifts and leaders  | 75.6% (24 each) | 76.7% (24 each) | 5                |
+| With quicker skills | 74.0% (32 each) | 71.8% (32 each) | 5, at 2-1 only   |
+
+After that only the Mirror Maker, Lamplighter and the high fog levels were nudged.
+
+Same gear, first tries, districts 2 and 3 (240 a trade at fog 1; 240 at fog 2-5)
+and Free Night (80 a trade):
+
+| Trade          | Fog 1 | Fog 2-5 | Free Night |
+| -------------- | ----- | ------- | ---------- |
+| Chimney Sweep  | 70%   | 46%     | 78%        |
+| Mirror Maker   | 70%   | 50%     | 83%        |
+| Letter Carrier | 70%   | 50%     | 74%        |
+| Bell Ringer    | 75%   | 48%     | 76%        |
+| Clockmaker     | 69%   | 55%     | 79%        |
+| Lamplighter    | 68%   | 50%     | 80%        |
+| Weaver         | 72%   | 55%     | 79%        |
+| Undertaker     | 71%   | 48%     | 84%        |
+
+Standing still falls after 42 seconds at the latest, with all eight.
+
+Slowed phone: 53 to 55 FPS in the checks, 51 with a profiler attached. The single slow frame of about 150 ms
+is still there. It comes once, 1 to 4 seconds after the test begins. In it the
+browser waits about 130 ms before any of the game's code starts, and the game's
+own work is as short as ever, so no part of the game was found to cause it.
+
+Weak points: strong and weak players still win almost equally often; single
+stages swing between 58% and 94%. District 1 became easier for weak players.
+
+### Pictures still to be drawn for these
+
+| File                                                         | Size    |
+| ------------------------------------------------------------ | ------- |
+| `public/weaver.png`, `public/undertaker.png`                 | 260x390 |
+| `public/portrait-weaver-calm.png`, `-hurt.png`               | 200x260 |
+| `public/portrait-undertaker-calm.png`, `-hurt.png`           | 200x260 |
+| `public/portrait-weaver-calm-face.png`, `-hurt-face.png`     | 96x96   |
+| `public/portrait-undertaker-calm-face.png`, `-hurt-face.png` | 96x96   |
+
+Walkers `weaver.<way>.<move>` and `undertaker.<way>.<move>` in `sprites.png`,
+exactly as described for the Clockmaker above, 40 frames each.
+
+Enemies in `public/monsters.png` and `monsters.json` (80x80 cells, 12 in a row):
+`sheet.move` and `paper.move` (4 frames, 135 ms, loop), `.hit` (2, 95 ms),
+`.defeat` (4, 110 ms). `tools/street.py` draws the placeholders.
+
+## In the hand: phones
+
+No real phone was used. Everything below was checked in Chrome's phone mode with
+the processor slowed four times.
+
+- **On its side.** At 844x390 and 667x375 every screen stands in two columns, with
+  the way on in the lower right corner where there is one. Turning changes no
+  screen: what was chosen stays chosen. Turning in the street starts the three
+  counts. Notches are kept free on all sides.
+- **Three counts.** After a pause, another tab, another window, a look at the map or
+  an object, and after a turn. The picture stands still and a finger may already
+  point the way. A card brings no count unless it was open for 4 seconds and an
+  enemy or a danger mark is close. Opening cards quickly keeps its flow.
+- **Lost focus.** Phaser had replaced our listener, so a call or another window did
+  not pause the game while its tab stayed visible. It does now.
+- **Home screen.** Settings, Home screen: two pictures of how, and nothing comes up by
+  itself. On an iPhone the installed copy keeps a save of its own; Save data
+  copies one over. On Android it uses the save of the browser it came from.
+  There is no copy for playing without a connection.
+- **Picture.** Smooth shows every picture the screen can. Cool shows thirty a second
+  with less drifting fog, fewer splinters and fewer of our own effects. Danger is
+  drawn the same. A middle step was built, saved nothing measurable, and was
+  taken out again.
+- **Vibration.** 12 ms when something held opens, 35 ms when hurt, never more often
+  than every 300 ms and never for hits we deal. Off in the settings. Where a browser
+  has none, as on iPhones, the switch is not shown. It does not follow Less
+  flash, which is about light.
+
+300 enemies, slowed phone, two runs:
+
+| Size    | Picture | Pictures a second | Work in one | Work in a second |
+| ------- | ------- | ----------------- | ----------- | ---------------- |
+| 390x844 | Smooth  | 54 to 55          | 13 ms       | 719 to 734 ms    |
+| 390x844 | Cool    | 31                | 18 ms       | 547 to 551 ms    |
+| 844x390 | Smooth  | 55                | 13 ms       | 700 to 724 ms    |
+| 844x390 | Cool    | 31                | 18 ms       | 537 to 571 ms    |
+
+The street runs at the same speed in both, in steps of the same size. The game now
+measures real time itself. Phaser's own number would have run 43% too fast at
+thirty pictures, and a little too slow whenever pictures were dropped.
+
+Weak points: heat and battery were not measured, only work. On its side the street
+shows less above and below the walker. Signs beside the cards are close together
+at 667x375, and the names of the stage's tasks cover part of the map for four
+seconds. In Smooth, the single slow picture of about 150 ms still appears in some runs.

@@ -93,6 +93,10 @@ export const owns = [
   { trade: 4, slot: 2, skill: -1 },
   { trade: 5, slot: 0, skill: 18 },
   { trade: 5, slot: 2, skill: -1 },
+  { trade: 6, slot: 0, skill: 21 },
+  { trade: 6, slot: 2, skill: -1 },
+  { trade: 7, slot: 1, skill: 24 },
+  { trade: 7, slot: 2, skill: -1 },
 ];
 // The skill it changes, or the trade's object.
 export const ownOf = (i: number) =>

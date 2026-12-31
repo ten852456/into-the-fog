@@ -65,6 +65,12 @@ const later: Record<number, string> = {
   18: "thrust",
   19: "moths",
   20: "oil",
+  21: "snare",
+  22: "gather",
+  23: "thimble",
+  24: "spade",
+  25: "tape",
+  26: "earth",
 };
 export const runeIcon = (i: number, size = 24) => icon(12 + i, size);
 export const skillArt = (id: number, size = 24) =>
@@ -195,7 +201,9 @@ export function pointers(r: Run) {
         return "";
       const k = Math.min(
         (innerWidth / 2 - 64) / Math.abs(x),
-        (innerHeight / 2 - (y > 0 ? 240 : 195)) / Math.abs(y),
+        (innerHeight / 2 -
+          (innerHeight < 540 ? (y > 0 ? 125 : 75) : y > 0 ? 240 : 195)) /
+          Math.abs(y),
       );
       const left = innerWidth / 2 + x * k,
         // Never over the object in the lower left corner.
