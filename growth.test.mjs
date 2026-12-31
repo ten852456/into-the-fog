@@ -1989,3 +1989,181 @@ test("some join only once their stage was cleared in thicker fog", async () => {
   }
   company.met = [0, 1, 2];
 });
+test("the gear screens show the numbers the fight uses", () =>
+  seeded(77, () => {
+    let traits = 0,
+      foreign = 0;
+    for (let n = 0; n < 400; n++) {
+      // A walker with random pieces, some slots empty, some made for a trade.
+      const s = saves.read(null),
+        random = (slot) => {
+          const own = gear.owns.findIndex(
+            (o, i) => o.slot === slot && i % 5 === n % 5,
+          );
+          return {
+            ...gear.make(n % 40, 1, n % 4, slot),
+            plus: n % 8,
+            own: n % 3 ? -1 : own,
+            card: n % 7 ? -1 : n % 9,
+          };
+        };
+      s.last = n % 8;
+      s.trade[s.last] = (n * 13) % 900;
+      for (const slot of [0, 1, 2])
+        if ((n + slot) % 4) {
+          const i = random(slot);
+          saves.stow(s, i);
+          saves.wear(s, i.id);
+        }
+      const slot = n % 3,
+        fresh = { ...random(slot), plus: (n * 3) % 8 },
+        r = calm(8, saves.kit(s));
+      saves.stow(s, fresh);
+      const k = saves.kit(s),
+        after = gear.swapped(k, fresh),
+        facts = gear.compare(k, fresh),
+        shown = [0, 1, 2].map((x) => [gear.total(k, x), gear.total(after, x)]),
+        // What one plain blow, one blow of the object and full health really are.
+        real = () => {
+          const hit = (by) => {
+            const m = mob(0, 40, 0, 1e9);
+            r.mobs = [m];
+            r.deal(m, 1000, by);
+            return 1e9 - m.hp;
+          };
+          return [hit({ id: 0, damage: 0 }) / 10, r.full, hit("react") / 10];
+        },
+        force = r.might / r.kit.damage;
+      // Take the trade's own strength out: it is the same with any piece on.
+      const fair = (v) => [v[0] / force, v[1], v[2] / force],
+        same = (v, x, i) =>
+          assert.ok(
+            Math.abs(v[x] - shown[x][i]) <= 0.5 + 1e-6,
+            `${v} ${shown}`,
+          );
+      const before = fair(real());
+      for (const x of [0, 1, 2]) same(before, x, 0);
+      // Put it on the way the button does, in the middle of a run.
+      const was = r.kit;
+      saves.wear(s, fresh.id);
+      r.wear(saves.kit(s));
+      const now = fair(real());
+      for (const x of [0, 1, 2]) same(now, x, 1);
+      assert.deepEqual(r.kit.lines, after.lines);
+      // Every line that moved has its row, with the values of both kits.
+      for (const i of gear.kinds.keys()) {
+        const f = facts.find((v) => v.what === "line" && v.k === i);
+        if (was.lines[i] !== r.kit.lines[i]) assert.ok(f);
+        if (!f) continue;
+        traits++;
+        assert.deepEqual([f.now, f.next], [was.lines[i], r.kit.lines[i]]);
+        const better = gear.every(i) && f.now && f.next ? -1 : 1;
+        assert.equal(f.up, better * Math.sign(f.next - f.now) || 0);
+      }
+      for (const [what, list] of [
+        ["own", "owns"],
+        ["card", "cards"],
+      ])
+        for (const i of new Set([...was[list], ...r.kit[list]])) {
+          const f = facts.find((v) => v.what === what && v.k === i);
+          if (was[list].includes(i) !== r.kit[list].includes(i)) assert.ok(f);
+          if (f) assert.equal(!!f.next, r.kit[list].includes(i));
+        }
+      if (was.marks[slot] !== r.kit.marks[slot])
+        assert.deepEqual(
+          facts
+            .filter((v) => v.what === "mark")
+            .map((v) => [v.k, v.now, v.next]),
+          [[slot, was.marks[slot], r.kit.marks[slot]]],
+        );
+      // Made for somebody else: it says so and works nowhere.
+      if (fresh.own >= 0 && gear.owns[fresh.own].trade !== s.last) {
+        foreign++;
+        const f = facts.find((v) => v.what === "own" && v.k === fresh.own);
+        assert.deepEqual([f.next, f.up <= 0], [0, true]);
+        assert.ok(!r.own(fresh.own));
+      }
+    }
+    assert.ok(traits > 200 && foreign > 20);
+  }));
+test("only a piece with nothing better goes to scrap", () => {
+  const old = item({
+      rarity: 2,
+      plus: 1,
+      lines: [
+        { k: 0, v: 1 },
+        { k: 8, v: 0 },
+      ],
+    }),
+    low = (more = {}) => item({ rarity: 1, lines: [{ k: 0, v: 1 }], ...more });
+  assert.ok(gear.spare(old, low()));
+  assert.ok(!gear.spare(undefined, low()));
+  assert.ok(!gear.spare(old, old));
+  for (const more of [
+    { rarity: 3 },
+    { lines: [{ k: 0, v: 2 }] },
+    { lines: [{ k: 1, v: 0 }] },
+    { own: 2 },
+    { plus: 4, lv: 0, rarity: 0 },
+  ])
+    assert.ok(!gear.spare(old, low(more)), JSON.stringify(more));
+});
+test("of two worn pieces with one trait the screen names the one that counts", () => {
+  const two = (a, b, k = 0) =>
+    gear.kit([
+      item({ slot: 0, lines: [{ k, v: a }] }),
+      undefined,
+      item({ slot: 2, lines: [{ k, v: b }] }),
+    ]);
+  assert.deepEqual(
+    [two(1, 2), two(2, 1), two(1, 1)].map((k) => gear.giver(k, 0)),
+    [2, 0, 0],
+  );
+  // Fewer casts between free ones is more, on whichever piece it is.
+  const k = gear.kit([
+    undefined,
+    item({ slot: 1, lines: [{ k: 3, v: 2 }] }),
+    item({ slot: 2, lines: [{ k: 3, v: 0 }] }),
+  ]);
+  assert.deepEqual([gear.giver(k, 3), k.lines[3]], [1, 14]);
+  assert.equal(gear.giver(k, 5), -1);
+});
+test("a forge row promises what the strike gives", () =>
+  seeded(5, () => {
+    for (let n = 0; n < 60; n++) {
+      const slot = n % 3,
+        s = saves.read(null),
+        i = { ...gear.make(n, 1, n % 4, slot), plus: n % 7, fails: 9 };
+      s.coins = s.scrap = 1e4;
+      saves.stow(s, i);
+      saves.wear(s, i.id);
+      const next = gear.forged(saves.kit(s), slot);
+      while (gear.forge(s, i) === "miss");
+      assert.deepEqual({ ...saves.kit(s), worn: 0 }, { ...next, worn: 0 });
+      assert.equal(
+        new Run(0, 3, -1, stage(3), saves.kit(s)).full,
+        C.hp * next.hp,
+      );
+    }
+  }));
+test("a tempting piece stays new until it is opened, worn or gone", () => {
+  const s = saves.read(null);
+  for (const more of [{}, { slot: 1 }, { slot: 2 }, {}])
+    saves.stow(s, item({ slot: 0, ...more }));
+  saves.wear(s, 1);
+  s.unseen = [2, 3, 4];
+  assert.deepEqual(saves.read(JSON.stringify(s)).unseen, [2, 3, 4]);
+  saves.see(s, 2);
+  saves.wear(s, 3);
+  saves.scrap(s, 4);
+  assert.deepEqual(s.unseen, []);
+  s.unseen = [1, 99, 2, 2];
+  assert.deepEqual(saves.read(JSON.stringify(s)).unseen, [2]);
+  assert.deepEqual(saves.read("{}").unseen, []);
+  // More of the main number, or a new trait: either is enough.
+  const old = item({ rarity: 2, lines: [{ k: 0, v: 1 }] }),
+    k = gear.kit([old]);
+  assert.ok(gear.tempts(k, item({ rarity: 3, lines: [] })));
+  assert.ok(gear.tempts(k, item({ rarity: 0, lines: [{ k: 1, v: 0 }] })));
+  assert.ok(!gear.tempts(k, item({ rarity: 0, lines: [{ k: 0, v: 1 }] })));
+});

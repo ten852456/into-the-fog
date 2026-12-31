@@ -45,6 +45,8 @@ const blank = {
   // Item id in each slot. 0 is empty.
   worn: [0, 0, 0],
   next: 1,
+  // Pieces that went to the bag by themselves and were not looked at yet.
+  unseen: [] as number[],
   stages: {} as Record<string, Result>,
   memories: [] as number[],
   pity: [] as number[],
@@ -163,6 +165,9 @@ export function read(raw: string | null, best: string | null = null): Save {
     scrap: Math.floor(number(old.scrap)),
     items,
     worn,
+    unseen: [...new Set(list(old.unseen))].filter(
+      (id) => items.some((i) => i.id === id) && !worn.includes(id),
+    ),
     next: Math.max(number(old.next, 1), ...items.map((i) => i.id + 1)),
     stages,
     memories: owned,
@@ -350,6 +355,9 @@ export function stow(s: Save, i: gear.Item) {
       .sort((a, b) => gear.change(k, a) - gear.change(k, b))[0];
   if (loose) scrap(s, loose.id);
 }
+// Looked at, worn or gone: no longer new.
+export const see = (s: Save, id: number) =>
+  void (s.unseen = s.unseen.filter((v) => v !== id));
 export function scrap(s: Save, id: number) {
   const i = piece(s, id);
   if (!i || s.worn.includes(id)) return false;
@@ -357,6 +365,7 @@ export function scrap(s: Save, id: number) {
   s.coins += coins;
   s.scrap += bits;
   s.items = s.items.filter((v) => v !== i);
+  see(s, id);
   if (s.offer?.id === id) s.offer = null;
   return true;
 }
@@ -370,6 +379,7 @@ export function wear(s: Save, id: number) {
     old.card = -1;
   }
   s.worn[i.slot] = id;
+  see(s, id);
   return true;
 }
 export function insert(s: Save, id: number, card: number) {

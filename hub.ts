@@ -2,6 +2,7 @@
 // save tools. main.ts hands over the few things these need. Every screen shows
 // one decision. Its details button opens the sentences.
 import { shared, skillsOf } from "./trades.ts";
+import { C } from "./config.ts";
 import * as gear from "./gear.ts";
 import * as saves from "./save.ts";
 import { T } from "./words.ts";
@@ -57,7 +58,6 @@ export type Desk = {
 let d: Desk;
 export const open = (desk: Desk) => (d = desk);
 const keep = () => saves.keep(d.save);
-const pct = (n: number) => "+" + Math.round(n * 100) + "%";
 export const money = (s = d.save) =>
   chip(thing("coin"), s.coins, T.coins("")) +
   chip(thing("scrap"), s.scrap, T.scrap(""));
@@ -70,30 +70,124 @@ export const itemName = (i: gear.Item) =>
   `${gear.title(i)}, ${T.rarities[i.rarity]}`;
 export const frame = (i: gear.Item, scale = 2) =>
   `<span data-hold="item:${i.id}" class="frame r${i.rarity} ${i.plus >= 7 ? "top" : i.plus >= 4 ? "hot" : ""}">${itemIcon(i, scale)}${i.plus ? `<span class="tag">+${i.plus}</span>` : ""}</span>`;
-// What a piece does, as pictures with two or three words each.
-export function traits(i: gear.Item) {
-  const part = (picture: string, word: string, off = false) =>
-      `<div class="${off ? "off" : ""}">${picture}<span>${word}</span></div>`,
-    o = gear.owns[i.own];
-  return `<div class="traits">${[
-    ...(o
-      ? [part(tool(o.trade), T.owns[i.own].name, o.trade !== d.save.last)]
-      : []),
-    ...i.lines.map((l) => part(traitIcon(l.k), T.brief.traits[l.k])),
-    ...(i.plus >= 4 ? [part(markIcon(i.slot, 32), T.marks[i.slot].name)] : []),
-    ...(i.card >= 0 ? [part(thing("memory"), T.memories[i.card].name)] : []),
-  ].join("")}</div>`;
+// One picture for each main number, the same on every gear screen. The third is
+// the object of the trade that wears it.
+const effectIcon = (slot: number) =>
+  slot === 2
+    ? tool(d.save.last)
+    : sign(["number.damage", "number.health"][slot], 32);
+const unit = (slot: number) => (slot === 1 ? "" : "%");
+const gain = (i: gear.Item | undefined, slot = i!.slot, plus = i?.plus) =>
+  "+" + gear.adds(i, plus) + unit(slot);
+// A piece and what it adds, for lists of things just found.
+export const prize = (i: gear.Item) =>
+  `<span class="prize">${frame(i)}<span class="chip">${effectIcon(i.slot)}<span>${gain(i)}</span></span>${sr(`${itemName(i)}, ${T.gear.effects[i.slot]} ${gain(i)}`)}</span>`;
+export const prizeLine = (i: gear.Item) =>
+  `${T.gear.effects[i.slot]} ${gain(i)}`;
+// Up or down by arrow and sign, never by colour alone.
+const signed = (n: number, after = "") =>
+  (n > 0 ? "+" : "−") + Math.round(Math.abs(n) * 10) / 10 + after;
+const delta = (up: number, text: string) =>
+  up
+    ? `<span class="chip delta">${ic(up > 0 ? "up" : "down", 16, up > 0 ? "good" : "less")}<span>${text}</span></span>`
+    : `<span class="chip delta">=</span>`;
+// One trait, special part, forge mark or memory: how it looks, what it is
+// called, its number and its full sentence.
+type Part = {
+  icon: string;
+  name: string;
+  value: string;
+  // What it asks for, or why it does nothing.
+  sub: string;
+  full: string;
+  // Another worn piece gives more of the same, so this one does nothing.
+  idle?: boolean;
+};
+function part(what: gear.Fact["what"], k: number, v: number): Part {
+  if (what === "line")
+    return {
+      icon: traitIcon(k),
+      name: T.brief.traits[k],
+      value: gear.every(k)
+        ? "1/" + v
+        : k < 3
+          ? "×" + v
+          : k === 6
+            ? String(v)
+            : k === 7
+              ? T.seconds(v)
+              : v + "%",
+      sub: T.gear.cost[k] ?? "",
+      full: T.traits[k].say(String(v)),
+    };
+  if (what === "mark")
+    return {
+      // Not the tool from the slot sign: that one stands for skill damage.
+      icon: k ? markIcon(k, 32) : ic("blade", 28),
+      name: T.marks[k].name,
+      value:
+        k === 1 ? T.seconds(C.worn.guard[v - 1]) : "×" + (k ? v * 2 - 1 : v),
+      sub: "",
+      full: T.marks[k][4] + (v > 1 ? "<br>" + T.marks[k][7] : ""),
+    };
+  if (what === "card")
+    return {
+      icon: thing("memory"),
+      name: T.memories[k].name,
+      value: "",
+      sub: "",
+      full: T.memories[k].act,
+    };
+  const o = gear.owns[k],
+    works = o.trade === d.save.last,
+    act = `${gear.ownOf(k)} ${T.owns[k].act}`;
+  return {
+    icon: o.skill < 0 ? tool(o.trade) : skillArt(o.skill),
+    name: works ? gear.ownOf(k) : T.gear.trait,
+    value: "",
+    sub: works ? T.owns[k].act : T.gear.off(T.trades[o.trade]),
+    full: act + (works ? "" : "<br>" + T.ownOnly(T.trades[o.trade])),
+  };
 }
+const partText = (p: Part) =>
+  `<span class="say"><span>${p.name}</span>${p.sub ? `<span class="sub">${p.sub}</span>` : ""}</span>`;
+const partInfo = (p: Part, back: Act) => () =>
+  info(p.name, row(p.icon, p.name, p.full), back);
+const slotSign = (x: number) =>
+  sign("slot." + ["tool", "coat", "charm"][x], 16);
+// The worn piece in another slot that makes this line of a worn piece idle.
+function other(i: gear.Item, l: gear.Line) {
+  const k = saves.kit(d.save),
+    slot = gear.giver(k, l.k);
+  if (k.worn[i.slot] !== i || slot === i.slot) return;
+  return {
+    slot,
+    text: T.gear.gives(T.slots[slot], part("line", l.k, k.lines[l.k]).value),
+  };
+}
+// What a piece brings besides its main number.
+const partsOf = (i: gear.Item): Part[] => [
+  ...(i.own >= 0 ? [part("own", i.own, 1)] : []),
+  ...i.lines.map((l) => {
+    const p = part("line", l.k, gear.kinds[l.k].values[l.v]),
+      g = other(i, l);
+    if (!g) return p;
+    return {
+      ...p,
+      sub: `<span class="from">${slotSign(g.slot)}${g.text}</span>`,
+      full: `${p.full}<br>${g.text}`,
+      idle: true,
+    };
+  }),
+  ...(gear.mark(i) ? [part("mark", i.slot, gear.mark(i))] : []),
+  ...(i.card >= 0 ? [part("card", i.card, 1)] : []),
+];
 // The same piece in full sentences, for the details view.
 export function itemBody(i: gear.Item) {
   const o = gear.owns[i.own],
     mark = T.marks[i.slot];
   return (
-    row(
-      frame(i, 1),
-      itemName(i),
-      `${T.slotLines[i.slot]} ${pct(gear.share(i))}`,
-    ) +
+    row(frame(i, 1), itemName(i), `${T.slotLines[i.slot]} ${gain(i)}`) +
     (o
       ? row(
           tool(o.trade),
@@ -106,7 +200,7 @@ export function itemBody(i: gear.Item) {
         row(
           traitIcon(l.k),
           `${T.traits[l.k].name} · ${T.sizes[l.v]}`,
-          gear.lineText(l),
+          gear.lineText(l) + (other(i, l) ? "<br>" + other(i, l)!.text : ""),
         ),
       )
       .join("") +
@@ -395,11 +489,9 @@ export function gearView(slot = 0, note = "", back: Act = d.home) {
     cost = gear.buildPrice(deep),
     bag = s.items
       .filter((v) => v.slot === slot && v !== i)
-      .map((v) => ({ v, n: gear.change(k, v) }))
-      .sort((a, b) => b.n - a.n),
-    junk = s.items.filter(
-      (v) => !s.worn.includes(v.id) && gear.change(k, v) <= 0,
-    ),
+      .sort((a, b) => gear.share(b) - gear.share(a)),
+    junk = bag.filter((v) => gear.spare(i, v)),
+    parts = i ? partsOf(i) : [],
     here = (text = "") => gearView(slot, text, back);
   const build = () => {
     const v = gear.build(s, slot, deep);
@@ -419,29 +511,52 @@ export function gearView(slot = 0, note = "", back: Act = d.home) {
     keep();
     here(T.gear.scrapped(s.scrap - before[1], s.coins - before[0]));
   };
+  // A piece in the bag: its own main number, and that against the worn one.
+  const loot = (v: gear.Item, tag = "button") => {
+    const n = gear.adds(v) - gear.adds(i),
+      by = signed(n, unit(slot)),
+      more = gear.brings(k, v),
+      closed = s.unseen.includes(v.id),
+      label = `${itemName(v)}, ${T.gear.effects[slot]} ${gain(v)}, ${n > 0 ? T.gear.better(by) : n < 0 ? T.gear.worse(by) : T.gear.same}${more ? ". " + T.gear.brings : ""}${closed ? ". " + T.gear.unseen : ""}`;
+    return `<${tag} class="loot ${closed ? "unseen" : ""}" ${tag === "button" ? `aria-label="${label}"` : ""}>${frame(v)}${more ? `<span class="new">${ic("spark", 16)}</span>` : ""}<strong>${gain(v)}</strong>${delta(Math.sign(n), by)}</${tag}>`;
+  };
+  // What goes is on screen, piece by piece, before it goes.
+  const junkView = () => {
+    const back = junk.map(gear.refund),
+      sum = (at: number) => back.reduce((n, r) => n + r[at], 0);
+    d.show(
+      "junk",
+      `<article>${bar(T.gear.junkAsk(junk.length), true, false)}
+<p>${T.gear.junkLine}</p>
+<div class="scroll bag">${junk.map((v) => loot(v, "span")).join("")}</div>
+<div class="chips">${chip(thing("scrap"), "+" + sum(1), T.scrap(""))}${sum(0) ? chip(thing("coin"), "+" + sum(0), T.coins("")) : ""}</div>
+<div class="go"><button class="main">${T.gear.scrapWord}</button></div></article>`,
+      [() => here(), clear],
+    );
+  };
   d.show(
     "gear",
     `<article>${bar(T.gear.head)}
-<div class="chips">${chip(sign("number.power"), gear.power(k), T.gear.power)}${money()}</div>
+<div class="chips">${chip(sign("number.power"), `${T.gear.powerWord} ${gear.power(k)}`, T.gear.power)}${money()}</div>
 <div class="slots">${T.slots
       .map((n, x) => {
         const v = worn[x],
           better = s.items.some(
-            (w) => w.slot === x && w !== v && gear.change(k, w) > 0,
-          );
-        return `<button class="slot" aria-label="${n}${v ? ": " + itemName(v) : ""}" aria-pressed="${x === slot}">${v ? frame(v, 3) : `<span class="frame none">${sign("slot." + ["tool", "coat", "charm"][x])}</span>`}${better ? `<span class="better">${ic("up", 24, "good")}</span>` : ""}</button>`;
+            (w) => w.slot === x && w !== v && gear.adds(w) > gear.adds(v),
+          ),
+          closed = s.items.some((w) => w.slot === x && s.unseen.includes(w.id));
+        return `<button class="slot ${closed ? "unseen" : ""}" aria-label="${n}${v ? ": " + itemName(v) : ""}, ${T.gear.effects[x]} ${gain(v, x)}${better ? ". " + T.gear.inBag : ""}${closed ? ". " + T.gear.unseen : ""}" aria-pressed="${x === slot}">${v ? frame(v) : `<span class="frame none">${sign("slot." + ["tool", "coat", "charm"][x])}</span>`}${better ? `<span class="better">${ic("up", 20, "good")}</span>` : ""}<strong>${n}</strong><span class="chip">${effectIcon(x)}<span>${gain(v, x)}</span></span><span class="sub">${T.gear.effects[x]}</span></button>`;
       })
       .join("")}</div>
-${i ? `<strong>${gear.title(i)}</strong>${traits(i)}` : `<p>${T.gear.none}</p>`}
+<div class="piece">${
+      i
+        ? `<div class="head"><div><strong>${gear.plainName(i)}</strong><span class="chips"><span class="chip"><i class="shape" style="color:${gear.rarities[i.rarity].color}">${gear.rarities[i.rarity].shape}</i>${T.rarities[i.rarity]}</span>${chip(thing("anvil"), "+" + i.plus, T.forge.head)}</span></div><div class="gain"><span class="chip huge">${effectIcon(slot)}<span>${gain(i)}</span></span>${sr(T.gear.effects[slot])}</div></div>
+<div class="traits">${parts.map((p) => `<button class="trait ${p.idle ? "idle" : ""}">${p.icon}${partText(p)}<strong>${p.value}</strong></button>`).join("")}</div>`
+        : `<p>${T.gear.none}</p>`
+    }</div>
 <div class="note" role="status">${note}</div>
-<div class="scroll bag" aria-label="${T.gear.bag}">${bag
-      .map(
-        ({ v, n }) =>
-          `<button class="loot" aria-label="${itemName(v)}, ${n > 0 ? T.gear.better(n) : n < 0 ? T.gear.worse(-n) : T.gear.same}">${frame(v)}<span class="chip">${n ? ic(n > 0 ? "up" : "down", 16, n > 0 ? "good" : "bad") : ""}${Math.abs(n)}</span></button>`,
-      )
-      .join(
-        "",
-      )}${swap ? `<button class="loot" aria-label="${T.gear.build}"><span class="plain">${ic("plus", 32)}</span></button>` : ""}${junk.length ? `<button class="loot" aria-label="${T.gear.junk(junk.length)}"><span class="plain">${thing("scrap", 2)}</span><span>${junk.length}</span></button>` : ""}</div>
+<h3 class="bag-head">${T.gear.bagOf(T.slots[slot])}</h3>
+<div class="scroll bag">${bag.map((v) => loot(v)).join("")}${swap ? `<button class="loot" aria-label="${T.gear.build}"><span class="plain">${ic("plus", 32)}</span><span>${T.gear.build}</span></button>` : ""}${junk.length ? `<button class="loot" aria-label="${T.gear.junk(junk.length)}"><span class="plain">${thing("scrap", 2)}</span><span>${T.gear.scrapWord} ${junk.length}</span></button>` : ""}</div>
 ${smith || memo ? `<div class="go">${swap && i ? tile(sign("action.reroll"), T.gear.reroll) : ""}${memo ? tile(thing("memory"), T.gear.memory) : ""}${smith ? `<button class="main">${T.gear.forge}</button>` : ""}</div>` : ""}</article>`,
     [
       back,
@@ -463,28 +578,29 @@ ${smith || memo ? `<div class="go">${swap && i ? tile(sign("action.reroll"), T.g
                 ),
               )
               .join("") +
+            row(ic("spark", 32), "", T.gear.brings) +
             row(ic("bag", 32), T.gear.bag, `${s.items.length}/${gear.G.bag}`),
           here,
         ),
       ...[0, 1, 2].map((x) => () => gearView(x, "", back)),
+      ...parts.map((p) => partInfo(p, here)),
       ...bag.map(
-        ({ v }) =>
-          () =>
-            compareView(v, {
-              wear: () => {
-                saves.wear(s, v.id);
-                keep();
-                here(T.gear.worn);
-              },
-              scrap: () => {
-                v.card = -1;
-                const [c, b] = gear.refund(v);
-                saves.scrap(s, v.id);
-                keep();
-                here(T.gear.scrapped(b, c));
-              },
-              back: () => here(),
-            }),
+        (v) => () =>
+          compareView(v, {
+            wear: () => {
+              saves.wear(s, v.id);
+              keep();
+              here(T.gear.worn);
+            },
+            scrap: () => {
+              v.card = -1;
+              const [c, b] = gear.refund(v);
+              saves.scrap(s, v.id);
+              keep();
+              here(T.gear.scrapped(b, c));
+            },
+            back: () => here(),
+          }),
       ),
       ...(swap
         ? [
@@ -501,23 +617,7 @@ ${smith || memo ? `<div class="go">${swap && i ? tile(sign("action.reroll"), T.g
               ),
           ]
         : []),
-      ...(junk.length
-        ? [
-            () =>
-              ask(
-                T.gear.junkAsk(junk.length),
-                "",
-                thing("scrap", 3),
-                junk
-                  .slice(0, 12)
-                  .map((v) => frame(v, 1))
-                  .join(""),
-                T.gear.scrapWord,
-                clear,
-                here,
-              ),
-          ]
-        : []),
+      ...(junk.length ? [junkView] : []),
       ...(swap && i ? [() => rerollView(i.id, here)] : []),
       ...(memo ? [() => memoryView(here, i.id)] : []),
       ...(smith ? [() => smithView(i.id, "", here)] : []),
@@ -562,33 +662,110 @@ function ask(
     [back, act],
   );
 }
-// Worn piece on the left, new one on the right, one number above.
+// One row of a table: thing, now, new and the difference. Only the ones with
+// more to read are buttons.
+const change = (
+  icon: string,
+  text: string,
+  now: string,
+  next: string,
+  diff: string,
+  look = "",
+  tag = "button",
+) =>
+  `<${tag} class="trait ${look}">${icon}${text}<span class="was">${now}</span>${ic("arrow", 16)}<strong>${next}</strong>${diff}</${tag}>`;
+// The main number in the fight before and after.
+function lead(slot: number, before: gear.Kit, after: gear.Kit) {
+  const [a, b] = [gear.total(before, slot), gear.total(after, slot)],
+    u = unit(slot);
+  return change(
+    effectIcon(slot),
+    `<span class="say">${T.gear.effects[slot]}</span>`,
+    a + u,
+    b + u,
+    delta(Math.sign(b - a), signed(b - a, u)),
+    "lead",
+    "div",
+  );
+}
+// One row for each thing that changes: now, new and the difference. The two
+// pieces stand above their own columns.
 export function compareView(
   v: gear.Item,
   o: { wear: Act; scrap?: Act; back: Act; inRun?: boolean },
 ) {
+  if (d.save.unseen.includes(v.id)) {
+    saves.see(d.save, v.id);
+    keep();
+  }
   const k = saves.kit(d.save),
-    old = k.worn[v.slot],
-    n = gear.change(k, v),
+    slot = v.slot,
+    old = k.worn[slot],
+    after = gear.swapped(k, v),
     [coins, bits] = old ? gear.refund(old) : [0, 0],
-    side = (i: gear.Item | undefined, head: string) =>
-      `<div class="side">${sr(head)}${i ? `${frame(i, 3)}${sr(itemName(i))}${traits(i)}` : `<span class="frame none">${sr(T.gear.empty)}</span>`}</div>`;
+    // A part made for somebody else changes nothing. Only the new one says so.
+    facts = gear
+      .compare(k, v)
+      .filter((f) => f.now || f.next || (f.what === "own" && f.k === v.own)),
+    parts = facts.map((f) => part(f.what, f.k, f.next || f.now || 1)),
+    again = () => compareView(v, o),
+    none = `<span aria-hidden="true">–</span>${sr(T.gear.noneOf)}`,
+    rows = facts.map((f, n) => {
+      const p = parts[n],
+        // A value that comes from another slot carries that slot's picture.
+        say = (x: number, from: gear.Kit) => {
+          if (!x) return none;
+          const text = part(f.what, f.k, x).value || ic("check", 20),
+            g = f.what === "line" ? gear.giver(from, f.k) : slot;
+          return g === slot
+            ? text
+            : `<span class="from">${slotSign(g)}${text}${sr(T.slots[g])}</span>`;
+        },
+        off = !f.now && !f.next,
+        // A number where the size itself moved, a plain sign where it is a rate.
+        size =
+          f.what === "line" && f.k > 2 && !gear.every(f.k)
+            ? signed(f.next - f.now, f.k === 6 || f.k === 7 ? "" : "%")
+            : f.what === "line" && f.k < 3
+              ? signed(f.next - f.now)
+              : f.up > 0
+                ? "+"
+                : "−";
+      return change(
+        p.icon,
+        partText(p),
+        say(f.now, k),
+        say(f.next, after),
+        off
+          ? ""
+          : delta(f.up, size) +
+              sr(
+                !f.up
+                  ? T.gear.stays
+                  : !f.next
+                    ? T.gear.lost
+                    : !f.now
+                      ? T.gear.gained
+                      : "",
+              ),
+        off ? "off" : f.up ? "" : "same",
+      );
+    }),
+    head = (i: gear.Item | undefined, word: string) =>
+      `<div class="side">${i ? frame(i) + sr(itemName(i)) : `<span class="frame none">${sr(T.gear.empty)}</span>`}<span>${word}</span></div>`;
   d.show(
     "versus",
-    `<article>${bar((o.inRun ? T.gear.found : T.gear.compare)(T.slots[v.slot]), !o.inRun)}
-<div class="big huge">${n ? ic(n > 0 ? "up" : "down", 40, n > 0 ? "good" : "bad") : ""}<span>${Math.abs(n)}</span>${sr(n > 0 ? T.gear.better(n) : n < 0 ? T.gear.worse(-n) : T.gear.same)}</div>
-<div class="sides">${side(old, T.gear.now)}${ic("arrow", 32)}${side(v, T.gear.fresh)}</div>
+    `<article>${bar((o.inRun ? T.gear.found : T.gear.compare)(T.slots[slot]), !o.inRun)}
+<div class="sides">${head(old, T.gear.was)}${head(v, T.gear.fresh)}</div>
+<div class="scroll table">${lead(slot, k, after)}${rows.join("")}</div>
+<div class="total">${sign("number.power", 16)}<span>${T.gear.change(gear.power(k), gear.power(after))}</span></div>
 <div class="go">${o.inRun ? tile(ic("bag", 32), T.gear.keep) : ""}${o.scrap ? tile(thing("scrap"), T.gear.scrapWord) : ""}<button class="main">${T.gear.wear}</button></div></article>`,
     [
       ...(o.inRun ? [] : [o.back]),
       () =>
         info(
-          T.slots[v.slot],
-          row(
-            sign("number.power"),
-            T.gear.power,
-            T.gear.change(gear.power(k), gear.power(k) + n),
-          ) +
+          T.slots[slot],
+          `<h3>${T.gear.fresh}</h3>` +
             itemBody(v) +
             (old
               ? `<h3>${T.gear.now}</h3>` +
@@ -597,8 +774,9 @@ export function compareView(
                   ? row(thing("scrap"), "", T.gear.refund(bits, coins))
                   : "")
               : ""),
-          () => compareView(v, o),
+          again,
         ),
+      ...parts.map((p) => partInfo(p, again)),
       ...(o.inRun ? [o.back] : []),
       ...(o.scrap ? [o.scrap] : []),
       o.wear,
@@ -615,21 +793,62 @@ export function smithView(id: number, last: string, back: Act) {
     short = s.coins < cost[0] || s.scrap < cost[1],
     mark = T.marks[i.slot],
     top = i.plus >= 7,
-    gain = i.plus < 4 ? 4 : 7;
+    k = saves.kit(s),
+    // A row with one value on the right, for what is not a change.
+    fact = (icon: string, text: string, value: string, look = "") =>
+      `<div class="trait wide ${look}">${icon}${text}${value}</div>`,
+    say = (name: string, sub = "") =>
+      `<span class="say"><span>${name}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span>`,
+    // What the fourth and the seventh level bring: had, next or still ahead.
+    gifts = ([4, 7] as const)
+      .map((n) =>
+        fact(
+          i.slot ? markIcon(i.slot, 32) : ic("blade", 28),
+          say(`+${n} ${n === 4 ? mark.name : ""}`, mark[n]),
+          i.plus >= n
+            ? ic("check", 20, "good")
+            : i.plus + 1 === n
+              ? ic("up", 20, "good")
+              : "",
+          i.plus + 1 === n ? "soon" : "",
+        ),
+      )
+      .join("");
   d.show(
     "smith",
     `<article>${bar(T.forge.head)}
 <div class="chips">${money()}</div>
 <div class="anvil ${last}">${frame(i, 5)}</div>
-<div class="chips huge">${top ? ic("star", 40) + sr(T.forge.full) : `<span>+${i.plus}</span>${ic("arrow", 32)}<span>+${i.plus + 1}</span>`}</div>
+${top ? `<div class="chips huge">${ic("star", 40)}<span>${T.forge.full}</span></div>` : ""}
 <div class="note" role="status">${last === "done" ? T.forge.done(i.plus) : last === "miss" ? T.forge.missed + sr(T.forge.miss(odds)) : ""}</div>
+<div class="scroll table">${
+      top
+        ? ""
+        : lead(i.slot, k, gear.forged(k, i.slot)) +
+          change(
+            thing("anvil"),
+            say(T.forge.level),
+            "+" + i.plus,
+            "+" + (i.plus + 1),
+            delta(1, "+1"),
+            "",
+            "div",
+          ) +
+          fact(
+            ic("dice", 28),
+            say(T.forge.odds),
+            `<strong>${odds}%</strong>${sr(T.forge.chance(odds))}`,
+          ) +
+          fact(
+            ic("swap", 28),
+            say(T.forge.cost),
+            `<span class="chips">${price(cost)}</span>`,
+          )
+    }${gifts}</div>
 ${
   top
     ? ""
-    : `<div class="ring" style="--n:${odds / 100}"><strong class="huge">${odds}%</strong>${sr(T.forge.chance(odds))}</div>
-<div class="chips">${named("mark" + i.slot, markIcon(i.slot, 32), mark.name, "+" + gain)}</div>
-<div class="chips">${price(cost)}</div>
-<div class="go"><button class="main" ${short ? "disabled" : ""}>${T.forge.strike}</button></div>`
+    : `<div class="go"><button class="main" ${short ? "disabled" : ""}>${T.forge.strike}</button></div>`
 }</article>`,
     [
       back,
@@ -646,7 +865,7 @@ ${
               row(
                 ic("up", 32, "good"),
                 T.slotLines[i.slot],
-                `${pct(gear.share(i))} → ${pct(gear.share(i, i.plus + 1))}`,
+                `${gain(i)} → ${gain(i, i.slot, i.plus + 1)}`,
               )) + itemBody(i),
           () => smithView(id, "", back),
         ),

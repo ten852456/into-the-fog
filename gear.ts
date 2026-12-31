@@ -1,3 +1,4 @@
+import { C } from "./config.ts";
 import { T } from "./words.ts";
 // Things worn between runs: found gear, the forge, option lines, memory cards
 // and trade levels. Pure numbers and rolls, no screen and no storage.
@@ -197,9 +198,10 @@ export const share = (i: Item, plus = i.plus) =>
   (G.base + G.step * Math.min(i.lv, G.top)) *
   G.rarity[i.rarity] *
   (1 + plus * G.forge);
-export const title = (i: Item) =>
-  (T.owns[i.own]?.name ?? T.pieces[i.slot][i.kind]) +
-  (i.plus ? " +" + i.plus : "");
+export const plainName = (i: Item) =>
+  T.owns[i.own]?.name ?? T.pieces[i.slot][i.kind];
+export const title = (i: Item) => plainName(i) + (i.plus ? " +" + i.plus : "");
+export const mark = (i?: Item) => (!i || i.plus < 4 ? 0 : i.plus < 7 ? 1 : 2);
 export type Worn = (Item | undefined)[];
 // Everything lasting that a run needs to know.
 export type Kit = {
@@ -236,10 +238,7 @@ export function kit(worn: Worn = [], level = 0, path = -1): Kit {
     hp: grow + of(1),
     object: grow + of(2),
     lines,
-    marks: [0, 1, 2].map((s) => {
-      const p = worn[s]?.plus ?? 0;
-      return p >= 7 ? 2 : p >= 4 ? 1 : 0;
-    }),
+    marks: [0, 1, 2].map((s) => mark(worn[s])),
     cards: worn.flatMap((i) => (i && i.card >= 0 ? [i.card] : [])),
     owns: worn.flatMap((i) =>
       i && owns[i.own]?.trade === path ? [i.own] : [],
@@ -266,8 +265,8 @@ export function power(k: Kit) {
       k.owns.length * 6,
   );
 }
-// Power after putting this piece on, minus power now.
-export function change(k: Kit, item: Item) {
+// The kit with this piece on instead of the one in its slot.
+export function swapped(k: Kit, item: Item) {
   const worn = [...k.worn],
     old = worn[item.slot];
   // The card moves along, so it never decides the comparison.
@@ -275,8 +274,81 @@ export function change(k: Kit, item: Item) {
     ...item,
     card: item.card >= 0 ? item.card : (old?.card ?? -1),
   };
-  return power(kit(worn, k.level, k.path)) - power(k);
+  return kit(worn, k.level, k.path);
 }
+// Power after putting this piece on, minus power now.
+export const change = (k: Kit, item: Item) =>
+  power(swapped(k, item)) - power(k);
+// What the player reads: skill damage and object damage in per cent of a walker
+// with nothing, health in points.
+const units = [100, C.hp, 100];
+export const adds = (i?: Item, plus = i?.plus) =>
+  i ? Math.round(share(i, plus) * units[i.slot]) : 0;
+export const total = (k: Kit, slot: number) =>
+  Math.round([k.damage, k.hp, k.object][slot] * units[slot]);
+// One thing besides the main number that a piece brings, before and after a
+// swap. 0 is "not there". `up` tells whether the walker gains or loses by it.
+export type Fact = {
+  what: "line" | "own" | "mark" | "card";
+  k: number;
+  now: number;
+  next: number;
+  up: number;
+};
+// Lines where a smaller number is the better one.
+export const every = (k: number) => k === 3 || k === 8;
+// Everything either piece touches, taken from the two whole kits: a trait that
+// another worn piece gives as well is not lost.
+export function compare(k: Kit, item: Item): Fact[] {
+  const after = swapped(k, item),
+    pair = [k.worn[item.slot], after.worn[item.slot]!],
+    of = (list: number[], n: number) => Number(list.includes(n)),
+    out: Fact[] = [],
+    add = (what: Fact["what"], n: number, now: number, next: number) => {
+      if (out.some((f) => f.what === what && f.k === n)) return;
+      const more = Math.sign(next - now),
+        less = what === "line" && every(n) && now && next;
+      out.push({ what, k: n, now, next, up: less && more ? -more : more });
+    };
+  for (const i of pair) {
+    if (!i) continue;
+    if (i.own >= 0) add("own", i.own, of(k.owns, i.own), of(after.owns, i.own));
+    for (const l of i.lines) add("line", l.k, k.lines[l.k], after.lines[l.k]);
+    if (mark(i)) add("mark", i.slot, k.marks[i.slot], after.marks[i.slot]);
+    if (i.card >= 0)
+      add("card", i.card, of(k.cards, i.card), of(after.cards, i.card));
+  }
+  // Lost, gained, another size, then what stays.
+  const order = (f: Fact) => (!f.up ? 3 : !f.next ? 0 : !f.now ? 1 : 2);
+  return out.sort((a, b) => order(a) - order(b));
+}
+// A trait nobody worn gives yet.
+export const brings = (k: Kit, item: Item) =>
+  compare(k, item).some((f) => f.what !== "card" && !f.now && f.next);
+// Better than the worn one in something a player may want, whatever the overall
+// power says: a higher main number, or a trait nobody worn gives yet.
+export const tempts = (k: Kit, item: Item) =>
+  adds(item) > adds(k.worn[item.slot]) || brings(k, item);
+// The kit after one more forge level on the piece in this slot.
+export const forged = (k: Kit, slot: number) =>
+  swapped(k, { ...k.worn[slot]!, plus: k.worn[slot]!.plus + 1 });
+// The slot whose piece gives a line. Of two with the same line only the better
+// one counts, and of two equal ones the first.
+export const giver = (k: Kit, line: number) =>
+  k.worn.findIndex((i) =>
+    i?.lines.some(
+      (l) => l.k === line && kinds[l.k].values[l.v] === k.lines[line],
+    ),
+  );
+// Nothing about this piece is better than the one worn in its slot: not its main
+// number, no trait, no size of one, no forge mark, nothing made for any trade.
+export const spare = (old: Item | undefined, i: Item) =>
+  !!old &&
+  old !== i &&
+  share(i) <= share(old) &&
+  mark(i) <= mark(old) &&
+  (i.own < 0 || i.own === old.own) &&
+  i.lines.every((l) => old.lines.some((o) => o.k === l.k && o.v >= l.v));
 export const chance = (i: Item) =>
   i.plus >= 7 ? 0 : Math.min(100, G.chance[i.plus] + i.fails * G.pity);
 export const price = (i: Item): [number, number] =>

@@ -882,7 +882,7 @@ async function hub(width, code = "en") {
   await snap("find");
   await tidy();
   assert.equal(await set(() => window.qa.run.t), t);
-  assert.ok(await page.locator(".big .good").count());
+  assert.ok(await page.locator(".lead .good").count());
   await page.click(".go .main");
   assert.equal((await stored()).worn[0], 1);
   assert.ok(await set(() => window.qa.run.kit.damage > 1));

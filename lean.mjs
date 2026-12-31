@@ -66,11 +66,13 @@ export const read = () => {
     danger: play
       ? [...hud.querySelectorAll(".red")].reduce((n, e) => n + words(e), 0)
       : 0,
-    cards: [...main.querySelectorAll(".card")].map((e) => words(e)),
-    buttons: [...root.querySelectorAll("button:not(.card)")].map((e) => [
+    // A row with a number is read like a card, not pressed like a button.
+    cards: [...main.querySelectorAll(".card,.trait,.slot")].map((e) =>
       words(e),
-      e.textContent.trim(),
-    ]),
+    ),
+    buttons: [...root.querySelectorAll("button:not(.card,.trait,.slot)")].map(
+      (e) => [words(e), e.textContent.trim()],
+    ),
     small: list.filter(
       (t) => parseFloat(getComputedStyle(t.parentElement).fontSize) < 16,
     ).length,

@@ -1422,6 +1422,10 @@ dl b {
   box-shadow: 0 0 12px 2px #ff9b43;
 }
 .frame.top {
+  /* Not the bar that shares this name. */
+  inset: auto;
+  width: auto;
+  gap: 0;
   box-shadow:
     0 0 0 3px #ffce78,
     0 0 22px 6px #ffce78;
@@ -1435,37 +1439,126 @@ dl b {
   padding: 0 5px;
   font-weight: 700;
 }
+/* Less of something. Red and orange stay with danger in the street. */
+.ic.less {
+  color: #9fb4c4;
+}
 .better {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: 2px;
+  right: 6px;
 }
 .slots {
-  display: flex;
-  justify-content: space-around;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 .slot {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
   background: none;
-  padding: 10px;
+  padding: 8px 2px;
   position: relative;
-  border-radius: 20px;
+  border-radius: 16px;
+}
+.slot .chip {
+  font-size: var(--m);
+}
+.slot strong {
+  font-size: var(--s);
+  margin-top: 4px;
+}
+.slot .frame.none {
+  width: 60px;
+  height: 60px;
+}
+.sub {
+  text-wrap: balance;
+  font-weight: 400;
+  opacity: 0.8;
+}
+.piece {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 8px;
+}
+/* A piece with everything on it scrolls, so the bag keeps its place. */
+.gear .piece {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #47606e transparent;
+}
+.gear .bag {
+  flex: 1 0 140px;
+}
+.piece .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.piece .head .chips {
+  justify-content: start;
+  gap: 4px 14px;
+}
+.piece .chip {
+  font-weight: 400;
+}
+.piece .huge {
+  font-weight: 700;
+}
+.gain {
+  display: grid;
+  justify-items: end;
+  flex-shrink: 0;
+}
+.shape {
+  font-style: normal;
 }
 .traits {
   display: grid;
-  gap: 8px;
-  justify-content: center;
+  grid-auto-rows: max-content;
+  gap: 4px;
 }
-.traits > div {
-  display: flex;
+.trait {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 3px 10px;
+  border-radius: 10px;
   text-align: left;
+  font-weight: 400;
 }
-.traits .off {
-  opacity: 0.45;
+.trait > .ico:first-child {
+  justify-self: center;
+}
+.trait .say {
+  display: grid;
+}
+.trait strong {
+  font-size: var(--s);
+}
+.delta {
+  gap: 3px;
+  font-weight: 400;
+}
+.lead .delta {
+  font-weight: 700;
+}
+.bag-head {
+  text-align: left;
 }
 .bag {
   display: grid;
+  grid-auto-rows: max-content;
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 16px 8px;
   align-content: start;
@@ -1490,28 +1583,125 @@ dl b {
   border-radius: 8px;
   background: var(--soft);
 }
-.versus .big {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
+.loot {
+  position: relative;
 }
-.sides {
+/* In the bag, never opened. */
+.unseen:after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: calc(50% - 37px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 3px var(--night);
+}
+.slot.unseen:after {
+  top: 8px;
+  right: auto;
+  left: 10px;
+}
+.loot .new {
+  position: absolute;
+  top: -8px;
+  left: calc(50% - 40px);
   display: grid;
-  grid-template-columns: 1fr 32px 1fr;
-  align-items: start;
-  gap: 8px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--night);
 }
-.sides > .ic {
-  margin-top: 40px;
+.loot strong {
+  font-size: var(--s);
+  margin-top: 4px;
+}
+.loot > span:not([class]),
+.loot .delta {
+  font-weight: 400;
+}
+.prize {
+  display: grid;
+  padding-bottom: 4px;
+  justify-items: center;
+  gap: 6px;
+}
+/* The same columns above and below: thing, now, new, difference. */
+.sides,
+.table .trait {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 54px 16px 54px 63px;
+  align-items: center;
+  gap: 2px 3px;
+  padding-inline: 8px 4px;
+}
+/* The name in its column, what it asks for below across the row. */
+.table .say {
+  display: contents;
+}
+.table .say > .sub {
+  grid-area: 2/2/3/-1;
+}
+.table .trait > .ico:first-child,
+.table .trait > .ic:first-child {
+  grid-row: 1/3;
+  justify-self: center;
+}
+.table .trait:not(:has(.sub)) > :first-child {
+  grid-row: 1;
 }
 .side {
   display: grid;
-  gap: 16px;
+  gap: 4px;
+  /* Wider than its column, in the middle of it. */
+  width: max-content;
+  justify-self: center;
+  padding: 0 4px 4px;
   justify-items: center;
 }
-.versus .sides {
-  margin-block: auto;
+.sides .side:first-child {
+  grid-column: 3;
+}
+.sides .side:last-child {
+  grid-column: 5;
+}
+/* Hidden words stay inside their own scrolling list. */
+:is(.table, .bag, .piece) {
+  position: relative;
+}
+.table {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 6px;
+  align-content: start;
+}
+.table .trait {
+  min-height: 46px;
+}
+.table .was,
+.table .trait > strong {
+  text-align: center;
+}
+.table .lead {
+  text-wrap: balance;
+  background: none;
+  font-weight: 700;
+  min-height: 56px;
+}
+.table .lead > :is(.was, strong) {
+  font-size: var(--m);
+}
+.table .same {
+  background: none;
+  opacity: 0.6;
+}
+.total {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
 }
 
 /* Forge */
@@ -1538,16 +1728,43 @@ dl b {
     rotate: 5deg;
   }
 }
-.ring {
-  width: 128px;
-  height: 128px;
-  margin: auto;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background:
-    radial-gradient(var(--night) 0 56%, transparent 57%),
-    conic-gradient(var(--gold) calc(var(--n) * 360deg), #2b3f4c 0);
+.smith .anvil {
+  min-height: 130px;
+}
+.smith .table {
+  flex: 0 1 auto;
+}
+/* Another worn piece already gives more of the same. */
+.traits .idle > :is(.ico, .ic, strong),
+.traits .idle .say > :first-child {
+  opacity: 0.5;
+}
+.from {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.table .from {
+  justify-content: center;
+  gap: 2px;
+}
+/* One value instead of a change. */
+.table .wide {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  padding-right: 12px;
+}
+.table .wide > .chips {
+  gap: 4px 14px;
+}
+/* The next strike brings it. */
+.table .soon {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.table div.trait {
+  background: var(--soft);
+}
+.table div.lead {
+  background: none;
 }
 
 /* Memories */
@@ -2264,8 +2481,7 @@ main:not(.play):not(.level) ~ #gauge {
   }
 
   /* Two columns: what it is about on the left, what to do on the right. */
-  :is(.trade, .city, .end, .pause, .versus, .gear, .smith, .ask, .card, .map)
-    > article,
+  :is(.trade, .city, .end, .pause, .ask, .card, .map) > article,
   .party > article,
   .bank > article {
     display: grid;
@@ -2517,62 +2733,16 @@ main:not(.play):not(.level) ~ #gauge {
   }
 
   /* Gear, forge and a single thing */
-  .versus .sides {
-    grid-area: 2/1/4/2;
-    margin: 0;
-  }
-  .versus .big {
-    grid-area: 2/2;
-    min-height: 110px;
-  }
-  .versus .go {
-    grid-area: 3/2;
-    align-self: end;
-  }
-  .gear > article {
-    grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
-    height: 100dvh;
-  }
-  .gear article > * {
-    grid-column: 1;
-  }
-  .gear article > .bar {
-    grid-column: 1/-1;
-  }
-  .gear .bag {
-    grid-column: 2;
-    grid-row: 2/7;
-    min-height: 0;
-    max-height: calc(100dvh - 140px);
-  }
-  .gear .go {
-    grid-column: 2;
-    grid-row: 7;
-  }
-  .gear .slot {
-    padding: 4px;
-  }
-  .smith article > *,
   :is(.ask, .card) article > * {
     grid-column: 2;
   }
-  :is(.smith, .ask, .card) article > .bar {
+  :is(.ask, .card) article > .bar {
     grid-column: 1/-1;
   }
-  :is(.smith, .ask, .card) .anvil {
+  :is(.ask, .card) .anvil {
     grid-column: 1;
     grid-row: 2 / span 8;
     align-self: center;
-  }
-  .smith .chips:has(+ .anvil) {
-    grid-row: 2;
-  }
-  .ring {
-    width: 88px;
-    height: 88px;
-  }
-  .ring .huge {
-    font-size: var(--m);
   }
   .album > div {
     grid-template-columns: repeat(6, 1fr);
@@ -2744,7 +2914,7 @@ main:not(.play):not(.level) ~ #gauge {
   article {
     position: relative;
   }
-  :is(.ask, .card, .versus, .smith) article > .go,
+  :is(.ask, .card) article > .go,
   .party article > .main,
   .bank article > .go {
     position: absolute;
@@ -2796,31 +2966,6 @@ main:not(.play):not(.level) ~ #gauge {
   .cards .pick:not(.half) .pic {
     width: 64px;
   }
-  .gear .slot {
-    padding: 8px;
-  }
-  .gear .bag {
-    height: 0;
-    min-height: 100%;
-    max-height: none;
-  }
-  .gear .traits {
-    gap: 2px;
-  }
-  .gear article {
-    gap: 6px 24px;
-  }
-  .smith .chips:has(+ .anvil) {
-    grid-area: 2/1;
-  }
-  .smith .anvil {
-    grid-row: 3 / span 7;
-    min-height: 0;
-  }
-  .ring {
-    width: 80px;
-    height: 80px;
-  }
   .reroll > article:has(.line) {
     display: grid;
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
@@ -2859,23 +3004,6 @@ main:not(.play):not(.level) ~ #gauge {
     zoom: 0.8;
   }
 
-  .gear .bag {
-    grid-row: 2/7;
-    min-height: calc(100% - 84px);
-    align-self: start;
-  }
-  .gear .go {
-    grid-row: 2/7;
-    align-self: end;
-    margin: 0;
-  }
-  .gear > article {
-    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
-  }
-  .versus .side {
-    gap: 10px;
-    padding: 0 2px 4px;
-  }
   .reroll > article:has(.line) > .card {
     min-height: 60px;
     padding: 2px 16px;
@@ -2888,19 +3016,178 @@ main:not(.play):not(.level) ~ #gauge {
     gap: 6px;
   }
 
-  .gear .slot {
-    padding: 8px 10px;
-  }
-  .gear .slots {
-    gap: 2px;
-    justify-content: center;
-  }
   .reroll > article:has(.line) > .split {
     gap: 0;
   }
+  /* Smaller pictures, so the numbers under them fit in the same row. */
+  .prize {
+    gap: 2px;
+    padding-bottom: 2px;
+  }
+  .prize .frame {
+    zoom: 0.6;
+  }
 }
-@media (orientation: landscape) and (max-height: 540px) and (max-width: 740px) {
+/* Gear on anything wide and low: phones on their side and short laptops. */
+@media (orientation: landscape) and (max-height: 700px) {
+  :is(.gear, .versus, .smith) > article {
+    width: min(100%, 940px);
+  }
+  /* What is worn, the chosen piece, the bag: one column each. */
+  .gear > article {
+    display: grid;
+    grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    gap: 6px 16px;
+  }
+  .gear .slots {
+    grid-area: 2/1/6/2;
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: 6px;
+    padding: 4px;
+  }
+  .gear .slot {
+    grid-template-columns: 64px auto;
+    justify-content: start;
+    justify-items: start;
+    align-content: center;
+    gap: 0 10px;
+    padding: 6px 6px 9px;
+  }
   .gear .slot .frame {
+    grid-row: 1/4;
+  }
+  .gear .slot strong {
+    margin: 0;
+  }
+  .gear .better {
+    right: auto;
+    left: 2px;
+  }
+  .gear article > .chips {
+    grid-area: 2/3;
+    gap: 4px 14px;
+  }
+  .gear .note {
+    grid-area: 5/2;
+  }
+  .gear .piece {
+    grid-area: 2/2/5/3;
+    align-content: start;
+    overflow: hidden auto;
+  }
+  .gear .bag-head {
+    grid-area: 3/3;
+  }
+  .gear .bag {
+    grid-area: 4/3;
+    min-height: 0;
+  }
+  .gear .go {
+    grid-area: 5/3;
+    margin: 0;
+  }
+
+  .slot.unseen:after {
+    left: auto;
+    right: 10px;
+  }
+
+  /* The piece on the left, what a strike does on the right. */
+  .smith > article {
+    display: grid;
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    gap: 6px 20px;
+  }
+  .smith article > * {
+    grid-column: 1;
+  }
+  .smith .bar {
+    grid-column: 1/-1;
+  }
+  .smith .anvil {
+    min-height: 0;
+  }
+  .smith .table {
+    grid-area: 2/2/5/3;
+    min-height: 0;
+    gap: 3px;
+  }
+  .smith .go {
+    grid-area: 5/2;
+    margin: 0;
+  }
+
+  /* The rows on the left, the answer on the right. */
+  .versus > article {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 4px 20px;
+  }
+  .gear .bar,
+  .versus .bar {
+    grid-column: 1/-1;
+  }
+  .versus .sides {
+    grid-area: 2/1;
+  }
+  .versus .table {
+    grid-area: 3/1/5/2;
+    min-height: 0;
+    gap: 3px;
+  }
+  :is(.versus, .smith) .trait {
+    min-height: 36px;
+    padding-block: 1px;
+  }
+  :is(.versus, .smith) .lead {
+    min-height: 40px;
+  }
+  .versus .sides {
     zoom: 0.8;
+    grid-template-columns: 40px minmax(0, 1fr) 67.5px 20px 67.5px 78.75px;
+    gap: 2px 3.75px;
+    padding-inline: 10px 5px;
+  }
+  .versus .side > span:last-child {
+    font-size: 20px;
+  }
+  .table .say,
+  .table .lead .say {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .table .trait > :first-child {
+    grid-row: 1;
+  }
+  .versus .total {
+    grid-area: 3/2;
+    align-self: end;
+  }
+  .versus .go {
+    grid-area: 4/2;
+    margin: 0;
+  }
+}
+/* The smallest phone on its side: the buttons share two columns. */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 740px) {
+  .gear > article {
+    column-gap: 12px;
+  }
+  .gear .go {
+    grid-area: 5/2/6/4;
+  }
+  .gear .note {
+    grid-area: 6/1/7/4;
+  }
+  .gear .piece .huge {
+    font-size: var(--m);
+  }
+  .gear article > .chips {
+    column-gap: 8px;
   }
 }

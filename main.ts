@@ -166,11 +166,26 @@ function play() {
   show("play");
   status();
 }
+// The piece, and the bag it went into. It waits behind every other sign.
+function passing() {
+  if (asideEnd && r.t > asideEnd) {
+    aside.shift();
+    asideEnd = 0;
+  }
+  if (!aside.length) return "";
+  asideEnd ||= r.t + 2.4;
+  return `<div class="plate stowed">${hub.itemIcon(aside[0])}${ic("arrow", 16)}${ic("bag", 24)}${sr(T.say.bagged(hub.itemName(aside[0])))}</div>`;
+}
 // Better than what is worn: compare at once, one tap to put it on.
 function found() {
   const i = r.finds.shift()!;
   // A later piece may have beaten it already, or it was scrapped by a full bag.
-  if (!saves.piece(save, i.id) || gear.change(r.kit, i) <= 0) return play();
+  if (!saves.piece(save, i.id)) return play();
+  if (gear.change(r.kit, i) <= 0) {
+    if (gear.tempts(r.kit, i)) aside.push(i);
+    else saves.see(save, i.id);
+    return play();
+  }
   asked = performance.now();
   hub.compareView(i, {
     inRun: true,
@@ -185,12 +200,23 @@ function found() {
 }
 // Everything picked up is written to storage at once.
 let stowed = 0,
+  // Better in something but weaker overall: these go to the bag without a stop,
+  // one passing sign each.
+  aside: gear.Item[] = [],
+  asideEnd = 0,
   learned: number[] = [],
   bits = 0,
   strongest = 0;
 function bank() {
   if (!r.stage) return;
-  for (; stowed < r.found.length; stowed++) saves.stow(save, r.found[stowed]);
+  for (; stowed < r.found.length; stowed++) {
+    const i = r.found[stowed];
+    saves.stow(save, i);
+    // A full bag may have turned it into scrap at once.
+    if (!saves.piece(save, i.id) || !gear.tempts(r.kit, i)) continue;
+    save.unseen.push(i.id);
+    if (!r.finds.includes(i)) aside.push(i);
+  }
   for (const c of r.memos.splice(0)) {
     const extra = saves.remember(save, c);
     if (extra) {
@@ -376,7 +402,8 @@ function start(path: number, skill: number) {
     : new Run(path, skill, saves.roll(save));
   r.veteran = save.veteran;
   r.pity = [...save.pity];
-  stowed = bits = strongest = 0;
+  stowed = bits = strongest = asideEnd = 0;
+  aside = [];
   paid = bonus = undefined;
   r.reach = saves.reached(save);
   r.known = new Set(save.known);
@@ -1600,7 +1627,7 @@ function end() {
     const most = 6;
     kept = `<div class="chips">${chip(thing("coin"), "+" + (got.coins + extra), T.coins(""))}${chip(thing("scrap"), "+" + (got.scrap + bits), T.scrap(""))}${bonus ? chip(ic("house"), "+" + bonus.coins, T.more.banked) : fell && r.street > 1 ? chip(ic("close", 24, "bad") + thing("coin"), `<s>${paid!.pots[r.street - 1].coins}</s>`, T.more.lost) : ""}${got.rate < 1 ? chip(ic("down", 24, "bad"), Math.round(got.rate * 100) + "%", T.end.cut(Math.round(got.rate * 100))) : ""}</div><div class="loots">${items
       .slice(0, most)
-      .map((i) => hub.frame(i) + sr(hub.itemName(i)))
+      .map(hub.prize)
       .join(
         "",
       )}${items.length > most ? `<span>+${items.length - most}</span>` : ""}${learned.map((c) => `<span class="chip">${memoryArt(gear.memories[c].art)}${sr(T.end.memory(T.memories[c].name))}</span>`).join("")}</div>${
@@ -1621,7 +1648,9 @@ function end() {
       learned
         .map((c) => row(thing("memory"), T.memories[c].name, T.memories[c].act))
         .join("") +
-      items.map((i) => row(hub.frame(i, 1), hub.itemName(i), "")).join("") +
+      items
+        .map((i) => row(hub.frame(i, 1), hub.itemName(i), hub.prizeLine(i)))
+        .join("") +
       (got.rate < 1
         ? row(ic("down", 32), "", T.end.cut(Math.round(got.rate * 100)))
         : "") +
@@ -2003,7 +2032,7 @@ function status() {
                 ? `<div class="plate">${ic("spark")}${left(C.risk.start + C.map.duration)}${sr(T.risk)}</div>`
                 : r.until > r.t
                   ? `<div class="plate">${signOf(r.sign)}${/^street/.test(r.sign) ? `<span>${T.more.names[Number(r.sign.slice(6))]}</span>` : r.sign === "horde" && early("horde") ? `<span>${r.message}</span>` : ""}${r.amount ? `<span aria-hidden="true">${r.amount}</span>` : ""}${sr(r.message)}</div>`
-                  : ""),
+                  : passing()),
   );
   const thing = el("relic");
   thing.hidden = false;

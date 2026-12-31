@@ -115,6 +115,8 @@ export function listen(fn: Tell) {
   );
   // The same on a keyboard: E, held down, on whatever has the focus.
   addEventListener("keydown", (e) => {
+    // Enter held down presses one button once, never the next screen's too.
+    if (e.repeat && e.key === "Enter") e.preventDefault();
     if (e.code !== "KeyE" || e.repeat) return;
     const el = document.activeElement?.closest<HTMLElement>(HOLD);
     if (el) open(el);
