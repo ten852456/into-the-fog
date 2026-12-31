@@ -35,6 +35,14 @@ const skills = [
   "bell",
   "bell",
   "mirror",
+  // The clockmaker: light ticks, a heavy end of the minute.
+  "seal",
+  "ash",
+  "afterimage",
+  // The lamplighter: a heavy pole, light moths.
+  "ember",
+  "letter",
+  "ember",
 ] as const;
 // Fire wheel and candles hit hard, paper and light barely make a sound.
 const engines: Weight[] = [
@@ -46,6 +54,10 @@ const engines: Weight[] = [
   "heavy",
   "medium",
   "medium",
+  "heavy",
+  "heavy",
+  "medium",
+  "heavy",
 ];
 const weigh = (id: number) =>
   id < skills.length

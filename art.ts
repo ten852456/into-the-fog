@@ -46,6 +46,12 @@ const clips = [
   "wave",
   "wave",
   "wave",
+  "mirror",
+  "mirror",
+  "mirror",
+  "ember",
+  "ember",
+  "ember",
 ];
 const shares: Record<string, HTMLCanvasElement> = {};
 function box(x: number, y: number, w: number, h: number, c: string) {
@@ -91,6 +97,9 @@ function rand(i: number) {
   return Math.abs(Math.sin(i * 526.52) * 1734) % 1;
 }
 // Which sprite set the main trade's object is showing, and the light it gives.
+// A walker drawn in sprites.png, or the plain one until it is.
+const walker = (name = "plain") =>
+  sheets.sprites.clips[name + ".south.idle"] ? name : "plain";
 const carrying: ((r: Run) => [string, string, number])[] = [
   (r) => {
     const f = r.charge / r.furnaceNeed;
@@ -110,6 +119,12 @@ const carrying: ((r: Run) => [string, string, number])[] = [
       : ["carrier.idle", "#3fa79c77", 14],
   // Warm light that grows as the bell fills.
   (r) => ["bell", r.charge > r.bellNeed * 0.7 ? "#ffe0a3cc" : "#e0a45a88", 14],
+  (r) => [
+    walker("clock"),
+    r.charge > r.watchEvery - 1 ? "#d7ecffcc" : "#6f9cc877",
+    14,
+  ],
+  (r) => [walker("lamp"), r.posts.length ? "#ffce7899" : "#c98f4566", 14],
 ];
 const carried = (r: Run): [string, string, number] =>
   carrying[r.path]?.(r) ?? ["plain", "#fff1baaa", 11];
@@ -970,6 +985,62 @@ function relic(r: Run) {
       );
     }
   }
+  if (r.path === 5) {
+    // Lines of light, brighter where they were lit last, and the lamps on them.
+    const wide = C.poles.wide * (r.woken ? 1.5 : 1),
+      wave = prefs.quiet ? 0 : Math.sin(t * 7) * 0.12;
+    for (const [a, b] of r.lines)
+      for (const [w, k] of [
+        [wide * 2, "#ff7b361c"],
+        [wide, "#ff9a4a33"],
+        [5 + wave * 10, "#ffce78bb"],
+        [2, "#fff6dc"],
+      ] as [number, string][]) {
+        g.strokeStyle = k;
+        g.lineWidth = Math.max(1, w);
+        g.beginPath();
+        g.moveTo(a.x, a.y);
+        g.lineTo(b.x, b.y);
+        g.stroke();
+      }
+    for (const q of r.posts) {
+      const left = (q.until - t) / r.postLast,
+        up = Math.min(1, (t - q.at) / 0.2);
+      glow(q.x, q.y - 10, 34, "#ffb35c77");
+      box(q.x - 2, q.y - 14 * up, 4, 16 * up, "#6c3930");
+      box(q.x - 6, q.y + 1, 12, 4, "#0b111c");
+      box(q.x - 6, q.y - 26 * up, 12, 13, "#0b111c");
+      box(q.x - 4, q.y - 24 * up, 8, 9, "#d9983a");
+      box(q.x - 2, q.y - 22 * up, 4, 5, "#fff6dc");
+      // How long it still burns.
+      ring(q.x, q.y - 4, 17, "#ffce78", 2, Math.max(0, left));
+    }
+  }
+  if (r.path === 4) {
+    // A dial on the street: twelve marks, and one hand that runs backwards.
+    const R = C.watch.near,
+      u = Math.min(1, r.charge / r.watchEvery),
+      hot = u > 0.86;
+    ring(x, y, R, hot ? "#d7ecff99" : "#6f9cc855", hot ? 4 : 2);
+    for (let i = 0; i < 12; i++) {
+      const a = i * 0.5236 - Math.PI / 2,
+        k = i % 3 ? 4 : 7;
+      box(
+        x + Math.cos(a) * R - k / 2,
+        y + Math.sin(a) * R - k / 2,
+        k,
+        k,
+        i / 12 > 1 - u || (!i && hot) ? "#d7ecff" : "#6f9cc8",
+      );
+    }
+    const a = -Math.PI / 2 - u * Math.PI * 2;
+    g.strokeStyle = "#d7ecff88";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(x + Math.cos(a) * 44, y + Math.sin(a) * 44);
+    g.lineTo(x + Math.cos(a) * (R - 8), y + Math.sin(a) * (R - 8));
+    g.stroke();
+  }
   for (const n of r.notes) {
     const u = (t - n.at) / (n.until - n.at);
     if (u > 1) continue;
@@ -1079,6 +1150,68 @@ function engine(r: Run) {
       sprite(g, "icons", "handbell", px, py);
       g.globalAlpha = 1;
     }
+  }
+  if (e.k === 10) {
+    const o = r.posts.at(-1) ?? r.p;
+    for (const side of [0, Math.PI]) {
+      const a = e.angle + side,
+        n = { x: -Math.sin(a), y: Math.cos(a) },
+        end = {
+          x: o.x + Math.cos(a) * c.long!,
+          y: o.y + Math.sin(a) * c.long!,
+        };
+      for (const [w, k] of [
+        [c.wide!, "#ffb35c2e"],
+        [c.wide! * 0.45, "#ffe0a35c"],
+      ] as [number, string][]) {
+        g.fillStyle = k;
+        g.beginPath();
+        g.moveTo(o.x, o.y);
+        g.lineTo(end.x + n.x * w, end.y + n.y * w);
+        g.lineTo(end.x - n.x * w, end.y - n.y * w);
+        g.fill();
+      }
+    }
+    glow(o.x, o.y, 40, "#ffe0a3aa");
+  }
+  if (e.k === 11 && e.head) {
+    const h = e.head;
+    glow(h.x, h.y, 60, "#ff7b3677");
+    ring(h.x, h.y, c.wide!, "#ff9a4a55", 3);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + t * 9 * slow;
+      sprite(
+        g,
+        "effects",
+        "ember",
+        h.x + Math.cos(a) * 22,
+        h.y + Math.sin(a) * 16,
+        (t * 0.6 + i * 0.05) % 0.3,
+      );
+    }
+  }
+  if (e.k === 8) {
+    // The rod hangs from above the walker, the weight is all brass.
+    const q = r.bob,
+      top = { x, y: y - 190 };
+    g.strokeStyle = "#0b111c";
+    g.lineWidth = 9;
+    for (const [w, k] of [
+      [9, "#0b111c"],
+      [5, "#c98f45"],
+    ] as [number, string][]) {
+      g.strokeStyle = k;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(top.x, top.y);
+      g.lineTo(q.x, q.y);
+      g.stroke();
+    }
+    ring(q.x, q.y, c.radius!, "#bfe3ff55", 3);
+    orb(q.x, q.y, 34, "#0b111c");
+    orb(q.x, q.y, 30, "#d9983a");
+    orb(q.x - 6, q.y - 8, 15, "#ffce78");
+    box(q.x - 12, q.y - 14, 6, 6, "#fff1ba");
   }
   if (e.k === 7)
     for (const q of e.falls) {
@@ -1378,6 +1511,12 @@ const skillIcons = [
   "toll",
   "drop",
   "note",
+  "tick",
+  "minute",
+  "rewind",
+  "thrust",
+  "moths",
+  "oil",
 ];
 // The fire rune burns in the shape of the skill that dropped it.
 function patch(z: Zone, t: number) {
@@ -1731,7 +1870,7 @@ export function scene(
     h = canvas.height / 2,
     x = w / 2,
     floor = Math.round(h * 0.8),
-    set = trades[path]?.hero ?? "plain",
+    set = walker(trades[path]?.hero),
     paint = () => {
       if (!canvas.isConnected) return;
       const t = still ? 1.6 : (performance.now() - start) / 1000,
@@ -2419,6 +2558,50 @@ export function strikes(ctx: Pen, r: Run) {
           b.y + Math.sin(i * 1.05) * b.radius * u * 0.8,
           0,
         );
+    } else if (b.skill === 18) {
+      // The pole itself, out and back, its flame in front.
+      const k = Math.sin(Math.min(1, u * 1.2) * Math.PI),
+        ex = b.from.x + (b.x - b.from.x) * k,
+        ey = b.from.y + (b.y - b.from.y) * k;
+      for (const [w, c] of [
+        [9, "#0b111c"],
+        [5, "#995133"],
+        [2, "#ffce78"],
+      ] as [number, string][]) {
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(b.from.x, b.from.y);
+        g.lineTo(ex, ey);
+        g.stroke();
+      }
+      sprite(g, "effects", "ember", ex, ey, age);
+    } else if (b.skill === 19) {
+      const x0 = b.from.x + (b.x - b.from.x) * u,
+        y0 = b.from.y + (b.y - b.from.y) * u + Math.sin(u * 14) * 8;
+      sprite(g, "icons", "moths", x0, y0);
+    } else if ((b.skill > 14 && b.skill < 18) || b.skill === ENGINE + 9) {
+      // Time: a dial that opens, with the skill's own sign in the middle.
+      ring(b.x, b.y, b.radius * (0.55 + 0.45 * u), b.color, 4 * (1 - u) + 1);
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.5236,
+          d = b.radius * (0.55 + 0.45 * u) - 7;
+        box(
+          b.x + Math.cos(a) * d - 1,
+          b.y + Math.sin(a) * d - 1,
+          3,
+          3,
+          "#fff6dc",
+        );
+      }
+      if (b.skill < ENGINE)
+        sprite(
+          g,
+          "icons",
+          ["tick", "minute", "rewind"][b.skill - 15],
+          b.x,
+          b.y,
+        );
     } else if (b.skill >= 12 && b.skill !== ENGINE + 5) {
       // Bells: a rim that runs out, and what rang in the middle.
       ring(b.x, b.y, b.radius * u, b.color, 5 * (1 - u) + 2);
@@ -2455,7 +2638,7 @@ export function strikes(ctx: Pen, r: Run) {
   g = old;
 }
 export function previewHero(ctx: Pen, path: number, seconds = -1) {
-  const set = trades[path]?.hero ?? "plain";
+  const set = walker(trades[path]?.hero);
   sprite(
     ctx,
     "sprites",

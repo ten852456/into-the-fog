@@ -126,8 +126,8 @@ async function run(width, path, branch) {
   let tries = 0,
     won = false;
   const seen = new Set();
-  // The bell ringer is there once the second district is clear.
-  if (path === 3) await dress(page, 10, 0);
+  // Those who joined later need the town cleared.
+  if (path > 2) await dress(page, 15, 0);
   await freely(page);
   while (!won && tries < 6) {
     if (tries++) await page.click(".end .change");
@@ -232,7 +232,7 @@ async function run(width, path, branch) {
   assert.deepEqual(errors, []);
   await page.context().close();
 }
-const names = ["sweep", "mirror", "carrier", "bell"];
+const names = ["sweep", "mirror", "carrier", "bell", "clock", "lamp"];
 async function ui(width) {
   const { page, errors, click, snap, mobile } = await open(width);
   const set = (f, a) => page.evaluate(f, a);
@@ -2066,7 +2066,7 @@ async function characters(width, code) {
   const W = languages[code],
     set = (f, a) => page.evaluate(f, a),
     // Nothing chosen, every card alike, whole and large enough to tap.
-    fresh = async (last) => {
+    fresh = async (last, count = 3) => {
       await page.waitForSelector("main.trade");
       const v = await set(() => ({
         cards: [...document.querySelectorAll(".tarot")].map((e) => {
@@ -2085,7 +2085,7 @@ async function characters(width, code) {
         }),
         shut: document.querySelector(".go .main").disabled,
       }));
-      assert.equal(v.cards.length, 3);
+      assert.equal(v.cards.length, count);
       for (const c of v.cards) {
         assert.equal(c.size, v.cards[0].size);
         assert.equal(c.look, v.cards[0].look);
@@ -2185,7 +2185,7 @@ async function characters(width, code) {
   await page.waitForSelector("footer button");
   await page.click("footer .main");
   await page.click(".city .main");
-  await fresh(await set(() => window.qa.save.last));
+  await fresh(await set(() => window.qa.save.last), 4);
   // A worn piece of the mirror maker's is a plain fact for the others.
   await lift(page, 0);
   assert.equal(await page.locator(".others").count(), 1);
@@ -2236,77 +2236,103 @@ async function characters(width, code) {
   assert.equal(await page.locator(".held .reversed").count(), 1);
   assert.deepEqual(await set(fits), []);
   await snap("pause");
-  // The second district is won for the first time: somebody joins, once.
-  await dress(page, 9, 5, {});
-  assert.equal(await set(() => window.qa.save.begin.length), 4);
-  await page.click("footer .main");
-  await page.click(".city .main");
-  assert.equal(await page.locator(".tarot").count(), 3);
-  await lift(page, 0);
-  await page.click(".go .main");
-  await set(() => {
-    const r = window.qa.run;
-    window.qa.steer = () => ({ x: 0, y: 0 });
-    r.veteran = false;
-    r.t = 211;
-    r.final = r.mini = true;
-    r.open = false;
-    r.next = r.nextSteam = 9999;
-    r.mobs = [];
-    r.spawn(r.stage.boss);
-    r.mobs.at(-1).hp = 0;
-  });
-  let met = 0;
-  for (let i = 0; i < 40 && !(await page.locator("main.end").count()); i++) {
-    if (await page.locator(".guest .tarot-face").count()) {
-      met++;
-      assert.ok((await page.textContent("main")).includes(W.trades[3]));
-      assert.deepEqual(await set(fits), []);
-      if (met === 1) await snap("joins");
-    }
-    await page.waitForTimeout(400);
-    const next = page.locator(
-      "main.party button, .way.home, .pick, .versus .tile",
-    );
-    if (await next.count()) await next.first().click();
-  }
-  assert.ok(met, "nobody joined");
-  await page.waitForTimeout(500);
-  await page.click(".change");
-  await page.waitForSelector(".four");
-  const four = await page.locator(".tarot-face").evaluateAll((a) =>
-    a.map((e) => {
-      const b = e.getBoundingClientRect();
-      return [
-        Math.round(b.width),
-        Math.round(b.height),
-        b.right <= innerWidth && b.bottom < innerHeight,
-      ];
+  // The boss of a district falls for the first time: somebody joins, once.
+  const { trades } = await set(async () => {
+      const { trades } = await import("/trades.ts");
+      return { trades: trades.map((t) => t.after ?? -1) };
     }),
-  );
-  assert.equal(four.length, 4);
-  for (const v of four) assert.deepEqual(v, [four[0][0], four[0][1], true]);
-  assert.ok(four[0][0] >= 104);
-  await snap("four");
-  assert.deepEqual(await set(fits), []);
-  await lift(page, 3);
-  assert.ok((await set(read)).words <= 35);
-  await page.waitForTimeout(300);
-  await snap("four-lifted");
-  assert.deepEqual(await set(fits), []);
-  await page.click(".go .main");
-  assert.deepEqual(
-    await set(() => [window.qa.run.path, window.qa.run.skills[0].id]),
-    [3, 12],
-  );
-  // The lesson works for the newcomer as well.
-  await page.reload();
-  await page.waitForSelector("footer button");
-  await page.click("#replay");
-  await lift(page, 3);
-  await page.click(".go .main");
-  assert.equal(await page.locator("#guide button").count(), 1);
-  assert.equal(await set(() => window.qa.run.path), 3);
+    newcomers = trades
+      .flatMap((after, path) => (after < 0 ? [] : [{ after, path }]))
+      .sort((a, b) => a.after - b.after);
+  for (const { after, path } of newcomers) {
+    const before = trades.filter((a) => a < after).length;
+    await dress(page, after, 5, {});
+    await page.click("footer .main");
+    await page.click(".city .main");
+    assert.equal(await page.locator(".tarot").count(), before);
+    await lift(page, 0);
+    await page.click(".go .main");
+    await set(() => {
+      const r = window.qa.run;
+      window.qa.steer = () => ({ x: 0, y: 0 });
+      r.veteran = false;
+      r.t = 211;
+      r.final = r.mini = true;
+      r.open = false;
+      r.next = r.nextSteam = 9999;
+      r.mobs = [];
+      r.spawn(r.stage.boss);
+      r.mobs.at(-1).hp = 0;
+    });
+    let met = 0;
+    for (let i = 0; i < 40 && !(await page.locator("main.end").count()); i++) {
+      if (await page.locator(".guest .tarot-face").count()) {
+        met++;
+        assert.ok((await page.textContent("main")).includes(W.trades[path]));
+        assert.deepEqual(await set(fits), []);
+        if (met === 1) await snap("joins-" + path);
+      }
+      await page.waitForTimeout(400);
+      const next = page.locator(
+        "main.party button, .way.home, .pick, .versus .tile",
+      );
+      if (await next.count()) await next.first().click();
+    }
+    assert.ok(met, "nobody joined");
+    await page.waitForTimeout(500);
+    await page.click(".change");
+    await page.waitForSelector(".rows");
+    const cards = await page.locator(".tarot-face").evaluateAll((a) =>
+      a.map((e) => {
+        const b = e.getBoundingClientRect();
+        return [
+          Math.round(b.width),
+          Math.round(b.height),
+          b.right <= innerWidth && b.bottom < innerHeight,
+        ];
+      }),
+    );
+    assert.equal(cards.length, before + 1);
+    for (const v of cards)
+      assert.deepEqual(v, [cards[0][0], cards[0][1], true]);
+    assert.ok(cards[0][0] >= 104);
+    // Names under the cards never cover them.
+    assert.ok(
+      await set(() =>
+        [...document.querySelectorAll(".last")].every((e) => {
+          const b = e.getBoundingClientRect(),
+            f = e.closest(".tarot").querySelector(".tarot-face");
+          return b.top >= f.getBoundingClientRect().bottom;
+        }),
+      ),
+    );
+    await snap("cards-" + cards.length);
+    assert.deepEqual(await set(fits), []);
+    await lift(page, path);
+    assert.ok((await set(read)).words <= 35);
+    await page.waitForTimeout(300);
+    await snap("cards-" + cards.length + "-lifted");
+    assert.deepEqual(await set(fits), []);
+    await page.click(".go .main");
+    assert.deepEqual(
+      await set(() => [window.qa.run.path, window.qa.run.skills[0].id]),
+      [path, 3 + path * 3],
+    );
+    // The lesson works for the newcomer as well.
+    await page.reload();
+    await page.waitForSelector("footer button");
+    await page.click("#replay");
+    await lift(page, path);
+    await page.click(".go .main");
+    assert.equal(await page.locator("#guide button").count(), 1);
+    assert.equal(await set(() => window.qa.run.path), path);
+    // Free Night adds a line above the cards, and still nothing is cut off.
+    await page.reload();
+    await freely(page);
+    assert.deepEqual(await set(fits), []);
+    await lift(page, path);
+    assert.deepEqual(await set(fits), []);
+  }
   // A deck of 22: swiped, all reachable, one lifted.
   await page.goto(dev + (dev.includes("?") ? "&" : "?") + "deck=22");
   await page.waitForSelector("footer button");
@@ -2453,7 +2479,7 @@ try {
       for (const w of [390, 1440]) jobs.push(() => story(w, n, n % 3, rank));
   if (has("runs"))
     for (const w of [390, 1440])
-      for (const p of [0, 1, 2, 3])
+      for (const p of names.keys())
         for (const b of [0, 1]) jobs.push(() => run(w, p, b));
   if (has("lean"))
     for (const w of [390, 1440])

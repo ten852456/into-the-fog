@@ -67,7 +67,7 @@ export type Face = { path: number; arcana: number; name: string };
 export const released = (): Face[] =>
   trades
     .map((t, path) => ({ path, arcana: t.arcana, name: T.trades[path] }))
-    .filter(({ path }) => path < company.size)
+    .filter(({ path }) => company.met.includes(path))
     .sort((a, b) => a.arcana - b.arcana);
 export const nameOfCard = (f: Face) => arcana[f.arcana];
 // Side 1 hangs head down. Its number and name stay readable.
@@ -79,7 +79,10 @@ export const cardOf = (path: number): Face => ({
   name: T.trades[path],
 });
 // More cards than fit side by side lie in a fan that is swiped.
-export const fanned = (n: number) => n > 4;
+export const fanned = (n: number) => n > 6;
+// Four stand two by two, five and six three by two.
+export const rows = (n: number) =>
+  n < 4 || fanned(n) ? "" : n === 4 ? "rows" : "rows three";
 // Each card leans by how far it lies from the middle.
 export function fan(box: HTMLElement) {
   const lean = () => {

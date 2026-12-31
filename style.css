@@ -521,7 +521,7 @@ p {
 .tarot {
   position: relative;
   display: grid;
-  grid-template-rows: auto 2.6em auto 1.4em;
+  grid-template-rows: auto 2.6em 32px;
   align-content: start;
   justify-items: center;
   gap: 8px;
@@ -533,6 +533,13 @@ p {
   font-size: var(--s);
   padding-top: 6px;
   align-self: center;
+}
+.tarot .how {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 .tarot .last {
   font-weight: 400;
@@ -615,8 +622,8 @@ p {
 .guest .tarot-face {
   --dot: 3px;
 }
-/* Four stand two by two, so each stays as large as three abreast. */
-.four {
+/* Four stand two by two, five and six three by two, all of one size. */
+.rows {
   --wide: clamp(76px, 13.6dvh, 116px);
   grid-auto-flow: row;
   grid-auto-columns: auto;
@@ -625,43 +632,51 @@ p {
   gap: 14px 0;
   padding-top: 14px;
 }
-.four.tall {
+.rows.tall {
   --wide: min(42vw, 176px, 21dvh);
 }
-.four .tarot {
-  width: max(var(--wide), 164px);
-  grid-template-rows: auto auto;
-  grid-template-columns: auto auto;
-  justify-content: center;
-  align-items: center;
-  gap: 4px 8px;
+.rows.three {
+  --wide: min(31vw, 12.2dvh, 118px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 4px;
 }
-.four .tarot-face {
-  grid-column: 1/-1;
-  justify-self: center;
+.rows.three.tall {
+  --wide: min(31vw, 132px);
+}
+.rows .tarot {
+  width: max(var(--wide), 118px);
+  grid-template-rows: auto auto 30px;
+  gap: 4px;
+}
+.rows .tarot-face {
   width: var(--wide);
 }
-.four.tall .tarot-face {
-  height: clamp(140px, 26.4dvh, 226px);
+.rows.tall .tarot-face {
+  height: clamp(130px, 25dvh, 214px);
 }
-.four .tarot strong {
-  padding-top: 4px;
+.rows .tarot strong {
+  padding-top: 6px;
+  white-space: nowrap;
 }
-.four .tarot[aria-pressed="true"] {
+.rows.three .tarot {
+  width: 100%;
+}
+.rows.three .tarot strong {
+  white-space: normal;
+  line-height: 1.15;
+}
+.rows .tarot[aria-pressed="true"] {
   translate: 0 -5px;
 }
-.four + .stand {
-  min-height: 118px;
+/* Free Night has one more line above the cards. */
+.night ~ .rows.tall .tarot-face {
+  height: clamp(120px, 21.5dvh, 186px);
 }
-.four .last {
-  position: absolute;
-  top: 24px;
-  left: 50%;
-  translate: -50% 0;
-  white-space: nowrap;
-  background: #0d1a26e6;
-  border-radius: 8px;
-  padding: 0 8px;
+.night ~ .rows:not(.tall) {
+  --wide: min(31vw, 10.4dvh, 100px);
+}
+.rows + .stand {
+  min-height: 118px;
 }
 .tall + .stand {
   min-height: 0;
@@ -1042,10 +1057,12 @@ p {
   color: var(--ink);
 }
 /* One card in two halves: the same skill with either of its runes. */
+/* Room between the pairs, so they are read as pairs. */
 .halves {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px 8px;
+  gap: 8px;
+  padding-bottom: 6px;
 }
 .both {
   grid-column: 1/-1;
@@ -1060,19 +1077,21 @@ p {
   right: 4px;
 }
 .pick.half {
-  align-content: space-between;
-  padding: 8px;
-  gap: 6px 10px;
+  align-content: start;
+  justify-content: center;
+  padding: 10px 8px 8px;
+  gap: 8px 10px;
   min-height: 0;
 }
 .pick.half .pic {
   width: 48px;
 }
 .pick.half .say {
+  flex: 0 1 auto;
   gap: 0;
 }
-.pick.half .say strong {
-  font-size: var(--s);
+.pick.half .demo {
+  aspect-ratio: 320/144;
 }
 .pick.half .where {
   display: none;

@@ -55,7 +55,17 @@ function pixel(sheet: string, clip: string, scale: number, style = "ico") {
 }
 // Whole multiples of 24 px only, so the pixel icons stay sharp.
 // Skills of later trades, whose numbers start where the runes already are.
-const later: Record<number, string> = { 12: "toll", 13: "drop", 14: "note" };
+const later: Record<number, string> = {
+  12: "toll",
+  13: "drop",
+  14: "note",
+  15: "tick",
+  16: "minute",
+  17: "rewind",
+  18: "thrust",
+  19: "moths",
+  20: "oil",
+};
 export const runeIcon = (i: number, size = 24) => icon(12 + i, size);
 export const skillArt = (id: number, size = 24) =>
   later[id]

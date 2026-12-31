@@ -36,7 +36,15 @@ import {
 } from "./kit.ts";
 import * as gear from "./gear.ts";
 import * as hub from "./hub.ts";
-import { cardOf, fan, fanned, nameOfCard, released, tarot } from "./deck.ts";
+import {
+  cardOf,
+  fan,
+  fanned,
+  nameOfCard,
+  released,
+  rows,
+  tarot,
+} from "./deck.ts";
 import { firstSkill, skillsOf, trades } from "./trades.ts";
 import * as holding from "./hold.ts";
 import { catalog, metWith, nameOfFind } from "./found.ts";
@@ -435,10 +443,10 @@ function trade(lifted = -1) {
     "trade",
     `<article>${bar(T.trade.head)}
 ${tonight < 0 ? "" : `<div class="chips night">${early("night." + tonight) ? `<span class="chip">${nightSign(tonight)}<span>${T.nights[tonight].name}</span></span>` : ""}${nightChips(tonight)}</div>`}
-<div class="hand ${fanned(hand.length) ? "fan" : lifted < 0 ? "tall" : ""} ${hand.length === 4 ? "four" : ""}" style="--frame:url(${new URL(asset("frame.png"), document.baseURI)})">${hand
+<div class="hand ${fanned(hand.length) ? "fan" : lifted < 0 ? "tall" : ""} ${rows(hand.length)}" style="--frame:url(${new URL(asset("frame.png"), document.baseURI)})">${hand
       .map((f) => {
         const { tint, reach } = trades[f.path];
-        return `<button class="tarot card" data-path="${f.path}" aria-pressed="false" aria-label="${nameOfCard(f)}, ${f.name}" style="--c:${tint}">${tarot(f)}<strong>${f.name}</strong><span class="how">${sign(reach)}${sr(T.range[f.path])}</span>${f.path === last ? `<span class="last">${T.trade.last}</span>` : ""}</button>`;
+        return `<button class="tarot card" data-path="${f.path}" aria-pressed="false" aria-label="${nameOfCard(f)}, ${f.name}" style="--c:${tint}">${tarot(f)}<strong>${f.name}</strong><span class="how">${sign(reach)}${sr(T.range[f.path])}${f.path === last ? `<span class="last">${T.trade.last}</span>` : ""}</span></button>`;
       })
       .join("")}</div>
 <div class="stand"><canvas aria-hidden="true"></canvas><div class="about" role="status"></div></div>
@@ -660,7 +668,7 @@ function choose(head: string, note: string, list: Option[], again = false) {
     `<article class="picks">${bar(head, false)}<div class="cards">${list
       .map(
         (o, i) =>
-          `${o.half === 1 ? `<div class="halves"><div class="both">${o.head}<span class="badge">${ic(shapes[o.kind], 20)}${T.kinds[o.kind]}</span></div>` : ""}<button class="card pick ${o.kind} ${o.half ? "half" : ""}" data-hold="card:${i}" ${o.key ? `data-key="${o.key}"` : ""} aria-keyshortcuts="E" aria-description="${plain(o.full)}"><span class="pic">${o.art}</span><span class="say">${o.half ? sr(o.name) : `<strong>${o.name}</strong>`}<span>${o.brief}</span>${o.foot ? `<span class="foot">${o.foot}</span>` : ""}</span>${o.half ? "" : `<span class="badge">${ic(shapes[o.kind], 20)}${T.kinds[o.kind]}</span>`}${
+          `${o.half === 1 ? `<div class="halves"><div class="both">${o.head}<span class="badge">${ic(shapes[o.kind], 20)}${T.kinds[o.kind]}</span></div>` : ""}<button class="card pick ${o.kind} ${o.half ? "half" : ""}" data-hold="card:${i}" ${o.key ? `data-key="${o.key}"` : ""} aria-keyshortcuts="E" aria-description="${plain(o.full)}"><span class="pic">${o.art}</span><span class="say"><strong>${o.name}</strong>${o.half ? sr(o.brief) : `<span>${o.brief}</span>`}${o.foot ? `<span class="foot">${o.foot}</span>` : ""}</span>${o.half ? "" : `<span class="badge">${ic(shapes[o.kind], 20)}${T.kinds[o.kind]}</span>`}${
             o.slots
               ? `<span class="where" aria-hidden="true">${places()
                   .map(
@@ -1081,6 +1089,15 @@ function relicState(): [string, number, boolean, string] {
           false,
           Math.floor(r.charge) + "/" + r.furnaceNeed,
         ];
+  if (r.path === 5) {
+    const n = `${r.posts.length}/${r.postMost}`;
+    return [n, r.charge / C.poles.step, r.lines.length > 0, n];
+  }
+  if (r.path === 4) {
+    const u = Math.min(1, r.charge / r.watchEvery),
+      left = Math.max(0, Math.ceil(r.watchEvery - r.charge));
+    return [String(left), u, u > 0.86, T.seconds(left)];
+  }
   if (r.path === 3) {
     const n = Math.floor((100 * r.charge) / r.bellNeed);
     return r.tolls.length
@@ -1127,6 +1144,20 @@ function relicView(back: () => void = play) {
         C.bell.crowd,
         Math.round(100 * (r.is(3, 1) ? C.branch.back.echo : C.bell.echo)),
         0,
+        0,
+        0,
+      ),
+      T.relicHow[4](
+        Math.round(r.watchEvery * 10) / 10,
+        Math.round(100 * (r.is(4, 1) ? C.branch.deep.slow : C.watch.slow)),
+        Math.round(100 * (r.is(4, 1) ? C.branch.deep.keep : C.watch.keep)),
+        0,
+        0,
+      ),
+      T.relicHow[5](
+        r.postMost,
+        Math.round(100 * (r.is(5, 0) ? C.branch.closed.hold : C.poles.hold)),
+        r.postLast,
         0,
         0,
       ),

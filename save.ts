@@ -253,7 +253,7 @@ export const met = (s: Save, path: number) => {
   return after === undefined || cleared(s, keyOf(after));
 };
 export const muster = (s: Save) =>
-  (company.size = trades.filter((_, i) => met(s, i)).length);
+  (company.met = trades.flatMap((_, i) => (met(s, i) ? [i] : [])));
 export const keep = (s: Save) => {
   muster(s);
   put(key, JSON.stringify(s));

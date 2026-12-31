@@ -1034,3 +1034,50 @@ Before this round the same test gave 40%, 11% and 19% at fog 2 to 5.
 
 Weak points: strong players still clear most stages at the first try. Cobble
 Chimes does the least of the eight engines, about an eighth of all damage.
+
+## Six characters: the Clockmaker and the Lamplighter
+
+- X, the Clockmaker joins after 1-5: "Slows the street, then lets the stolen
+  seconds strike at once." The Backward Watch slows who is near, keeps part of
+  each blow landed there and gives all of it back when its hand is at twelve.
+- IX, the Lamplighter joins after 3-5: "Lights lamps and fights from the ground
+  between them." Walking leaves lamps, and the lines that join them burn and hold.
+- One newcomer for each district: 1-5, 2-5 (Bell Ringer), 3-5.
+- Four cards stand two by two, five and six three by two, more become the fan.
+  "Last played" stands under the card. Rune halves say one word under a picture
+  twice as high; what the rune does is said when held.
+- From 2-2 on, who has not been touched for 20 seconds is hunted: two packs close
+  in from both sides of the way ahead. One hit ends the hunt. Ordinary contact in
+  districts 2 and 3 hurts less than before in return.
+
+Scripted players, same gear, first tries, districts 2 and 3:
+
+| Trade          | Fog 1 | Fog 2-5 | Standing still falls at the latest |
+| -------------- | ----- | ------- | ---------------------------------- |
+| Chimney Sweep  | 74%   | 48%     | 42 s                               |
+| Mirror Maker   | 73%   | 51%     | 38 s                               |
+| Letter Carrier | 79%   | 47%     | 38 s                               |
+| Bell Ringer    | 81%   | 52%     | 41 s                               |
+| Clockmaker     | 80%   | 52%     | 39 s                               |
+| Lamplighter    | 81%   | 50%     | 36 s                               |
+
+Tools: `node still.mjs` stands still with everybody. `REAL=1 LOW=3 node
+career.mjs` and `HIGH=1 node career.mjs` give the table above in a minute each.
+
+### Pictures still to be drawn
+
+Files of the same name and size replace the placeholders. No code changes.
+
+| File                                                    | Size    |
+| ------------------------------------------------------- | ------- |
+| `public/clock.png`, `public/lamp.png`                   | 260x390 |
+| `public/portrait-clock-calm.png`, `-hurt.png`           | 200x260 |
+| `public/portrait-lamp-calm.png`, `-hurt.png`            | 200x260 |
+| `public/portrait-clock-calm-face.png`, `-hurt-face.png` | 96x96   |
+| `public/portrait-lamp-calm-face.png`, `-hurt-face.png`  | 96x96   |
+
+Walkers go at the end of `public/sprites.png` (64x64 cells, 10 in a row) and into
+`sprites.json`: `clock.<way>.<move>` and `lamp.<way>.<move>` for the ways south,
+north, east, west and the moves idle (2 frames, 540 ms, loop), walk (4, 120 ms,
+loop), hit (2, 95 ms), defeat (2, 210 ms). That is 40 frames each. They show up as
+soon as `<name>.south.idle` exists; the plain walker stands in until then.

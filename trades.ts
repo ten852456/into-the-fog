@@ -19,7 +19,12 @@ export type Trade = {
   proves: string;
   tint: string;
   // How it fights, as one sign.
-  reach: "trade.close" | "trade.defence" | "trade.long" | "trade.wave";
+  reach:
+    | "trade.close"
+    | "trade.defence"
+    | "trade.long"
+    | "trade.wave"
+    | "trade.lamp";
   // Stage whose first clear brings this trade, counted from 0. Without one it is
   // there from the start.
   after?: number;
@@ -85,6 +90,38 @@ export const trades: Trade[] = [
     after: 9,
     feel: "Mirror",
     aura: ["wave", "#ffe0a3", "#e0a45a77"],
+  },
+  {
+    arcana: 10,
+    art: "clock",
+    focus: 46,
+    tool: "watch",
+    swing: "tick",
+    // The plain walker stands in until sprites.png has this one.
+    hero: "clock",
+    skills: [15, 16, 17],
+    proves: "s2",
+    tint: "#9fc4e8",
+    reach: "trade.close",
+    after: 4,
+    feel: "Mirror",
+    aura: ["mirror", "#d7ecff", "#6f9cc877"],
+  },
+  {
+    arcana: 9,
+    art: "lamp",
+    focus: 50,
+    tool: "pole",
+    swing: "pole",
+    // The plain walker stands in until sprites.png has this one.
+    hero: "lamp",
+    skills: [18, 19, 20],
+    proves: "s0",
+    tint: "#ffb35c",
+    reach: "trade.lamp",
+    after: 14,
+    feel: "Sweep",
+    aura: ["ember", "#ffe0a3", "#ff9a4a66"],
   },
 ];
 // Skills every trade can learn.

@@ -285,10 +285,17 @@ function career(name, seed) {
       tries: {},
     };
   s.last = path;
-  for (let level = 0; level < town + floors; level++) {
+  // Somebody not met yet is played by one of the first three until they join.
+  const who = () => (s.last = saves.met(s, path) ? path : path % 3);
+  // TO=6 stops after that many stages, for a close look at the early ones.
+  for (
+    let level = 0;
+    level < Math.min(town + floors, Number(process.env.TO || 1e9));
+    level++
+  ) {
     const st = stage(level);
     for (let i = 1; ; i++) {
-      const run = once(s, st, path, players[name], log);
+      const run = once(s, st, who(), players[name], log);
       log.runs.push(run);
       tidy(s, log);
       if (run.won || i >= most) {
@@ -306,7 +313,7 @@ function career(name, seed) {
         const st = stage(level, n);
         if (saves.rankOpen(s, level) < n) continue;
         for (let i = 1; ; i++) {
-          const run = once(s, st, path, players[name], log);
+          const run = once(s, st, who(), players[name], log);
           log.runs.push(run);
           tidy(s, log);
           if (run.won || i >= 8) {
@@ -358,17 +365,27 @@ function high(name, path, branch, tries) {
         for (let slot = 0; slot < 3; slot++) {
           const i = gear.make(lv, 1, 2, slot);
           Object.assign(i, {
-            rarity: rank > 1 ? 3 : 1,
-            plus: rank > 1 ? 7 : 5,
-            // No line here helps one trade more than another.
-            lines: [],
+            // REAL=1: what players really wear by then, lines and all.
+            rarity: rank > 1 ? 3 : process.env.REAL ? 2 : 1,
+            plus: rank > 1 || process.env.REAL ? 7 : 5,
+            // Otherwise no line helps one trade more than another.
+            lines: process.env.REAL ? i.lines : [],
           });
           saves.stow(s, i);
           saves.wear(s, i.id);
         }
         const log = { branch, minutes: 0, earned: 0, repeats: 0 },
           r = once(s, st, path, players[name], log);
-        runs.push([path, branch, rank, level, Number(r.won), r.power, r.cause]);
+        runs.push([
+          path,
+          branch,
+          rank,
+          level,
+          Number(r.won),
+          r.power,
+          r.cause,
+          name,
+        ]);
       }
   return runs;
 }
@@ -387,7 +404,7 @@ const jobs =
               ]),
         ),
       )
-    : Object.keys(players).flatMap((name) =>
+    : (process.env.WHO?.split(",") ?? Object.keys(players)).flatMap((name) =>
         Array.from({ length: careers }, (_, i) => [name, i + 1]),
       );
 if (!isMainThread) {
@@ -433,6 +450,10 @@ if (!isMainThread) {
         );
       }),
     );
+    for (const who of ["weak", "average", "strong"])
+      console.log(
+        `| ${who} | ${Array.from({ length: 10 }, (_, i) => `${stage(i + 5).key} ${won(all.flat().filter((r) => r[7] === who && r[3] === i + 5))}`).join(" | ")} | all ${won(all.flat().filter((r) => r[7] === who))} |`,
+      );
     process.exit();
   }
   process.env.TUNER

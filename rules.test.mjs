@@ -391,12 +391,14 @@ test("level III adds behaviour, not only damage", () => {
       r.cast(s);
       const waiting = [r.pending.length, r.hits[0]?.radius];
       const first = r.mobs.map((m) => [Math.round(m.x), Math.round(m.y)]);
-      wait(r, 0.8);
+      // Later than the short form of anything that takes its time.
+      wait(r, s.id === 16 ? 1.2 : 0.8);
       return JSON.stringify([
         waiting,
         r.hits.length,
         first,
         !!r.cloud,
+        r.zones.length,
         r.reactions,
         r.mobs.map((m) => m.hp < 90000),
       ]);
@@ -1081,4 +1083,208 @@ test("the bell ringer's skills keep a beat, ring twice and stay behind", () => {
   n.p = { x: 400, y: 0 };
   wait(n, 1);
   assert.ok(foe.hp < 90000);
+});
+
+test("the watch slows who is near, keeps part of each blow and gives it all back at once", () => {
+  const near = quiet(4);
+  near.mobs = [mob(0, 100, 0, 90000), mob(0, 700, 0, 90000)];
+  const [a, b] = near.mobs,
+    from = [dist(a, near.p), dist(b, near.p)];
+  near.charge = -99;
+  wait(near, 1);
+  assert.ok(from[0] - dist(a, near.p) < (from[1] - dist(b, near.p)) * 0.85);
+  const r = quiet(4),
+    foe = mob(0, 100, 0, 9e6),
+    away = mob(0, 600, 0, 9e6);
+  r.mobs = [foe, away];
+  r.deal(away, 5000, r.skills[0] ?? skill(15));
+  assert.equal(r.stored, 0);
+  r.deal(foe, 5000, skill(15));
+  assert.ok(r.stored > 0);
+  const kept = r.stored,
+    hp = foe.hp;
+  r.charge = r.watchEvery - 0.01;
+  r.relicStep(0.02);
+  assert.equal(r.stored, 0);
+  // Shared by at least a few, so one enemy never takes all of it.
+  assert.ok(hp - foe.hp >= kept / C.watch.share);
+  assert.equal(away.hp, 9e6 - (9e6 - away.hp));
+  // With nobody about the hand waits.
+  const idle = quiet(4);
+  idle.mobs = [];
+  idle.charge = 99;
+  idle.relicStep(0.02);
+  assert.ok(idle.charge > 90);
+  const upright = Object.assign(quiet(4), { branch: 0 }),
+    turned = Object.assign(quiet(4), { branch: 1 });
+  assert.ok(upright.watchEvery < idle.watchEvery);
+  assert.ok(turned.watchEvery > idle.watchEvery);
+  assert.ok(turned.furnaceNeed && upright.is(4, 0));
+});
+test("the clockmaker's skills come twice, stop a crowd and strike where one stood", () => {
+  const t = quiet(4);
+  t.charge = -99;
+  t.mobs = [mob(0, 150, 0, 90000)];
+  t.cast(skill(15));
+  const tick = 90000 - t.mobs[0].hp;
+  wait(t, 0.7);
+  assert.ok(90000 - t.mobs[0].hp >= tick * 2.9);
+  const m = quiet(4);
+  m.charge = -99;
+  m.mobs = [mob(0, 200, 0, 90000)];
+  m.cast(skill(16));
+  assert.ok(m.has(m.mobs[0].still));
+  const first = m.mobs[0].hp;
+  wait(m, 1.1);
+  assert.ok(m.mobs[0].hp < first);
+  // Rewind reaches a place already left, and nothing where nobody stood.
+  const w = quiet(4);
+  w.charge = -99;
+  for (let i = 0; i < 40; i++) w.step(0.05, 1, 0);
+  const back = mob(0, w.placeAt(1.26).x, 0, 90000),
+    ahead = mob(0, w.p.x + 260, 0, 90000);
+  w.mobs = [back, ahead];
+  w.cast(skill(17));
+  wait(w, 0.5);
+  assert.ok(back.hp < 90000);
+  assert.equal(ahead.hp, 90000);
+});
+test("the pendulum passes on both sides, midnight stops everyone first", () => {
+  const p = pairUp(8);
+  p.charge = -999;
+  p.bind(8);
+  const sides = [mob(0, 210, 0, 90000), mob(0, -210, 0, 90000)],
+    over = mob(0, 0, 330, 90000);
+  sides.forEach((m) => (m.still = 1e9));
+  over.still = 1e9;
+  p.skills = [];
+  p.mobs = [...sides, over];
+  wait(p, 3);
+  assert.ok(sides.every((m) => m.hp < 90000));
+  assert.equal(over.hp, 90000);
+  const n = pairUp(9);
+  n.charge = -999;
+  n.bind(9);
+  n.skills = [];
+  n.mobs = [mob(0, 180, 0, 90000)];
+  wait(n, 0.6);
+  assert.ok(n.has(n.mobs[0].still));
+  assert.equal(n.mobs[0].hp, 90000);
+  wait(n, 1.1);
+  assert.ok(n.mobs[0].hp < 90000);
+  assert.ok(n.engineRest > 0.4);
+});
+
+// Lamps at these places, lit one after the other.
+const lit = (branch, spots) => {
+  const r = quiet(5);
+  r.branch = branch;
+  r.posts = spots.map(([x, y]) => ({ x, y, at: r.t, until: r.t + r.postLast }));
+  return r;
+};
+test("lamps are lit by walking, go out in turn, and join only when near", () => {
+  const r = quiet(5);
+  wait(r, 4);
+  assert.equal(r.posts.length, 0);
+  for (let i = 0; i < 300; i++) r.step(0.02, 1, 0);
+  assert.ok(r.posts.length >= 3 && r.posts.length <= C.poles.most);
+  const gap = dist(r.posts[0], r.posts[1]);
+  assert.ok(Math.abs(gap - C.poles.step) < 12, String(gap));
+  assert.equal(r.lines.length, r.posts.length - 1);
+  const first = r.posts[0];
+  wait(r, C.poles.last + 0.5);
+  assert.ok(!r.posts.includes(first));
+  const far = lit(-1, [
+    [0, 0],
+    [C.poles.link + 5, 0],
+  ]);
+  assert.equal(far.lines.length, 0);
+  const more = quiet(5);
+  more.kit = { ...more.kit, owns: [11] };
+  assert.equal(more.postMost, C.poles.most + 1);
+});
+test("a line between lamps burns and holds who crosses it, and nobody else", () => {
+  const spots = [
+      [0, -150],
+      [200, -150],
+      [200, 60],
+    ],
+    r = lit(-1, spots),
+    on = mob(0, 100, -150, 90000),
+    off = mob(0, 100, -60, 90000);
+  r.mobs = [on, off];
+  r.relicStep(0.02);
+  assert.ok(on.hp < 90000 && r.has(on.burn));
+  assert.equal(off.hp, 90000);
+  assert.ok(r.held.has(on) && !r.held.has(off));
+  // Not every frame: a line touches the same enemy again only after a while.
+  const hp = on.hp;
+  r.relicStep(0.02);
+  assert.equal(on.hp, hp);
+  // Upright closes the ring, so the side from the last lamp to the first burns.
+  const across = mob(0, 100, -45, 90000),
+    ring = lit(0, spots);
+  ring.mobs = [across];
+  ring.relicStep(0.02);
+  assert.equal(ring.lines.length, 3);
+  assert.ok(across.hp < 90000);
+  // Reversed: a lamp that goes out bursts.
+  const turned = lit(1, [[300, 0]]),
+    by = mob(0, 340, 0, 90000);
+  turned.mobs = [by];
+  turned.relicStep(0.02);
+  assert.equal(by.hp, 90000);
+  turned.t = turned.posts[0].until + 0.01;
+  turned.relicStep(0.02);
+  assert.ok(by.hp < 90000);
+  assert.ok(turned.postLast < ring.postLast);
+});
+test("the lamplighter's skills thrust, fly from every lamp and burn the way", () => {
+  const p = quiet(5);
+  p.mobs = [mob(0, 60, 0, 90000), mob(0, 170, 0, 90000), mob(0, -90, 0, 90000)];
+  p.cast(skill(18));
+  // The whole length is struck, whoever was aimed at.
+  assert.ok(p.mobs[0].hp < 90000 && p.mobs[1].hp < 90000);
+  assert.equal(p.mobs[2].hp, 90000);
+  assert.ok(p.mobs[0].x > 60);
+  const m = lit(-1, [
+    [400, 0],
+    [-400, 0],
+  ]);
+  m.mobs = [mob(0, 500, 0, 90000), mob(0, -500, 0, 90000)];
+  m.cast(skill(19));
+  assert.ok(m.mobs.every((v) => v.hp < 90000));
+  const o = quiet(5);
+  o.cast(skill(20));
+  o.mobs = [mob(0, 30, 0, 90000)];
+  wait(o, 1);
+  assert.ok(o.mobs[0].hp < 90000);
+});
+test("the lighthouse stays at the newest lamp, the running flame needs lamps", () => {
+  const l = pairUp(10);
+  l.bind(10);
+  l.skills = [];
+  l.posts = [{ x: 500, y: 0, at: l.t, until: l.t + 99 }];
+  const near = mob(0, 700, 0, 90000),
+    here = mob(0, 0, 200, 90000);
+  near.still = here.still = 1e9;
+  l.mobs = [near, here];
+  wait(l, 2.2);
+  assert.ok(near.hp < 90000);
+  assert.equal(here.hp, 90000);
+  const f = pairUp(11);
+  f.bind(11);
+  f.skills = [];
+  const by = mob(0, 300, 10, 90000);
+  by.still = 1e9;
+  f.mobs = [by];
+  wait(f, 2);
+  assert.equal(by.hp, 90000);
+  assert.equal(f.engineRest, 1);
+  f.posts = [
+    { x: 200, y: 0, at: f.t, until: f.t + 99 },
+    { x: 400, y: 0, at: f.t, until: f.t + 99 },
+  ];
+  wait(f, 1.5);
+  assert.ok(by.hp < 90000);
 });

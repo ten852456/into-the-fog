@@ -60,6 +60,7 @@ const calm = (level = 0, kit = undefined) => {
   r.startled = 9;
   // These tests hold the walker still for other reasons.
   r.stood = 1e9;
+  r.nextFlank = 1e9;
   r.anchor = { x: 0, y: 0 };
   r.skills = [];
   return r;
@@ -611,7 +612,7 @@ test("a version 2 save turns its thick fog into ranks and loses nothing", () => 
   const s = saves.read(JSON.stringify(old));
   assert.deepEqual(
     [s.coins, s.scrap, s.worn, s.memories, s.trade],
-    [77, 9, [0, 4, 0], [2], [10, 20, 30, 0]],
+    [77, 9, [0, 4, 0], [2], [10, 20, 30, 0, 0, 0]],
   );
   assert.equal(s.items[0].own, -1);
   assert.equal(saves.rankOpen(s, 0), 4);
@@ -892,7 +893,10 @@ test("damaged version 2 saves are repaired, not trusted", () => {
     [s.worn, s.memories, Object.keys(s.stages)],
     [[0, 0, 3], [2], ["1-1"]],
   );
-  assert.deepEqual([s.offer, s.live, s.begin], [null, null, [3, 6, 9, 12]]);
+  assert.deepEqual(
+    [s.offer, s.live, s.begin],
+    [null, null, [3, 6, 9, 12, 15, 18]],
+  );
   assert.equal(s.next, 5);
   assert.equal(s.pity.length, 9);
   assert.deepEqual(saves.read(JSON.stringify(s)), s);
@@ -1411,7 +1415,7 @@ test("hordes come twice, three times before a boss, with a warning and a breath"
       tune(st);
       const r = new Run(0, 3, -1, st);
       r.skills = [];
-      r.readyAt = r.nextSteam = 9e9;
+      r.readyAt = r.nextSteam = r.nextFlank = 9e9;
       const heard = [],
         came = [];
       let last;
@@ -1597,7 +1601,7 @@ test("a discovery is made once, by the thing itself", () => {
 
 test("standing still loses fast with every trade, a walker hardly notices", () => {
   for (const level of [0, 1, 2, 3, 4])
-    for (const path of [0, 1, 2]) {
+    for (const path of T.trades.keys()) {
       const died = [],
         early = [],
         walked = [];
@@ -1634,7 +1638,7 @@ test("standing still loses fast with every trade, a walker hardly notices", () =
       const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length,
         tag =
           stage(level).key + " " + T.trades[path] + " " + died.map(Math.round);
-      assert.ok(Math.max(...died) < (level ? 46 : 50), tag);
+      assert.ok(Math.max(...died) < 55, tag);
       // The first seconds are free, the rest is not.
       assert.ok(mean(early) > 0.72, tag + " calm " + mean(early));
       assert.ok(mean(died) > 15, tag);
@@ -1680,7 +1684,7 @@ test("the bell ringer joins with the second district and is never promised", asy
   const { company, star } = await import("./stages.ts"),
     s = saves.read(null);
   saves.muster(s);
-  assert.equal(company.size, 3);
+  assert.deepEqual(company.met, [0, 1, 2]);
   for (let i = 0; i < 15; i++) assert.ok(star(i).trade < 3);
   // Somebody never met cannot be the last one played.
   assert.equal(saves.read(JSON.stringify({ ...s, last: 3 })).last, 0);
@@ -1693,9 +1697,37 @@ test("the bell ringer joins with the second district and is never promised", asy
     left: 40,
   });
   saves.muster(s);
-  assert.equal(company.size, 4);
+  assert.ok(company.met.includes(3));
   assert.equal(star(8).trade, 3);
   assert.ok([6, 7].includes(star(8).own));
   assert.equal(saves.read(JSON.stringify({ ...s, last: 3 })).last, 3);
-  company.size = 3;
+  company.met = [0, 1, 2];
 });
+
+test("two packs hunt whoever stays untouched, from the second district on", () =>
+  seeded(23, () => {
+    const hunt = (level, stung) => {
+      const r = calm(level);
+      Object.assign(r, { t: 80, nextFlank: 0, stung, p: { x: 0, y: 0 } });
+      r.velocity = { x: 100, y: 0 };
+      r.mobs = [];
+      r.flankStep();
+      return r;
+    };
+    assert.equal(hunt(4, 0).mobs.length, 0);
+    assert.equal(hunt(7, 79).mobs.length, 0);
+    const r = hunt(7, 0),
+      above = r.mobs.filter((m) => m.y < 0).length;
+    assert.ok(r.mobs.length >= C.flank.size[0] * 2);
+    // One pack on each side of the way ahead, never one behind the walker's back.
+    assert.equal(above * 2, r.mobs.length);
+    assert.ok(r.mobs.every((m) => Math.abs(m.y) > 200));
+    // Walking on, a walker is out of their way before they meet.
+    assert.ok(C.speed > C.flank.speed);
+    // The longer untouched, the larger.
+    const soon = hunt(7, 80 - C.flank.calm - 1);
+    assert.ok(soon.mobs.length < r.mobs.length);
+    // Not twice at once.
+    r.flankStep();
+    assert.equal(r.mobs.length, above * 2);
+  }));

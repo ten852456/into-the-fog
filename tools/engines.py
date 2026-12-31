@@ -1,4 +1,4 @@
-# Draws the eight bound engines for cards and the skill bar, 48 x 48 each.
+# Draws the twelve bound engines for cards and the skill bar, 48 x 48 each.
 #   python tools/engines.py     (needs Pillow; writes public/engines.png and .json)
 import json, math
 from PIL import Image, ImageDraw
@@ -209,8 +209,77 @@ def cobbles():
     return im
 
 
-names = ["wheel", "snow", "chime", "lantern", "train", "candles", "peal", "cobbles"]
-drawn = (wheel, snow, chime, lantern, train, candles, peal, cobbles)
+def clockface(d, x, y, r, hands, face=W):
+    d.ellipse([x - r, y - r, x + r, y + r], fill=G)
+    d.arc([x - r, y - r, x + r, y + r], 170, 290, fill=Y, width=2)
+    k = r - 3
+    d.ellipse([x - k, y - k, x + k, y + k], fill=face)
+    for i in range(12):
+        a = i * math.pi / 6
+        d.point([(x + math.cos(a) * (k - 1.5), y + math.sin(a) * (k - 1.5))], fill=B)
+    for i, j, w in hands:
+        d.line([(x, y), (x + i * k, y + j * k)], fill=INK, width=w)
+
+
+def pendulum():
+    im, d = pen()
+    # A clock case at the top, its weight far out to one side, and where it was.
+    d.rectangle([17, 2, 31, 6], fill=B)
+    d.rectangle([17, 2, 31, 3], fill=G)
+    for x, y, c in ((9, 31, SMOKE[1]), (16, 38, SMOKE[2])):
+        d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=c)
+    d.line([(24, 6), (37, 33)], fill=G, width=3)
+    d.line([(23, 6), (36, 33)], fill=Y, width=1)
+    d.ellipse([29, 27, 46, 44], fill=G)
+    d.ellipse([31, 28, 43, 40], fill=Y)
+    d.ellipse([34, 31, 38, 35], fill=W)
+    return outline(im)
+
+
+def midnight():
+    im, d = pen()
+    clockface(d, 24, 26, 18, ((0, -0.85, 3), (0, -0.6, 3)), face=NIGHT)
+    d.line([(24, 26), (24, 13)], fill=W, width=2)
+    d.arc([14, 16, 34, 36], 300, 60, fill=BLUE, width=2)
+    im = outline(im)
+    d = ImageDraw.Draw(im)
+    for x, y in ((6, 8), (42, 8), (4, 40), (44, 41)):
+        d.rectangle([x - 2, y, x + 2, y], fill=ICE)
+        d.rectangle([x, y - 2, x, y + 2], fill=ICE)
+    return im
+
+
+def lighthouse():
+    im, d = pen()
+    d.polygon([(24, 13), (47, 4), (47, 22)], fill=Y)
+    d.polygon([(24, 13), (47, 9), (47, 17)], fill=W)
+    d.polygon([(24, 13), (2, 8), (2, 18)], fill=G)
+    d.rectangle([20, 20, 27, 43], fill=D)
+    d.rectangle([20, 20, 22, 43], fill=B)
+    d.rectangle([15, 42, 32, 45], fill=B)
+    d.rectangle([17, 7, 30, 20], fill=G)
+    d.rectangle([19, 9, 28, 18], fill=W)
+    d.polygon([(15, 7), (32, 7), (24, 1)], fill=B)
+    return outline(im)
+
+
+def running():
+    im, d = pen()
+    # A line of small lamps and one flame running along it.
+    pts = ((6, 38), (17, 25), (31, 29), (42, 13))
+    for a, b in zip(pts, pts[1:]):
+        d.line([a, b], fill=RED, width=4)
+        d.line([a, b], fill=Y, width=1)
+    for x, y in pts:
+        d.rectangle([x - 1, y, x + 1, y + 9], fill=D)
+        d.rectangle([x - 3, y - 4, x + 3, y + 2], fill=G)
+        d.rectangle([x - 1, y - 2, x + 1, y + 1], fill=W)
+    flame(d, 24, 23, 6)
+    return outline(im)
+
+
+names = ["wheel", "snow", "chime", "lantern", "train", "candles", "peal", "cobbles", "pendulum", "midnight", "lighthouse", "running"]
+drawn = (wheel, snow, chime, lantern, train, candles, peal, cobbles, pendulum, midnight, lighthouse, running)
 out = Image.new("RGBA", (48 * len(drawn), 48))
 for i, fn in enumerate(drawn):
     out.paste(fn(), (i * 48, 0))

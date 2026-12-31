@@ -204,6 +204,29 @@ export const C = {
     echo: 0.7,
     push: 95,
   },
+  // The watch: how near and how much slower, the share of blows it keeps, and how
+  // often its hand is back at twelve. What it kept is shared by all it reaches.
+  watch: {
+    near: 150,
+    slow: 0.28,
+    keep: 0.4,
+    every: 6,
+    radius: 245,
+    damage: 40,
+    share: 5,
+  },
+  // The lamps: one for every `step` walked, at most `most`, each for `last`
+  // seconds. Two lit one after the other are joined when within `link`.
+  poles: {
+    step: 120,
+    most: 5,
+    last: 13,
+    link: 330,
+    wide: 30,
+    every: 0.4,
+    damage: 26,
+    hold: 0.45,
+  },
   stamp: {
     near: 300,
     every: 1.15,
@@ -263,6 +286,12 @@ export const C = {
     [46, 1.15, 0, 182, "#ffd592"],
     [50, 1.2, 300, 86, "#f2b36b"],
     [78, 1.35, 0, 160, "#ffe9c4"],
+    [34, 0.98, 275, 50, "#d7ecff"],
+    [64, 1.6, 265, 100, "#9fc4e8"],
+    [58, 1.35, 0, 104, "#bfe3ff"],
+    [56, 1.05, 205, 30, "#ffb35c"],
+    [40, 1.2, 0, 46, "#ffe0a3"],
+    [30, 1.25, 0, 78, "#ff9a4a"],
   ] as const,
   // Bound engines: two finished skills of one trade become a single machine.
   // `damage` is one touch before level and power. `parts` are skill numbers.
@@ -356,12 +385,54 @@ export const C = {
     {
       path: 3,
       parts: [1, 14],
-      damage: 440,
+      damage: 560,
       color: "#cfe9df",
-      every: 1.4,
+      every: 1.15,
       past: 60,
-      radius: 112,
+      radius: 130,
       most: 10,
+    },
+    // Street Pendulum: a weight on a long rod, across the walker and back.
+    {
+      path: 4,
+      parts: [15, 17],
+      damage: 210,
+      color: "#bfe3ff",
+      far: 235,
+      radius: 92,
+      turn: 2.5,
+      again: 0.5,
+    },
+    // Second Midnight: all stop, and then all are struck.
+    {
+      path: 4,
+      parts: [2, 16],
+      damage: 800,
+      color: "#9fc4e8",
+      every: 7,
+      radius: 310,
+      wait: 1,
+    },
+    // Street Lighthouse: two beams turning at the newest lamp.
+    {
+      path: 5,
+      parts: [18, 19],
+      damage: 165,
+      color: "#ffe0a3",
+      long: 330,
+      wide: 30,
+      turn: 1.7,
+      again: 0.4,
+    },
+    // Running Flame: along the lamps in the order they were lit, then home.
+    {
+      path: 5,
+      parts: [0, 20],
+      damage: 480,
+      color: "#ff9a4a",
+      speed: 640,
+      wide: 66,
+      wait: 0.35,
     },
   ] as EngineSpec[],
   // Stoke: a felled giant or visiting boss leaves embers, and one of three
@@ -385,7 +456,7 @@ export const C = {
   // A skill's last level shows both runes that suit it, half a card each. Off,
   // the rune is dealt and the card shows which.
   twoRunes: true,
-  stoke: { burn: [9, 8, 36, 5], stage: 2, free: 3 },
+  stoke: { burn: [9, 8, 36, 5, 6, 14], stage: 2, free: 3 },
   levelGain: 0.32,
   // Pulling stops this far from the walker so a crowd never lands on top.
   pullStop: 110,
@@ -410,7 +481,7 @@ export const C = {
   },
   cloud: { seconds: 3.4, radius: 92, most: 150, grow: 6, burst: 66 },
   // Which state each skill brings. 0 fire, 1 bell, 2 soot, 3 shard, 4 mark, 5 none.
-  touch: [0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5, 1, 3, 1],
+  touch: [0, 1, 2, 2, 2, 0, 3, 3, 4, 4, 4, 5, 1, 3, 1, 4, 1, 3, 0, 4, 0],
   // The two runes that suit each skill. What each pair does is in the text.
   fits: [
     [0, 1],
@@ -428,6 +499,12 @@ export const C = {
     [2, 4],
     [0, 1],
     [3, 5],
+    [1, 4],
+    [3, 5],
+    [2, 4],
+    [0, 3],
+    [4, 5],
+    [2, 3],
   ],
   rune: {
     split: 0.8,
@@ -461,6 +538,10 @@ export const C = {
     },
     chain: { count: 3, share: 0.95, reach: 200 },
     full: { need: 27, radius: 1.25, push: 1.7 },
+    closed: { hold: 0.6, damage: 1.3, link: 1.5 },
+    burst: { last: 7, radius: 130, damage: 3.2 },
+    quick: { every: 4.4, radius: 1.3, damage: 1.7 },
+    deep: { slow: 0.42, keep: 0.6, every: 7.5 },
     back: { pull: 0.55, echo: 1.7, push: 1.7 },
   },
   // Harm shrugged off after choosing, for each trade and branch. Below 0 hurts more.
@@ -469,11 +550,13 @@ export const C = {
     [0.24, 0.2],
     [0.3, 0.14],
     [0.2, 0.24],
+    [0.3, 0.2],
+    [0.2, 0.2],
   ],
   // In story stages before the branch is known, so no trade starts behind.
-  storyArmor: [0.62, 0.28, 0.36, 0.36],
+  storyArmor: [0.62, 0.28, 0.36, 0.36, 0.36, 0.36],
   // The same for damage, until the path is chosen.
-  storyDamage: [0.92, 1.3, 1.7, 1.3],
+  storyDamage: [0.92, 1.3, 1.7, 1.3, 1.3, 1.3],
   // Stronger object from `wake` on. A startled crowd arrives `before` seconds
   // ahead, then one wave of light hits everything within `reach`.
   woken: {
@@ -556,8 +639,8 @@ export const C = {
   // longer between two blocks, or it never loses.
   free: {
     health: 1.4,
-    bite: [1.4, 2.1, 1.1, 1.05],
-    force: [1.1, 0.4, 1.45, 1.95],
+    bite: [1.4, 2.1, 1.1, 1.05, 1.6, 1.7],
+    force: [1.1, 0.4, 1.45, 2.05, 0.55, 0.85],
     block: 1.9,
   },
   swarm: {
@@ -611,13 +694,13 @@ export const C = {
     rushFade: 1.5,
     haste: 0.1,
     // Width of every skill, and shots more at a time, for each trade.
-    reach: [1.15, 1.4, 1.85, 1.6],
-    shots: [0, 2, 2, 2],
+    reach: [1.15, 1.4, 1.85, 1.6, 1.3, 1.35],
+    shots: [0, 2, 2, 2, 2, 1],
     // Strength of everything a trade deals here, and what each fog level adds.
     // Tough enemies ask more of a trade that strikes many weakly.
     // The first district teaches, so it has none of this.
-    force: [1, 1.3, 1.75, 1.75],
-    rise: [0, 0.2, 0.05, -0.08],
+    force: [1, 1.65, 1.82, 1.35, 0.68, 0.84],
+    rise: [0.02, 0.23, 0.05, -0.12, -0.13, 0.03],
     // Share of the healing a new level gives in the stages.
     heal: 0.35,
     // How often each kind turns up among those a stage has.
@@ -645,6 +728,23 @@ export const C = {
   },
   // The Street Wakes: a horde with one clear shape. Times in seconds from the
   // start. A warning by mood only, the shape, then a breath without newcomers.
+  // From 2-2 on: whoever has not been touched for `calm` seconds
+  // is hunted. Two packs close in from both sides of where the walker is going,
+  // larger the longer it lasts, and tough enough to arrive. One hit and it is off.
+  flank: {
+    level: 6,
+    start: 24,
+    calm: 20,
+    full: 20,
+    every: 4,
+    size: [13, 38],
+    from: 330,
+    speed: 135,
+    lead: 1.3,
+    seconds: 3.4,
+    apart: 24,
+    health: 7,
+  },
   horde: {
     at: [60, 126],
     late: [60, 132, 205],

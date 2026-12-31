@@ -53,12 +53,18 @@ export const catalog = (): Entry[] => [
     line: v[1],
   })),
   // Only of trades already met, so nobody is promised.
-  ...T.engines.slice(0, company.size * 2).map(([name, does, fault], i) => ({
-    key: "e" + i,
-    art: engineArt(i),
-    name,
-    line: `${does}. ${fault}`,
-  })),
+  ...T.engines.flatMap(([name, does, fault], i) =>
+    company.met.includes(C.engines[i].path)
+      ? [
+          {
+            key: "e" + i,
+            art: engineArt(i),
+            name,
+            line: `${does}. ${fault}`,
+          },
+        ]
+      : [],
+  ),
 ];
 // A rune on one skill is remembered too, but has no page of its own.
 export const nameOfFind = (key: string) => catalog().find((v) => v.key === key);

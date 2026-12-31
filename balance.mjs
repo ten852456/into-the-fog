@@ -22,7 +22,7 @@ const seeds = Number(process.argv[2] || 12),
   minutes = Number(process.argv[4] || 5);
 if (minutes !== 5) setMinutes(minutes);
 const styles = { idle: () => ({ x: 0, y: 0 }), circle, dodge: (r) => dodge(r) };
-const names = ["sweep", "mirror", "carrier", "ringer"];
+const names = ["sweep", "mirror", "carrier", "ringer", "clock", "lamp"];
 const total = (r) =>
   [...r.skills, ...r.scrapped].reduce((s, v) => s + v.damage, 0) +
   r.relicDamage +
@@ -90,9 +90,11 @@ if (!isMainThread) {
   const rows = [];
   for (const [i, { style, seed }] of jobs.entries()) {
     if (i % workerData.of !== workerData.part) continue;
-    for (let a = 0; a < names.length; a++)
+    for (let a = 0; a < names.length; a++) {
+      if (process.env.ONLY && +process.env.ONLY !== a) continue;
       for (let b = 0; b < 2; b++)
         rows.push({ style, ...play(styles[style], seed, a, b) });
+    }
   }
   parentPort.postMessage(rows);
 } else {

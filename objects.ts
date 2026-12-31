@@ -3,6 +3,7 @@
 import { C } from "./config.ts";
 import {
   BELL,
+  bulk,
   dist,
   FIRE,
   MARK,
@@ -17,6 +18,10 @@ type Thing = {
   step: (r: Run, dt: number) => void;
   // An enemy fell.
   died?: (r: Run, m: Mob) => void;
+  // Damage was done, by a skill, the object or anything else.
+  dealt?: (r: Run, m: Mob, real: number, by: unknown) => void;
+  // How fast an enemy walks near it, 1 for as always.
+  slow?: (r: Run, m: Mob) => number;
   // True when the object took the blow instead of the walker.
   block?: (r: Run, from: Point) => boolean;
 };
@@ -248,6 +253,89 @@ const bellStep = (r: Run, dt: number) => {
         });
   }
 };
+// The hand runs back to twelve, and everything it kept strikes at once.
+const watchStep = (r: Run, dt: number) => {
+  const c = C.watch,
+    { quick } = C.branch,
+    upright = r.is(4, 0);
+  r.charge += dt;
+  if (r.charge < r.watchEvery) return;
+  const reach = c.radius * (upright ? quick.radius : 1);
+  // Nobody there: the hand waits at twelve.
+  if (!r.nearest(r.p, reach)) return;
+  r.charge = 0;
+  r.temper();
+  const strike = (share: number) => {
+    const n = Math.max(c.share, r.around(r.p, reach).length);
+    r.release(
+      r.p,
+      r.p,
+      reach,
+      (c.damage * (upright ? quick.damage : 1) + kept / n / r.keep / r.force) *
+        share,
+      MARK,
+    );
+  };
+  const kept = r.stored;
+  r.stored = 0;
+  strike(1);
+  if (r.woken) r.pending.push({ at: r.t + 0.45, fn: () => strike(0.5) });
+};
+// A lamp every few steps, and light that burns and holds between them.
+const poleStep = (r: Run, dt: number) => {
+  const c = C.poles,
+    { closed, burst } = C.branch,
+    upright = r.is(5, 0),
+    turned = r.is(5, 1),
+    out = (q: Point) => {
+      // Reversed lamps end in a blast.
+      if (turned) r.release(q, q, burst.radius, c.damage * burst.damage, FIRE);
+    };
+  // Distance fills it, so a walker who stands lights nothing.
+  if (r.moving)
+    r.charge += Math.hypot(r.velocity.x, r.velocity.y) * dt * r.tempo;
+  if (r.charge >= c.step / (r.rushing ? 2 : 1)) {
+    r.charge = 0;
+    r.posts.push({ ...r.p, at: r.t, until: r.t + r.postLast });
+    r.temper();
+    r.stir();
+    if (r.posts.length > r.postMost) out(r.posts.shift()!);
+  }
+  while (r.posts.length && r.t >= r.posts[0].until) out(r.posts.shift()!);
+  r.held.clear();
+  if (r.singed.size > 200)
+    for (const [m, at] of r.singed) if (at < r.t) r.singed.delete(m);
+  const lines = r.lines,
+    wide = c.wide * (r.woken ? 1.5 : 1),
+    damage =
+      c.damage *
+      (upright ? closed.damage : 1) *
+      (r.woken ? 1.3 : 1) *
+      (r.own(11) ? 0.85 : 1);
+  if (!lines.length) return;
+  for (const m of r.mobs) {
+    if (m.hp <= 0) continue;
+    for (const [a, b] of lines) {
+      const dx = b.x - a.x,
+        dy = b.y - a.y,
+        u = Math.max(
+          0,
+          Math.min(
+            1,
+            ((m.x - a.x) * dx + (m.y - a.y) * dy) / (dx * dx + dy * dy || 1),
+          ),
+        );
+      if (dist(m, { x: a.x + u * dx, y: a.y + u * dy }) > wide + bulk(m))
+        continue;
+      r.held.add(m);
+      if (r.t >= (r.singed.get(m) ?? 0)) {
+        r.singed.set(m, r.t + c.every);
+        r.touchRelic(m, damage, FIRE);
+      }
+      break;
+    }
+  }
+};
 export const objects: Thing[] = [
   {
     step: furnaceStep,
@@ -297,4 +385,30 @@ export const objects: Thing[] = [
     },
   },
   { step: bellStep },
+  {
+    step: watchStep,
+    dealt(r, m, real, by) {
+      // Its own strike is spent. All else near the walker is partly kept.
+      if (by !== "relic" && dist(m, r.p) < C.watch.near + 60)
+        r.stored +=
+          real *
+          (r.is(4, 1) ? C.branch.deep.keep : C.watch.keep) *
+          (r.own(9) ? 1.4 : 1);
+    },
+    slow: (r, m) =>
+      dist(m, r.p) < C.watch.near
+        ? 1 -
+          (r.is(4, 1) ? C.branch.deep.slow : C.watch.slow) *
+            (m.elite || m.id === 3 || m.id === 4 || m.id === 8 ? 0.4 : 1)
+        : 1,
+  },
+  {
+    step: poleStep,
+    slow: (r, m) =>
+      r.held.has(m)
+        ? 1 -
+          (r.is(5, 0) ? C.branch.closed.hold : C.poles.hold) *
+            (m.elite || m.id === 3 || m.id === 4 || m.id === 8 ? 0.4 : 1)
+        : 1,
+  },
 ];

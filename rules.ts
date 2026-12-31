@@ -38,7 +38,7 @@ export const validFind = (key: unknown) => {
   const p = /^p(\d+)-(\d)$/.exec(key);
   return p
     ? !!C.fits[Number(p[1])]?.includes(Number(p[2]))
-    : /^(s[0-3]|r[0-5]|n[0-5]|a\d|e[0-7])$/.test(key);
+    : /^(s[0-3]|r[0-5]|n[0-5]|a\d|e\d\d?)$/.test(key);
 };
 export const FIRE = 0,
   BELL = 1,
@@ -74,7 +74,8 @@ export function profile(s: Skill) {
       damage * (1 + (s.l - 1) * C.levelGain) * (has(0) ? C.rune.split : 1),
     // Targets beyond the first.
     extra:
-      Number(s.id === 10) + Number(top && [0, 5, 7, 11, 13].includes(s.id)),
+      Number([10, 15].includes(s.id)) +
+      Number(top && [0, 5, 7, 11, 13, 15, 18].includes(s.id)),
     // Quick repeats from where you stand now.
     repeat: Number(s.id === 8) + Number(top && [1, 6, 8].includes(s.id)),
     hops: Number(s.id === 7) + Number(top && s.id === 9),
@@ -346,6 +347,46 @@ export class Run {
       (this.rushing ? 2 : 1)
     );
   }
+  // Damage the watch has kept, and how often its hand comes round.
+  stored = 0;
+  get watchEvery() {
+    const { quick, deep } = C.branch;
+    return (
+      ((this.is(4, 0)
+        ? quick.every
+        : this.is(4, 1)
+          ? deep.every
+          : C.watch.every) *
+        (this.own(9) ? 1.2 : 1)) /
+      this.tempo /
+      (this.rushing ? 2 : 1)
+    );
+  }
+  // Lamps that stand, oldest first, and who is caught in a line between two.
+  posts: (Point & { at: number; until: number })[] = [];
+  held = new Set<Mob>();
+  singed = new Map<Mob, number>();
+  get postMost() {
+    return C.poles.most + Number(this.own(11));
+  }
+  get postLast() {
+    return this.is(5, 1) ? C.branch.burst.last : C.poles.last;
+  }
+  // Pairs of lamps that are joined right now.
+  get lines(): [Point, Point][] {
+    const p = this.posts,
+      { closed } = C.branch,
+      out: [Point, Point][] = [];
+    for (let i = 1; i < p.length; i++)
+      if (dist(p[i - 1], p[i]) < C.poles.link) out.push([p[i - 1], p[i]]);
+    if (
+      this.is(5, 0) &&
+      p.length > 2 &&
+      dist(p[0], p.at(-1)!) < C.poles.link * closed.link
+    )
+      out.push([p.at(-1)!, p[0]]);
+    return out;
+  }
   // One activation of the trade's object.
   // With an angle it only reaches enemies inside the mirror's arc.
   release(
@@ -428,6 +469,7 @@ export class Run {
     if (by !== street) this.lasting += worn ? real : real * (1 - 1 / boost);
     this.numbers.push({ x: m.x, y: m.y, value: Math.round(d), at: this.t });
     m.hp -= d;
+    objects[this.path]?.dealt?.(this, m, real, by);
     m.flash = this.t + C.flash;
     this.blows.push({ m, by, real });
     return real;
@@ -1604,14 +1646,58 @@ export class Run {
     );
   }
   // One body of a horde at a place, with its order to march.
-  recruit(q: Point, march: March) {
+  recruit(q: Point, march: March, health = C.horde.health) {
     if (this.mobs.length >= C.swarm.cap) return;
     const m = this.spawn(this.newcomer(), false, 0);
     this.shrink(m, true);
-    m.hp = m.most = m.hp * C.horde.health;
+    m.hp = m.most = m.hp * health;
     m.x = q.x;
     m.y = q.y;
     m.march = march;
+  }
+  // Last time anything got through to the walker.
+  stung = 0;
+  nextFlank = 0;
+  flankStep() {
+    const c = C.flank,
+      easy = this.t - Math.max(this.stung, c.start);
+    if (
+      this.stage!.level < c.level ||
+      easy < c.calm ||
+      this.t < this.nextFlank ||
+      this.horde ||
+      this.glowing ||
+      (this.won && !this.street)
+    )
+      return;
+    this.nextFlank = this.t + c.every;
+    const k = Math.min(1, (easy - c.calm) / c.full),
+      n = Math.round(c.size[0] + (c.size[1] - c.size[0]) * k),
+      { x, y } = this.velocity,
+      way = x || y ? Math.atan2(y, x) : Math.random() * 6.28,
+      q = { x: this.p.x + x * c.lead, y: this.p.y + y * c.lead };
+    for (const side of [-1, 1]) {
+      const a = way + (side * Math.PI) / 2 + (Math.random() - 0.5) * 0.6,
+        d = { x: Math.cos(a), y: Math.sin(a) };
+      for (let i = 0; i < n; i++) {
+        // Five abreast, so the pack has edges to slip past.
+        const wide = ((i % 5) - 2) * c.apart,
+          deep = c.from + Math.floor(i / 5) * c.apart;
+        this.recruit(
+          {
+            x: q.x + d.x * deep - d.y * wide,
+            y: q.y + d.y * deep + d.x * wide,
+          },
+          {
+            kind: STAMPEDE,
+            until: this.t + c.seconds,
+            vx: -d.x * c.speed,
+            vy: -d.y * c.speed,
+          },
+          c.health,
+        );
+      }
+    }
   }
   hordeStep(dt: number) {
     const c = C.horde,
@@ -1771,8 +1857,9 @@ export class Run {
       m.x += (q.x - m.x) * k;
       m.y += (q.y - m.y) * k;
     } else {
-      m.x += o.vx * dt;
-      m.y += o.vy * dt;
+      const k = objects[this.path]?.slow?.(this, m) ?? 1;
+      m.x += o.vx * dt * k;
+      m.y += o.vy * dt * k;
     }
     return true;
   }
@@ -1835,6 +1922,7 @@ export class Run {
       return;
     if (this.wornGuard()) return;
     if (objects[this.path]?.block?.(this, m)) return;
+    this.stung = this.t;
     this.source = id;
     this.attack =
       this.stage && attack === "bump" && !boss(id) && this.crush >= C.swarm.pile
@@ -1900,7 +1988,8 @@ export class Run {
       (1 + this.flaw("dull")) *
       hot *
       (lines[8] ? 1.05 : 1) *
-      (s.id === 3 && this.own(0) ? 1.15 : 1)
+      (s.id === 3 && this.own(0) ? 1.15 : 1) *
+      (s.id === 18 && this.own(10) ? 1.15 : 1)
     );
   }
   // A skill as it is in this run: its own numbers, then trade, crowd and gear.
@@ -1919,6 +2008,8 @@ export class Run {
     }
     if (s.id === 3 && this.own(0)) f.radius *= 1.35;
     if (s.id === 13 && this.own(6)) f.radius *= 0.8;
+    if (s.id === 15 && this.own(8)) f.damage *= 0.8;
+    if (s.id === 18 && this.own(10)) f.range *= 1.3;
     if (s.id === 6 && this.own(2)) {
       f.damage *= 0.8;
       f.repeat++;
@@ -1962,7 +2053,15 @@ export class Run {
         1 +
         f.repeat * 0.67 +
         (f.echo ? x.ghostShare : 0) +
-        (s.id === 13 ? 0.6 : s.id === 14 && s.l === C.maxLevel ? 0.7 : 0);
+        (s.id === 15
+          ? 2
+          : s.id === 17
+            ? 0.6
+            : s.id === 13
+              ? 0.6
+              : s.id === 14 && s.l === C.maxLevel
+                ? 0.7
+                : 0);
     return {
       damage: Math.round(damage),
       every: Math.round(every * 100) / 100,
@@ -2039,7 +2138,7 @@ export class Run {
       q: Point,
       o: { radius?: number; share?: number; line?: boolean; hop?: number } = {},
     ) => {
-      const line = o.line ?? [5, 9].includes(s.id),
+      const line = o.line ?? [5, 9, 18].includes(s.id),
         radius = f.radius * (o.radius ?? 1),
         damage = f.damage * (o.share ?? 1),
         dx = q.x - a.x,
@@ -2111,7 +2210,34 @@ export class Run {
           x.zone,
         );
     };
-    if (s.id === 14) {
+    if (s.id === 19) {
+      // From every lamp, or from the pole itself while none stands.
+      const from = this.posts.length ? this.posts : [p],
+        used = new Set<Mob>();
+      for (let n = 0; n < (s.l === C.maxLevel ? 2 : 1); n++)
+        for (const q of from) {
+          const m = this.nearestTo(q, 250, used);
+          if (!m) continue;
+          used.add(m);
+          strike(q, m);
+        }
+    } else if (s.id === 20) {
+      strike(p, p, { share: 0.6 });
+      const pour = (q: Point) =>
+        this.scorch(q, s, f.damage * 0.55, f.radius, 3.4);
+      pour(p);
+      if (s.l === C.maxLevel) pour(this.placeAt(0.8));
+    } else if (s.id === 17) {
+      // The past strikes, newest place first. Standing still, all of it is here.
+      const back = s.l === C.maxLevel ? 5 : 3;
+      for (let i = 1; i <= back; i++) {
+        const q = this.placeAt(i * 0.42);
+        this.pending.push({
+          at: this.t + i * 0.11,
+          fn: () => strike(q, q, { share: i > 1 ? 0.8 : 1 }),
+        });
+      }
+    } else if (s.id === 14) {
       // The note is left here and sounds after the walker has gone on.
       const sound = (share: number) => {
         strike(p, p, { share });
@@ -2147,7 +2273,41 @@ export class Run {
         if (aims.length < 1 + f.extra + more && !aims.includes(m)) aims.push(m);
       for (const m of aims) {
         let q = { x: m.x, y: m.y };
+        if (s.id === 18) {
+          // The whole length of the pole, whoever it was aimed at.
+          const d = dist(p, m) || 1;
+          q = {
+            x: p.x + ((m.x - p.x) / d) * f.range,
+            y: p.y + ((m.y - p.y) / d) * f.range,
+          };
+          for (const v of this.around(p, f.range)) {
+            const a =
+              Math.atan2(v.y - p.y, v.x - p.x) -
+              Math.atan2(q.y - p.y, q.x - p.x);
+            if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.35)
+              this.shove(v, 38, p);
+          }
+        }
         strike(p, q);
+        // Tick, and then the tock on the same spot.
+        if (s.id === 15) {
+          const more = Number(this.own(8));
+          for (let i = 1; i <= 1 + more; i++)
+            this.pending.push({
+              at: this.t + 0.55 * i,
+              fn: () => strike(q, q, { share: 2, radius: 1.25 }),
+            });
+        }
+        // Everybody in the circle stands until the minute goes on.
+        if (s.id === 16) {
+          const hold = s.l === C.maxLevel ? 1.5 : 0.95;
+          for (const v of this.around(q, f.radius))
+            if (!heavy(v)) v.still = this.t + hold;
+          this.pending.push({
+            at: this.t + hold,
+            fn: () => strike(q, q, { share: 1.4 }),
+          });
+        }
         // The fallen bell rings once more where it lies.
         if (s.id === 13)
           this.pending.push({
@@ -2187,6 +2347,13 @@ export class Run {
       }
     }
     if (!from) s.walked = 0;
+  }
+  // Where the walker was some seconds ago, a few steps a second.
+  steps: (Point & { at: number })[] = [];
+  placeAt(ago: number): Point {
+    const s = this.steps,
+      q = s.find((v) => v.at >= this.t - ago) ?? this.p;
+    return { x: q.x, y: q.y };
   }
   // Notes that wait to sound.
   notes: (Point & { at: number; until: number })[] = [];
@@ -2231,6 +2398,8 @@ export class Run {
     if (e.k === 2) return Math.max(0, (e.quiet - this.t) / c.silent!);
     if (e.k === 3) return this.moving ? 0 : 1;
     if (e.k === 4) return e.head ? 1 : 0;
+    if (e.k === 8 || e.k === 10) return 0;
+    if (e.k === 11) return this.posts.length ? 0 : 1;
     if (e.k === 6)
       return e.skill.casts % c.cars!
         ? 0
@@ -2250,6 +2419,12 @@ export class Run {
       line: false,
       rune: -1,
     });
+  }
+  // Where the pendulum's weight is now.
+  get bob(): Point {
+    const c = this.machine,
+      a = Math.sin(this.engine!.angle);
+    return { x: this.p.x + a * c.far!, y: this.p.y + 26 - 60 * a * a };
   }
   // The engine's own numbers in this run.
   get machine() {
@@ -2403,6 +2578,77 @@ export class Run {
         }
       }
     }
+    if (e.k === 10) {
+      e.angle += c.turn! * dt;
+      const o = this.posts.at(-1) ?? p;
+      for (const m of this.mobs) {
+        const d = dist(m, o);
+        if (d > c.long! + bulk(m)) continue;
+        // Two beams, so half a turn apart is the same.
+        const a = Math.atan2(m.y - o.y, m.x - o.x) - e.angle,
+          off = Math.abs(Math.sin(a)) * d;
+        if (off < c.wide! + bulk(m) && ready(m)) this.grind(m, FIRE);
+      }
+    }
+    if (e.k === 11) {
+      if (!e.head && t >= e.next && this.posts.length) {
+        e.angle = 0;
+        e.skill.casts++;
+        const q = this.posts[0];
+        e.head = {
+          x: q.x,
+          y: q.y,
+          to: q,
+          home: false,
+          gone: t,
+          done: new Set(),
+        };
+      }
+      const h = e.head;
+      if (h) {
+        const goal = this.posts[e.angle] ?? p,
+          d = dist(h, goal),
+          k = Math.min(1, (c.speed! * dt) / (d || 1));
+        h.x += (goal.x - h.x) * k;
+        h.y += (goal.y - h.y) * k;
+        for (const m of this.mobs)
+          if (m.hp > 0 && !h.done.has(m) && dist(m, h) < c.wide! + bulk(m)) {
+            h.done.add(m);
+            this.grind(m, FIRE);
+          }
+        if (d < 24) {
+          if (goal === p) {
+            e.head = undefined;
+            e.next = t + c.wait!;
+          } else e.angle++;
+        }
+      }
+    }
+    if (e.k === 8) {
+      // Side to side through the walker, fastest in the middle.
+      e.angle += c.turn! * dt;
+      const q = this.bob;
+      for (const m of this.mobs)
+        if (dist(m, q) < c.radius! + bulk(m) && ready(m)) {
+          this.grind(m, MARK);
+          this.shove(m, 34, p);
+        }
+    }
+    if (e.k === 9 && t >= e.next) {
+      e.next = t + c.every!;
+      e.skill.casts++;
+      const q = { ...p };
+      this.chime(q, c.radius!, c.color, 9);
+      for (const m of this.around(q, c.radius!))
+        if (!heavy(m)) m.still = t + c.wait!;
+      this.pending.push({
+        at: t + c.wait!,
+        fn: () => {
+          this.chime(q, c.radius!, "#fff1ba", 9);
+          for (const m of this.around(q, c.radius!)) this.grind(m, BELL);
+        },
+      });
+    }
     if (e.k === 6) {
       e.angle += c.turn! * dt;
       if (t >= e.next) {
@@ -2496,6 +2742,10 @@ export class Run {
       walked = this.moving;
     this.p = bound({ x: this.p.x + x * v, y: this.p.y + y * v });
     this.moving = !!(x || y);
+    if (this.t - (this.steps.at(-1)?.at ?? -1) > 0.1) {
+      this.steps.push({ ...this.p, at: this.t });
+      if (this.steps.length > 30) this.steps.shift();
+    }
     const gust = this.wind;
     if (gust)
       this.p = bound({
@@ -2638,6 +2888,7 @@ export class Run {
         m.rest = 0;
       }
       this.campStep();
+      this.flankStep();
       this.hordeStep(dt);
       this.rush = Math.max(0, this.rush - dt / C.swarm.rushFade);
       const slow = Math.min(1, dt / 9);
@@ -2834,7 +3085,8 @@ export class Run {
           (this.has(m.soot) ? C.soot.speed : 1) *
           (this.has(m.shut) ? 0.35 : 1) *
           (this.glowing ? C.glow.boss : 1) *
-          this.drag(m)) /
+          this.drag(m) *
+          (objects[this.path]?.slow?.(this, m) ?? 1)) /
           d,
       );
       // In the stages they head for where the walker will be, each a little to

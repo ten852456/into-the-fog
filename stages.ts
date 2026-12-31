@@ -237,8 +237,8 @@ export const scale = {
     1.95, 1.95, 2.33,
   ],
   bite: [
-    0.68, 0.8, 0.99, 1.32, 2.62, 1.3, 1.07, 2.6, 1.66, 3.38, 1.37, 1.01, 1.59,
-    1.27, 4.55,
+    0.68, 0.8, 0.99, 1.32, 1.4, 0.48, 0.55, 1.2, 1, 1.45, 0.86, 0.64, 0.88,
+    0.68, 2.87,
   ],
   crowd: [0.8, 0.9, 0.95, 1, 1, 1, 1, 1, 1, 1, 0.92, 0.94, 1, 1, 1],
   boss: [88, 47, 24],
@@ -356,13 +356,22 @@ const lines = [
   [1, 3, 6],
   [2, 7, 9],
   [8, 9, 7],
+  [6, 3, 8],
+  [0, 4, 9],
 ];
-// How many trades the player has. Stages are only known for those.
-export const company = { size: 3 };
+// Trades the player has met. Stages are only known for those.
+export const company = { met: [0, 1, 2] };
 export function star(level: number): Star {
   const d = Math.floor(level / 5) % 3,
     n = level % 5,
-    trade = n < 3 ? n : n === 3 && company.size > 3 ? 3 : (d + n) % 3;
+    // The fourth stage of a district belongs to those who joined later.
+    later = company.met.filter((i) => i > 2),
+    trade =
+      n < 3
+        ? n
+        : n === 3 && later.length
+          ? later[d % later.length]
+          : (d + n) % 3;
   return {
     trade,
     line: lines[trade][d],

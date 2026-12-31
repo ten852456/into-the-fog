@@ -29,3 +29,7 @@ IBM Plex Sans Thai Looped, SIL Open Font License 1.1. The license ships as `font
 ### Bell Ringer
 
 The Bell Ringer card and paired portraits are original OpenAI image generations using the project?s own art as style references. The illustrations were resized, colour-mapped to the project palette and fitted to the existing brass frame and portrait crops. The forty walker frames were drawn separately with pixel primitives in Pillow and appended to the sprite atlas.
+
+### Clockmaker and Lamplighter
+
+The two cards and the calm and hurt portrait pairs are original OpenAI image generations made with this project's cards and portraits as visual references. The art was scaled and mapped to the game palette, with the existing brass frame on the cards and separate face crops for the portraits. The 80 walker frames were drawn with pixel primitives in Pillow and appended to the existing atlas.

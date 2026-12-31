@@ -12,12 +12,24 @@ export const en = {
   failed: "The pictures did not load.",
   retry: "Try again",
   loading: "Lighting the lamp…",
-  trades: ["Chimney Sweep", "Mirror Maker", "Letter Carrier", "Bell Ringer"],
+  trades: [
+    "Chimney Sweep",
+    "Mirror Maker",
+    "Letter Carrier",
+    "Bell Ringer",
+    "Clockmaker",
+    "Lamplighter",
+  ],
   playstyle: [
     ["Close range", "Clear a crowd, then set off the soot"],
     ["Defence", "Get hit, and let your reflection answer"],
     ["Long range", "Mark one enemy and hunt it down"],
     ["All around", "Walk through the crowd, then let the bell answer"],
+    [
+      "Around you",
+      "Slow the street, then let the stolen seconds strike at once",
+    ],
+    ["Between lamps", "Light lamps as you walk and fight between them"],
   ],
   stats: ["Damage", "Speed", "Toughness"],
   statLines: ["Every skill hits harder", "Walk faster", "Take less damage"],
@@ -42,6 +54,16 @@ export const en = {
       line: "Walking among enemies charges it. When full it tolls: a wave pushes everyone away, and the echo comes back to you.",
       woke: "The echo comes back twice",
     },
+    {
+      name: "Backward Watch",
+      line: "Time runs slower near you. The watch keeps part of every blow you land there, and when its hand is back at twelve it strikes with all of it.",
+      woke: "Strikes a second time, half as hard",
+    },
+    {
+      name: "Lighting Pole",
+      line: "Leaves a lamp every few steps. Lines of light join the lamps, and they burn and hold whoever crosses them.",
+      woke: "Lines are wider and burn hotter",
+    },
   ],
   relicFull: "Full!",
   relicReady: "Ready",
@@ -57,6 +79,10 @@ export const en = {
       `Stamps every ${every}s.<br>Gains ${grow}% each time it moves on, up to ${cap} times.`,
     (need: number, echo: number) =>
       `Charges faster the more enemies you walk past, up to ${need}.<br>The echo hits ${echo}% as hard as the toll.`,
+    (every: number, slow: number, keep: number) =>
+      `Strikes every ${every}s.<br>Enemies near you are ${slow}% slower.<br>It keeps ${keep}% of the damage dealt near you.`,
+    (most: number, hold: number, last: number) =>
+      `Up to ${most} lamps stand at once, each for ${last}s.<br>Lines slow enemies by ${hold}%.<br>Lamps too far apart are not joined.`,
   ],
   relicAlone: "It works by itself. Nothing to press.",
   wokeNow: "Awake: ",
@@ -138,6 +164,36 @@ export const en = {
       "A note stays where you stood and sounds a moment later",
       "it sounds twice",
     ],
+    [
+      "Tick-Tock",
+      "Hits two enemies, and the same spots again, twice as hard",
+      "hits one more",
+    ],
+    [
+      "Stopped Minute",
+      "Stops a crowd far away. They are struck when time goes on",
+      "stops them longer",
+    ],
+    [
+      "Rewind",
+      "Strikes at the last three places you stood",
+      "goes back five places",
+    ],
+    [
+      "Pole Thrust",
+      "Thrusts fire through a line and pushes it back",
+      "thrusts two ways",
+    ],
+    [
+      "Lamp Moths",
+      "A moth leaves every lamp for the nearest enemy",
+      "two moths leave each lamp",
+    ],
+    [
+      "Oil Trail",
+      "Leaves burning oil where you walk",
+      "leaves two pools at once",
+    ],
   ],
   // Bound engines: name, what it does, its one bad habit.
   engines: [
@@ -180,6 +236,26 @@ export const en = {
       "Cobble Chimes",
       "Every few steps leave a chime, and all of them ring together",
       "Rings only where you walked",
+    ],
+    [
+      "Street Pendulum",
+      "A huge weight swings from one side of you to the other",
+      "Swings only side to side",
+    ],
+    [
+      "Second Midnight",
+      "Everything around you stops, then is struck at once",
+      "Strikes once in 7 seconds",
+    ],
+    [
+      "Street Lighthouse",
+      "Two long beams turn at your newest lamp",
+      "Stands where you left it",
+    ],
+    [
+      "Running Flame",
+      "A flame runs along all your lamps and home to you",
+      "Goes only where lamps stand",
     ],
   ],
   engineRune: "An engine takes no rune",
@@ -234,6 +310,8 @@ export const en = {
     (n: number) => `The flaw is gone after ${n} reflections`,
     (n: number) => `The flaw is gone after ${n} marked enemies fall`,
     (n: number) => `The flaw is gone after ${n} tolls`,
+    (n: number) => `The flaw is gone after ${n} strikes of the watch`,
+    (n: number) => `The flaw is gone after ${n} lamps`,
   ],
   flawGone: "The flaw is gone",
   flawLeft: (n: number) => `${n} to go`,
@@ -345,6 +423,21 @@ export const en = {
       3: "The place keeps burning after the note",
       5: "The crowd is drawn to the note",
     },
+    {
+      1: "The tick jumps on to the next in line",
+      4: "The whole beat comes once more",
+    },
+    {
+      3: "The stopped ground burns",
+      5: "The crowd is drawn in before it stops",
+    },
+    { 2: "Walk far, and the past grows wide", 4: "The past comes round again" },
+    {
+      0: "Thrusts in three directions",
+      3: "The street burns where the pole went",
+    },
+    { 4: "The moths come back for more", 5: "Moths draw the crowd together" },
+    { 2: "Walk far, and the pool grows", 3: "A second fire feeds on the oil" },
   ] as Record<number, string>[],
   branches: [
     [
@@ -385,6 +478,26 @@ export const en = {
       {
         line: "The toll pulls the crowd in, and the echo throws it out",
         gain: "The echo hits harder than the toll",
+      },
+    ],
+    [
+      {
+        line: "The watch strikes sooner and farther",
+        gain: "Less time to wait",
+      },
+      {
+        line: "Time near you almost stops, and the watch keeps more",
+        gain: "Strikes later, but much harder",
+      },
+    ],
+    [
+      {
+        line: "The last lamp is joined to the first, so the lines close",
+        gain: "Lines hold longer and burn hotter",
+      },
+      {
+        line: "Lamps go out sooner, and burst when they do",
+        gain: "Every lamp ends in a blast",
       },
     ],
   ],
@@ -543,6 +656,8 @@ export const en = {
       "Take a hit, strike back",
       "Mark one, hunt it down",
       "Rings in rhythm, echoes return",
+      "Slow them, then strike once",
+      "Lamps burn what crosses between",
     ],
     skills: [
       "Shoots the nearest enemy",
@@ -560,6 +675,12 @@ export const en = {
       "Every third ring goes far",
       "Falls far away, rings twice",
       "Sounds after you leave",
+      "Hits, then hits again",
+      "Stops a crowd far away",
+      "Strikes where you stood",
+      "Fire through a line",
+      "From lamps to enemies",
+      "Burns where you walked",
     ],
     engines: [
       ["Fire turns around you", "Must cool down"],
@@ -570,6 +691,10 @@ export const en = {
       ["Candles burst together", "Burn down first"],
       ["Bells ring in turn", "Rests between rounds"],
       ["Your footsteps ring together", "Only behind you"],
+      ["A weight swings through", "Side to side only"],
+      ["All stop, then break", "Once in seven seconds"],
+      ["Beams at your newest lamp", "Stands still"],
+      ["Runs along your lamps", "Needs lamps"],
     ],
     runes: [
       "Three ways at once",
@@ -584,6 +709,8 @@ export const en = {
       ["Blocks more, strikes around", "Shards hit many"],
       ["One target hurts more", "Marks three more"],
       ["Wider toll, pushes farther", "Pulls in, throws out"],
+      ["Strikes sooner and farther", "Slows more, strikes harder"],
+      ["Lines close a ring", "Lamps burst when out"],
     ],
     stats: ["Hit harder", "Walk faster", "Take less"],
     traits: [
@@ -604,7 +731,14 @@ export const en = {
   info: "Details",
   close: "Close",
   damageBy: "Damage by skill",
-  range: ["Close range", "Defence", "Long range", "All around"],
+  range: [
+    "Close range",
+    "Defence",
+    "Long range",
+    "All around",
+    "Around you",
+    "Between lamps",
+  ],
   // Gear
   slots: ["Tool", "Coat", "Charm"],
   slotLines: ["Skill damage", "Health", "Object and reaction damage"],
@@ -638,6 +772,16 @@ export const en = {
       name: "Waxed Clapper",
       act: "charges 30% faster, but pushes half as far",
     },
+    {
+      name: "Twelve-Hour Coat",
+      act: "Tick-Tock hits a third time, but 20% weaker",
+    },
+    {
+      name: "Loose Spring",
+      act: "the watch keeps 40% more, but strikes 20% later",
+    },
+    { name: "Taller Pole", act: "thrusts 30% farther, but 15% slower" },
+    { name: "Spare Globe", act: "one more lamp, but lines are 15% weaker" },
   ],
   ownOnly: (trade: string) => `Only works for the ${trade}. Gives double scrap`,
   traits: [
